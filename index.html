@@ -2,57 +2,393 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Dungeon Decent — Pixel Roguelite & Idle RPG</title>
   <style>
-    * { box-sizing: border-box; user-select: none; }
-    body {
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body {
       margin: 0;
-      background: #0d0a0e;
+      padding: 0;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      background: #09070a;
       color: #f3ead8;
       font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
       display: flex;
       justify-content: center;
-      align-items: flex-start;
-      min-height: 100vh;
-      overflow-x: hidden;
-      overflow-y: auto;
-      padding: 6px;
+      align-items: center;
+      overflow: hidden;
     }
-    .app-shell {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      padding: 12px;
-      background: #171216;
-      border: 2px solid #59432d;
-      border-radius: 10px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8), inset 0 0 24px rgba(180, 130, 70, 0.08);
-      position: relative;
-      max-width: 100%;
-    }
-    .top-row {
-      display: flex;
-      gap: 12px;
-    }
+
     .stage-wrap {
       position: relative;
-      width: 800px;
-      max-width: 100%;
+      width: min(98vw, calc((100vh - 16px) * (800 / 540)));
+      width: min(98vw, calc((100dvh - 16px) * (800 / 540)));
+      max-height: calc(100vh - 16px);
+      max-height: calc(100dvh - 16px);
       aspect-ratio: 800 / 540;
       background: #0e131a;
       border: 2px solid #6e5539;
-      border-radius: 6px;
+      border-radius: 8px;
       overflow: hidden;
-      box-shadow: inset 0 0 18px rgba(0,0,0,0.7);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.85), inset 0 0 18px rgba(0,0,0,0.7);
     }
+
+    :fullscreen .stage-wrap,
+    :-webkit-full-screen .stage-wrap {
+      width: min(100vw, calc(100vh * (800 / 540)));
+      max-height: 100vh;
+      border-radius: 0;
+      border-width: 1px;
+    }
+
     canvas {
       display: block;
       width: 100%;
       height: 100%;
       image-rendering: pixelated;
     }
-    /* On-screen Mobile Analog Joystick & Radial Skill Arc (Wild Rift / Mobile ARPG style) */
+
+    /* ========== Compact Always-Visible Top-Left HUD ========== */
+    .hud-top-card {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      z-index: 4;
+      background: rgba(15, 11, 16, 0.82);
+      border: 1px solid rgba(110, 85, 57, 0.85);
+      border-radius: 6px;
+      padding: 5px 8px;
+      width: clamp(195px, 31%, 260px);
+      backdrop-filter: blur(2px);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+      pointer-events: auto;
+    }
+    .hud-top {
+      font-size: clamp(9px, 1.35vw, 11px);
+      color: #f3ead8;
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 4px;
+      pointer-events: none;
+    }
+    .hud-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .hud-bar-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: clamp(8.5px, 1.2vw, 10.5px);
+      line-height: 1;
+    }
+    .hud-bar-tag {
+      width: 32px;
+      font-weight: 700;
+      color: #e8cfa0;
+      flex-shrink: 0;
+    }
+    .hud-bar-val {
+      width: 56px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      color: #f8fafc;
+      flex-shrink: 0;
+    }
+    .bar-bg {
+      flex: 1;
+      height: 8px;
+      background: #120e12;
+      border-radius: 3px;
+      overflow: hidden;
+      border: 1px solid #59432d;
+      position: relative;
+      min-width: 40px;
+    }
+    .bar-fill { height: 100%; transition: width 0.1s; }
+    .hp-fill { background: linear-gradient(90deg, #b91c1c, #ef4444); }
+    .mp-fill { background: linear-gradient(90deg, #6d28d9, #a855f7); }
+    .xp-fill { background: linear-gradient(90deg, #1d4ed8, #38bdf8); }
+    .hud-mini-stats {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      margin-top: 4px;
+      font-size: clamp(8.5px, 1.2vw, 10.5px);
+      color: #d6c7b2;
+    }
+    .hud-mini-pots {
+      display: flex;
+      gap: 3px;
+    }
+    .hud-mini-pots button {
+      padding: 2px 5px;
+      font-size: clamp(8px, 1.1vw, 10px);
+      border-radius: 3px;
+      line-height: 1.15;
+    }
+
+    /* ========== Floating Quick Menu Bar (Right edge BELOW minimap y=12..127) ========== */
+    .quick-menu-bar {
+      position: absolute;
+      top: 25%;
+      right: 8px;
+      z-index: 6;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      pointer-events: auto;
+    }
+    .qm-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 5px;
+      min-width: 78px;
+      padding: 4px 7px;
+      font-size: clamp(9px, 1.3vw, 11px);
+      font-weight: 700;
+      background: rgba(23, 18, 22, 0.86);
+      color: #f3ead8;
+      border: 1px solid #6e5539;
+      border-radius: 5px;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+      transition: background 0.12s, border-color 0.12s, transform 0.08s;
+      touch-action: manipulation;
+    }
+    .qm-btn:hover { background: rgba(53, 41, 45, 0.96); border-color: #e8cfa0; }
+    .qm-btn.open {
+      background: #2563eb;
+      border-color: #93c5fd;
+      color: #fff;
+    }
+    .qm-key {
+      font-size: clamp(8px, 1.05vw, 9.5px);
+      color: #fde047;
+      opacity: 0.9;
+    }
+
+    /* ========== Floating Drawers INSIDE .stage-wrap ========== */
+    .drawer-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 8;
+      background: rgba(7, 6, 10, 0.58);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      backdrop-filter: blur(1.5px);
+    }
+    .drawer-backdrop.open { display: flex; }
+
+    .game-drawer {
+      display: none;
+      flex-direction: column;
+      background: #1b1419;
+      border: 2px solid #7c5e3a;
+      border-radius: 8px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(232, 207, 160, 0.12);
+      width: min(94%, 640px);
+      max-height: 88%;
+      overflow: hidden;
+      color: #f3ead8;
+    }
+    .game-drawer.open { display: flex; }
+    .game-drawer.compact { width: min(92%, 380px); }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: #261c22;
+      border-bottom: 1px solid #59432d;
+      flex-shrink: 0;
+    }
+    .drawer-title {
+      font-size: clamp(12px, 1.8vw, 15px);
+      font-weight: 800;
+      color: #e8cfa0;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .drawer-close {
+      background: #3b2626;
+      border: 1px solid #8c4f4f;
+      color: #fecaca;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border-radius: 5px;
+      font-size: 14px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .drawer-close:hover { background: #7f1d1d; color: #fff; }
+
+    .drawer-body {
+      padding: 10px 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .drawer-split {
+      display: grid;
+      grid-template-columns: 205px 1fr;
+      gap: 10px;
+      align-items: start;
+    }
+    .panel {
+      background: #211a1f;
+      border: 1px solid #59432d;
+      border-radius: 6px;
+      padding: 8px 9px;
+      min-width: 0;
+    }
+    .panel h3 {
+      margin: 0 0 6px 0;
+      font-size: clamp(10.5px, 1.45vw, 12.5px);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #e8cfa0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    button {
+      background: #35292d;
+      color: #f3ead8;
+      border: 1px solid #6e5539;
+      border-radius: 4px;
+      padding: 5px 9px;
+      font-size: clamp(10.5px, 1.45vw, 12.5px);
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    button:hover { background: #475569; }
+    button.active { background: #2563eb; border-color: #60a5fa; color: #fff; }
+    button.idle-on { background: #d97706; border-color: #fbbf24; color: #fff; }
+
+    .class-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .class-row button { padding: 10px 6px; font-size: clamp(11px, 1.6vw, 13px); }
+
+    .skill-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      font-size: clamp(10.5px, 1.4vw, 12px);
+    }
+    .skill-box {
+      background: #0f172a;
+      padding: 5px 7px;
+      border-radius: 4px;
+      border: 1px solid #334155;
+    }
+
+    /* Paperdoll & Inventory */
+    .equip-grid {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 4px;
+      background: radial-gradient(circle at center, rgba(140, 109, 70, 0.16) 0%, rgba(20, 15, 19, 0.85) 70%);
+      border-radius: 6px;
+      border: 1px solid #59432d;
+    }
+    .pd-col {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      align-items: center;
+    }
+    .pd-col.stagger { margin-top: 10px; gap: 10px; }
+    .rucoy-slot {
+      width: 44px;
+      height: 44px;
+      background: #1b1519;
+      border: 2px solid #59432d;
+      border-radius: 5px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .rucoy-slot.rarity-common { border-color: #64748b; background: #182030; }
+    .rucoy-slot.rarity-uncommon { border-color: #22c55e; background: #132a20; }
+    .rucoy-slot.rarity-rare { border-color: #3b82f6; background: #13223a; }
+    .rucoy-slot.rarity-unique { border-color: #f59e0b; background: #3b2809; box-shadow: inset 0 0 8px rgba(245, 158, 11, 0.45); }
+    .rucoy-slot.active-cls { box-shadow: 0 0 0 2px #60a5fa; }
+    .rucoy-slot img { width: 30px; height: 30px; image-rendering: pixelated; }
+    .slot-val {
+      position: absolute;
+      bottom: 1px;
+      left: 3px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #ffffff;
+      text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
+      pointer-events: none;
+    }
+    .slot-tag {
+      position: absolute;
+      top: 1px;
+      right: 2px;
+      font-size: 9.5px;
+      font-weight: 700;
+      color: #fde047;
+      text-shadow: 1px 1px 0 #000;
+      pointer-events: none;
+    }
+    .inv-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      max-height: 195px;
+      overflow-y: auto;
+      align-content: flex-start;
+    }
+    .inv-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #0f172a;
+      padding: 4px 6px;
+      border-radius: 4px;
+      font-size: 12px;
+      border-left: 3px solid #64748b;
+    }
+    .rarity-uncommon { border-left-color: #22c55e; color: #86efac; }
+    .rarity-rare { border-left-color: #3b82f6; color: #93c5fd; }
+    .rarity-unique { border-left-color: #f59e0b; color: #fde047; font-weight: 700; }
+    .dur-bar {
+      position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: #0f172a;
+    }
+    .dur-fill { height: 100%; }
+
+    /* ========== Mobile Analog Joystick & Radial Skill Arc ========== */
     .mobile-overlay {
       display: none;
       position: absolute;
@@ -63,10 +399,10 @@
     .mobile-overlay.force-on { display: block; }
     .vjoy-zone {
       position: absolute;
-      left: 16px;
-      bottom: 16px;
-      width: 112px;
-      height: 112px;
+      left: 14px;
+      bottom: 14px;
+      width: 104px;
+      height: 104px;
       border-radius: 50%;
       background: rgba(15, 23, 42, 0.45);
       border: 2px solid rgba(148, 163, 184, 0.55);
@@ -77,8 +413,8 @@
       justify-content: center;
     }
     .vjoy-knob {
-      width: 46px;
-      height: 46px;
+      width: 42px;
+      height: 42px;
       border-radius: 50%;
       background: rgba(226, 232, 240, 0.75);
       border: 2px solid #0f172a;
@@ -87,10 +423,10 @@
     }
     .radial-pad {
       position: absolute;
-      right: 14px;
-      bottom: 14px;
-      width: 222px;
-      height: 175px;
+      right: 12px;
+      bottom: 12px;
+      width: 214px;
+      height: 165px;
       pointer-events: none;
     }
     .r-btn {
@@ -109,269 +445,55 @@
     }
     .r-atk {
       right: 4px; bottom: 4px;
-      width: 68px; height: 68px;
+      width: 64px; height: 64px;
       background: rgba(185, 28, 28, 0.85);
       border-color: #f87171;
-      font-size: 17px; font-weight: 800;
+      font-size: 13px; font-weight: 800;
     }
-    .r-sk { width: 42px; height: 42px; }
-    .r-sk img { width: 26px; height: 26px; image-rendering: pixelated; }
+    .r-sk { width: 40px; height: 40px; }
+    .r-sk img { width: 24px; height: 24px; image-rendering: pixelated; }
     .r-dash {
-      right: 84px; bottom: 6px;
-      width: 44px; height: 44px;
+      right: 80px; bottom: 6px;
+      width: 42px; height: 42px;
       background: rgba(29, 78, 216, 0.85);
       border-color: #60a5fa;
-      font-size: 15px; font-weight: 800;
+      font-size: 11px; font-weight: 800;
     }
     .r-pot {
-      right: 134px; bottom: 8px;
-      width: 38px; height: 38px;
+      right: 128px; bottom: 8px;
+      width: 36px; height: 36px;
       background: rgba(153, 27, 27, 0.88);
       border-color: #ef4444;
-      font-size: 14px; font-weight: 800;
+      font-size: 11px; font-weight: 800;
     }
     .r-mp-pot {
-      right: 178px; bottom: 8px;
-      width: 38px; height: 38px;
+      right: 170px; bottom: 8px;
+      width: 36px; height: 36px;
       background: rgba(107, 33, 168, 0.88);
       border-color: #a855f7;
-      font-size: 14px; font-weight: 800;
+      font-size: 11px; font-weight: 800;
     }
+
     .npc-interact-btn {
       position: absolute;
-      top: 44px;
+      top: 10px;
       left: 50%;
       transform: translateX(-50%);
       pointer-events: auto;
       background: #d97706;
       border: 2px solid #fde047;
       color: #fff;
-      padding: 6px 14px;
+      padding: 5px 12px;
       border-radius: 20px;
-      font-size: 18px;
+      font-size: clamp(10px, 1.5vw, 13px);
       font-weight: 700;
       display: none;
       z-index: 6;
       box-shadow: 0 4px 12px rgba(0,0,0,0.6);
+      white-space: nowrap;
     }
-    @media (max-width: 1180px) {
-      .app-shell { width: 100%; padding: 8px; }
-      .top-row { flex-direction: column; align-items: stretch; }
-      .stage-wrap { width: 100%; }
-      .sidebar { width: 100% !important; display: grid !important; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
-      .bottom-dock { grid-template-columns: 1fr !important; }
-    }
-    @media (max-width: 820px), (pointer: coarse) {
-      .mobile-overlay { display: block; }
-      .skill-hotbar { display: none !important; }
-      .hud-top { font-size: 15px !important; padding: 3px 6px !important; }
-    }
-    .bottom-dock {
-      display: grid;
-      grid-template-columns: 240px 300px 1fr;
-      gap: 12px;
-    }
-    .equip-grid {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      gap: 10px;
-      padding: 6px 4px;
-      background: radial-gradient(circle at center, rgba(140, 109, 70, 0.16) 0%, rgba(20, 15, 19, 0.8) 70%);
-      border-radius: 6px;
-      border: 1px solid #59432d;
-    }
-    .pd-col {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      align-items: center;
-    }
-    .pd-col.stagger {
-      margin-top: 12px;
-      gap: 14px;
-    }
-    .rucoy-slot {
-      width: 52px;
-      height: 52px;
-      background: #1b1519;
-      border: 2px solid #59432d;
-      border-radius: 5px;
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-    }
-    .rucoy-slot.rarity-common { border-color: #64748b; background: #182030; }
-    .rucoy-slot.rarity-uncommon { border-color: #22c55e; background: #132a20; }
-    .rucoy-slot.rarity-rare { border-color: #3b82f6; background: #13223a; }
-    .rucoy-slot.rarity-unique { border-color: #f59e0b; background: #3b2809; box-shadow: inset 0 0 8px rgba(245, 158, 11, 0.45); }
-    .rucoy-slot.active-cls { box-shadow: 0 0 0 2px #60a5fa; }
-    .rucoy-slot img {
-      width: 36px;
-      height: 36px;
-      image-rendering: pixelated;
-    }
-    .slot-val {
-      position: absolute;
-      bottom: 1px;
-      left: 3px;
-      font-size: 17px;
-      font-weight: 800;
-      color: #ffffff;
-      text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
-      pointer-events: none;
-    }
-    .slot-tag {
-      position: absolute;
-      top: 1px;
-      right: 3px;
-      font-size: 14px;
-      font-weight: 700;
-      color: #fde047;
-      text-shadow: 1px 1px 0 #000;
-      pointer-events: none;
-    }
-    .inv-grid {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      max-height: 170px;
-      overflow-y: auto;
-      align-content: flex-start;
-    }
-    .stage-wrap {
-      /* defined above responsively */
-    }
-    .sidebar {
-      width: 340px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .panel {
-      background: #211a1f;
-      border: 1px solid #59432d;
-      border-radius: 6px;
-      padding: 10px;
-      box-shadow: inset 0 1px 0 rgba(232, 207, 160, 0.08);
-      min-width: 0;
-      overflow: hidden;
-    }
-    .panel h3 {
-      margin: 0 0 8px 0;
-      font-size: 20px;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: #e8cfa0;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 4px;
-    }
-    .bar-bg {
-      width: 100%;
-      height: 14px;
-      background: #120e12;
-      border-radius: 4px;
-      overflow: hidden;
-      border: 1px solid #59432d;
-      position: relative;
-    }
-    .bar-fill { height: 100%; transition: width 0.1s; }
-    .hp-fill { background: linear-gradient(90deg, #b91c1c, #ef4444); }
-    .xp-fill { background: linear-gradient(90deg, #1d4ed8, #38bdf8); }
-    .bar-label {
-      font-size: 18px;
-      margin-bottom: 4px;
-      display: flex;
-      justify-content: space-between;
-    }
-    .class-row {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
-      gap: 6px;
-    }
-    button {
-      background: #35292d;
-      color: #f3ead8;
-      border: 1px solid #6e5539;
-      border-radius: 4px;
-      padding: 6px 8px;
-      font-size: 18px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    button:hover { background: #475569; }
-    button.active { background: #2563eb; border-color: #60a5fa; }
-    button.idle-on { background: #d97706; border-color: #fbbf24; color: #fff; }
-    .skill-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
-      font-size: 18px;
-    }
-    .skill-box {
-      background: #0f172a;
-      padding: 5px 7px;
-      border-radius: 4px;
-      border: 1px solid #334155;
-    }
-    .inv-list {
-      max-height: 118px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-    .inv-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: #0f172a;
-      padding: 4px 6px;
-      border-radius: 4px;
-      font-size: 18px;
-      border-left: 3px solid #64748b;
-    }
-    .rarity-uncommon { border-left-color: #22c55e; color: #86efac; }
-    .rarity-rare { border-left-color: #3b82f6; color: #93c5fd; }
-    .rarity-unique { border-left-color: #f59e0b; color: #fde047; font-weight: 700; }
-    .overlay {
-      position: absolute;
-      inset: 0;
-      background: rgba(7, 9, 14, 0.88);
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      align-items: center;
-      text-align: center;
-      padding: 24px;
-      z-index: 10;
-    }
-    .overlay h1 { font-size: 46px; margin: 0 0 8px 0; color: #fbbf24; letter-spacing: 0.04em; }
-    .overlay p { max-width: 520px; color: #cbd5e1; font-size: 21px; line-height: 1.5; }
-    .btn-primary {
-      background: #7c3aed;
-      border-color: #a78bfa;
-      padding: 10px 22px;
-      font-size: 23px;
-      margin-top: 12px;
-    }
-    .btn-primary:hover { background: #6d28d9; }
-    .hud-top {
-      position: absolute;
-      top: 10px;
-      left: 10px;
-      background: rgba(15, 23, 42, 0.85);
-      border: 1px solid #334155;
-      padding: 6px 10px;
-      border-radius: 6px;
-      font-size: 18px;
-      pointer-events: none;
-    }
+
+    /* ========== PC Skill Hotbar ========== */
     .skill-hotbar {
       position: absolute;
       bottom: 8px;
@@ -381,13 +503,13 @@
       gap: 6px;
       background: rgba(15, 23, 42, 0.88);
       border: 1px solid #475569;
-      padding: 5px 8px;
+      padding: 4px 7px;
       border-radius: 8px;
       z-index: 4;
     }
     .sk-btn {
-      width: 44px;
-      height: 44px;
+      width: 40px;
+      height: 40px;
       background: #1e293b;
       border: 2px solid #475569;
       border-radius: 5px;
@@ -397,170 +519,300 @@
       justify-content: center;
       padding: 0;
     }
-    .sk-btn img { width: 30px; height: 30px; image-rendering: pixelated; }
+    .sk-btn img { width: 28px; height: 28px; image-rendering: pixelated; }
     .sk-key {
       position: absolute; top: 1px; left: 3px;
-      font-size: 14px; font-weight: 800; color: #fde047; text-shadow: 1px 1px 0 #000;
+      font-size: 10px; font-weight: 800; color: #fde047; text-shadow: 1px 1px 0 #000;
     }
     .sk-mp {
       position: absolute; bottom: 1px; right: 3px;
-      font-size: 14px; font-weight: 700; color: #c084fc; text-shadow: 1px 1px 0 #000;
+      font-size: 10px; font-weight: 700; color: #c084fc; text-shadow: 1px 1px 0 #000;
     }
     .sk-cd {
       position: absolute; inset: 0;
       background: rgba(7, 9, 14, 0.78);
       display: flex; align-items: center; justify-content: center;
-      font-size: 18px; font-weight: 800; color: #f8fafc; border-radius: 4px;
+      font-size: 14px; font-weight: 800; color: #f8fafc; border-radius: 4px;
     }
-    .dur-bar {
-      position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: #0f172a;
+
+    /* ========== Title & Modal Overlays ========== */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(7, 9, 14, 0.88);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 16px;
+      z-index: 10;
     }
-    .dur-fill { height: 100%; }
+    .overlay h1 {
+      font-size: clamp(24px, 5vw, 44px);
+      margin: 0 0 8px 0;
+      color: #fbbf24;
+      letter-spacing: 0.04em;
+    }
+    .overlay p {
+      max-width: 520px;
+      color: #cbd5e1;
+      font-size: clamp(11px, 1.8vw, 15px);
+      line-height: 1.45;
+      margin: 6px 0;
+    }
+    .btn-primary {
+      background: #7c3aed;
+      border-color: #a78bfa;
+      padding: 9px 22px;
+      font-size: clamp(13px, 2vw, 18px);
+      margin-top: 10px;
+    }
+    .btn-primary:hover { background: #6d28d9; }
     .modal-card {
       background: #1e293b;
       border: 2px solid #475569;
       border-radius: 8px;
-      padding: 18px;
+      padding: 14px;
       max-width: 440px;
-      width: 100%;
+      width: 94%;
+      max-height: 90%;
+      overflow-y: auto;
+      font-size: clamp(11px, 1.5vw, 13.5px);
     }
     .level-grid {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
       justify-content: center;
-      margin: 12px 0;
+      margin: 10px 0;
+    }
+
+    @media (max-width: 820px), (pointer: coarse) {
+      .mobile-overlay { display: block; }
+      .skill-hotbar { display: none !important; }
+      .qm-btn { min-width: 64px; padding: 3px 6px; }
+      .qm-key { display: none; }
+    }
+    @media (max-width: 620px) {
+      .drawer-split { grid-template-columns: 1fr; }
+      .hud-top-card { width: clamp(170px, 44%, 230px); }
     }
   </style>
 </head>
 <body>
-  <div class="app-shell">
-    <div class="top-row">
-    <div class="stage-wrap">
-      <canvas id="gameCanvas"></canvas>
+  <div class="stage-wrap">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Compact Always-Visible Top-Left HUD -->
+    <div class="hud-top-card" id="hudTopCard">
       <div class="hud-top" id="hudTop">Cidade Inicial · Ouro: 40 · Poções: 5</div>
-      <div class="skill-hotbar" id="skillBar"></div>
-      <button class="npc-interact-btn" id="npcActionBtn"></button>
-
-      <div class="mobile-overlay" id="mobileOverlay">
-        <div class="vjoy-zone" id="vjoyZone">
-          <div class="vjoy-knob" id="vjoyKnob"></div>
+      <div class="hud-bars">
+        <div class="hud-bar-row">
+          <span class="hud-bar-tag">Nv <b id="baseLvText">1</b></span>
+          <div class="bar-bg"><div class="bar-fill hp-fill" id="hpBar" style="width:100%;"></div></div>
+          <span class="hud-bar-val" id="hpText">120 / 120</span>
         </div>
-        <div class="radial-pad" id="radialPad">
-          <button class="r-btn r-atk" id="rAtk">ATACAR</button>
-          <button class="r-btn r-dash" id="rDash">DASH</button>
-          <button class="r-btn r-pot" id="rPot" title="Poção de HP (E)">HP</button>
-          <button class="r-btn r-mp-pot" id="rMpPot" title="Poção de MP (T)">MP</button>
-          <div id="radialSkills"></div>
+        <div class="hud-bar-row">
+          <span class="hud-bar-tag">MP</span>
+          <div class="bar-bg" style="height:6px;"><div class="bar-fill mp-fill" id="mpBar" style="width:100%;"></div></div>
+          <span class="hud-bar-val" id="mpText">50 / 50</span>
         </div>
       </div>
-
-      <div class="overlay" id="titleScreen">
-        <h1>DUNGEON DECENT</h1>
-        <p>
-          Treine suas skills na Cidade Inicial, alterne entre <b>Guerreiro</b>, <b>Arqueiro</b> e <b>Mago</b>,
-          e enfrente masmorras procedurais até derrotar o Boss e abrir o Baú de Itens Únicos.<br><br>
-          <b>Controles:</b> WASD/Setas = Mover · Clique/Espaço = Atacar · Shift/Botão Direito = Dash ·
-          1/2/3 ou Q = Trocar Classe · E = Poção · B = Comprar Poção (Cidade)
-        </p>
-        <button class="btn-primary" id="btnStart">Start</button>
-      </div>
-
-      <div class="overlay" id="modalOverlay" style="display:none;">
-        <div class="modal-card" id="modalContent"></div>
+      <div class="hud-mini-stats">
+        <span>ATK: <b id="statAtk">18</b> · DEF: <b id="statDef">1</b></span>
+        <div class="hud-mini-pots">
+          <button id="btnPotion" title="Usar Poção de HP (E)" style="background:#991b1b;border-color:#ef4444;">HP (E)</button>
+          <button id="btnMpPotion" title="Usar Poção de MP (T)" style="background:#6b21a8;border-color:#a855f7;">MP (T)</button>
+        </div>
       </div>
     </div>
 
-    <div class="sidebar">
-      <div class="panel">
-        <h3>
-          <span>Herói</span>
-          <div style="display:flex;flex-wrap:wrap;gap:4px;">
-            <button id="btnTouchToggle" style="padding:2px 6px;font-size: 17px;">Touch</button>
-            <button id="btnFullscreen" style="padding:2px 6px;font-size: 17px;">Tela Cheia</button>
-            <button id="btnMusic" style="padding:2px 6px;font-size: 17px;">Música: ON</button>
-            <button id="btnMute" style="padding:2px 6px;font-size: 17px;">Som: ON</button>
-          </div>
-        </h3>
-        <div class="bar-label">
-          <span>Base Nv <b id="baseLvText">1</b></span>
-          <span id="hpText">120 / 120</span>
-        </div>
-        <div class="bar-bg"><div class="bar-fill hp-fill" id="hpBar" style="width:100%;"></div></div>
-        <div class="bar-label" style="margin-top:5px;">
-          <span>Mana</span>
-          <span id="mpText">50 / 50</span>
-        </div>
-        <div class="bar-bg" style="height:10px;"><div class="bar-fill xp-fill" id="mpBar" style="width:100%;background:linear-gradient(90deg,#6d28d9,#a855f7);"></div></div>
-        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-top:8px;font-size: 18px;">
-          <span>ATK: <b id="statAtk">18</b> · DEF: <b id="statDef">1</b></span>
-          <div style="display:flex;flex-wrap:wrap;gap:4px;">
-            <button id="btnPotion" style="padding:2px 6px;background:#991b1b;border-color:#ef4444;">HP (E)</button>
-            <button id="btnMpPotion" style="padding:2px 6px;background:#6b21a8;border-color:#a855f7;">MP (T)</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="panel">
-        <h3>Classes (1 / 2 / 3)</h3>
-        <div class="class-row">
-          <button id="clsWarrior" class="active">Guerreiro</button>
-          <button id="clsArcher">Arqueiro</button>
-          <button id="clsMage">Mago</button>
-        </div>
-      </div>
-
-      <div class="panel">
-        <h3>Modo Idle Automático</h3>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
-          <button id="btnIdleToggle" style="flex:1;min-width:130px;">Masmorra: OFF</button>
-          <button id="spd1" class="active">1x</button>
-          <button id="spd2">2x</button>
-          <button id="spd3">3x</button>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
-          <select id="trainSkillSelect" style="flex:1;min-width:140px;background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:4px;padding:4px 6px;font-size: 17px;">
-            <option value="melee">Melee (Guerreiro)</option>
-            <option value="distance">Distância (Arqueiro)</option>
-            <option value="magic">Magia (Mago)</option>
-            <option value="defense">Defesa (Escudo)</option>
-          </select>
-          <button id="btnIdleTrain">Treinar: OFF</button>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;">
-          <button id="btnPickDungeon" style="flex:1;min-width:140px;">Entrar Masmorra</button>
-          <button id="btnBackTown">Cidade</button>
-        </div>
-      </div>
-
-      <div class="panel" style="flex:1;">
-        <h3>Skills</h3>
-        <div class="skill-grid" id="skillGrid"></div>
-        <div id="bonusSummary" style="font-size: 15px;color:#94a3b8;margin-top:6px;line-height:1.35;"></div>
-      </div>
-    </div>
+    <!-- Floating Quick Menu Bar (Right edge, below minimap) -->
+    <div class="quick-menu-bar" id="quickMenuBar">
+      <button class="qm-btn" data-drawer="drawerInv" title="Mochila e Equipamento [I]">
+        <span>🎒 Mochila</span><span class="qm-key">I</span>
+      </button>
+      <button class="qm-btn" data-drawer="drawerStatus" title="Status e Skills [U]">
+        <span>📊 Status</span><span class="qm-key">U</span>
+      </button>
+      <button class="qm-btn" data-drawer="drawerClass" title="Trocar Classe [Q]">
+        <span>⚔ Classe</span><span class="qm-key">Q</span>
+      </button>
+      <button class="qm-btn" data-drawer="drawerIdle" title="Modo Idle / Auto [M]">
+        <span>🤖 Idle</span><span class="qm-key">M</span>
+      </button>
+      <button class="qm-btn" data-drawer="drawerConfig" title="Configurações">
+        <span>⚙ Config</span>
+      </button>
     </div>
 
-    <div class="bottom-dock">
-      <div class="panel">
-        <h3>Equipamento do Personagem</h3>
-        <div class="equip-grid" id="equipGrid"></div>
+    <div class="skill-hotbar" id="skillBar"></div>
+    <button class="npc-interact-btn" id="npcActionBtn"></button>
+
+    <div class="mobile-overlay" id="mobileOverlay">
+      <div class="vjoy-zone" id="vjoyZone">
+        <div class="vjoy-knob" id="vjoyKnob"></div>
       </div>
-      <div class="panel">
-        <h3>Status do Personagem</h3>
-        <div id="charStatsBody" style="font-size: 17px;line-height:1.5;color:#f3ead8;"></div>
+      <div class="radial-pad" id="radialPad">
+        <button class="r-btn r-atk" id="rAtk">ATACAR</button>
+        <button class="r-btn r-dash" id="rDash">DASH</button>
+        <button class="r-btn r-pot" id="rPot" title="Poção de HP (E)">HP</button>
+        <button class="r-btn r-mp-pot" id="rMpPot" title="Poção de MP (T)">MP</button>
+        <div id="radialSkills"></div>
       </div>
-      <div class="panel">
-        <h3>
-          <span>Inventário / Mochila <span id="invCount" style="font-size: 17px;color:#cbd5e1;font-weight:400;">0 itens</span></span>
-          <div style="display:flex;gap:5px;">
-            <button id="btnBlacksmith" style="padding:2px 8px;font-size: 17px;background:#475569;border-color:#94a3b8;">Ferreiro (R)</button>
-            <button id="btnShop" style="padding:2px 8px;font-size: 17px;background:#b45309;border-color:#f59e0b;">Loja / Vender</button>
-            <button id="btnEquipBest" style="padding:2px 8px;font-size: 17px;background:#059669;border-color:#34d399;">Equipar Melhores</button>
+    </div>
+
+    <!-- Floating Drawer Backdrop & Drawers -->
+    <div class="drawer-backdrop" id="drawerBackdrop">
+      <!-- 1. Mochila: Equipamento (Paperdoll) + Inventário -->
+      <div class="game-drawer" id="drawerInv" role="dialog" aria-label="Mochila e Equipamento">
+        <div class="drawer-header">
+          <span class="drawer-title">🎒 Equipamento & Mochila</span>
+          <button class="drawer-close" data-close-drawer aria-label="Fechar">✕</button>
+        </div>
+        <div class="drawer-body">
+          <div class="drawer-split">
+            <div class="panel">
+              <h3>Equipamento</h3>
+              <div class="equip-grid" id="equipGrid"></div>
+            </div>
+            <div class="panel">
+              <h3>
+                <span>Inventário <span id="invCount" style="font-size:11px;color:#cbd5e1;font-weight:400;">0 itens</span></span>
+                <div style="display:flex;flex-wrap:wrap;gap:4px;">
+                  <button id="btnBlacksmith" style="padding:2px 6px;font-size:11px;background:#475569;border-color:#94a3b8;">Ferreiro (R)</button>
+                  <button id="btnShop" style="padding:2px 6px;font-size:11px;background:#b45309;border-color:#f59e0b;">Loja / Vender</button>
+                  <button id="btnEquipBest" style="padding:2px 6px;font-size:11px;background:#059669;border-color:#34d399;">Equipar Melhores</button>
+                </div>
+              </h3>
+              <div class="inv-grid" id="invList"></div>
+            </div>
           </div>
-        </h3>
-        <div class="inv-grid" id="invList"></div>
+        </div>
       </div>
+
+      <!-- 2. Status: Atributos, Condições e Skills -->
+      <div class="game-drawer" id="drawerStatus" role="dialog" aria-label="Status e Skills">
+        <div class="drawer-header">
+          <span class="drawer-title">📊 Status & Skills</span>
+          <button class="drawer-close" data-close-drawer aria-label="Fechar">✕</button>
+        </div>
+        <div class="drawer-body">
+          <div class="drawer-split" style="grid-template-columns:1.15fr 1fr;">
+            <div class="panel">
+              <h3>Status do Personagem</h3>
+              <div id="charStatsBody" style="font-size:12px;line-height:1.45;color:#f3ead8;"></div>
+            </div>
+            <div class="panel">
+              <h3>Skills</h3>
+              <div class="skill-grid" id="skillGrid"></div>
+              <div id="bonusSummary" style="font-size:11.5px;color:#94a3b8;margin-top:8px;line-height:1.4;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Classe -->
+      <div class="game-drawer compact" id="drawerClass" role="dialog" aria-label="Classes">
+        <div class="drawer-header">
+          <span class="drawer-title">⚔ Classes (1 / 2 / 3 · Q)</span>
+          <button class="drawer-close" data-close-drawer aria-label="Fechar">✕</button>
+        </div>
+        <div class="drawer-body">
+          <div class="panel">
+            <h3>Escolha sua Classe</h3>
+            <div class="class-row">
+              <button id="clsWarrior" class="active">Guerreiro</button>
+              <button id="clsArcher">Arqueiro</button>
+              <button id="clsMage">Mago</button>
+            </div>
+            <p style="font-size:11.5px;color:#94a3b8;margin:8px 0 0 0;line-height:1.35;">
+              Você também pode alternar rapidamente pressionando <b>1</b>, <b>2</b>, <b>3</b> ou <b>Q</b>.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Idle / Auto -->
+      <div class="game-drawer compact" id="drawerIdle" role="dialog" aria-label="Modo Idle Automático">
+        <div class="drawer-header">
+          <span class="drawer-title">🤖 Modo Idle Automático</span>
+          <button class="drawer-close" data-close-drawer aria-label="Fechar">✕</button>
+        </div>
+        <div class="drawer-body">
+          <div class="panel">
+            <h3>Caça & Velocidade</h3>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+              <button id="btnIdleToggle" style="flex:1;min-width:120px;">Masmorra: OFF</button>
+              <button id="spd1" class="active">1x</button>
+              <button id="spd2">2x</button>
+              <button id="spd3">3x</button>
+            </div>
+            <h3>Treinamento na Cidade</h3>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+              <select id="trainSkillSelect" style="flex:1;min-width:130px;background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:4px;padding:5px 6px;font-size:12px;">
+                <option value="melee">Melee (Guerreiro)</option>
+                <option value="distance">Distância (Arqueiro)</option>
+                <option value="magic">Magia (Mago)</option>
+                <option value="defense">Defesa (Escudo)</option>
+              </select>
+              <button id="btnIdleTrain">Treinar: OFF</button>
+            </div>
+            <h3>Navegação</h3>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              <button id="btnPickDungeon" style="flex:1;min-width:120px;">Entrar Masmorra</button>
+              <button id="btnBackTown">Cidade</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. Config -->
+      <div class="game-drawer compact" id="drawerConfig" role="dialog" aria-label="Configurações">
+        <div class="drawer-header">
+          <span class="drawer-title">⚙ Configurações</span>
+          <button class="drawer-close" data-close-drawer aria-label="Fechar">✕</button>
+        </div>
+        <div class="drawer-body">
+          <div class="panel">
+            <h3>Exibição & Áudio</h3>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+              <button id="btnTouchToggle">Touch</button>
+              <button id="btnFullscreen">Tela Cheia</button>
+              <button id="btnMusic">Música: ON</button>
+              <button id="btnMute">Som: ON</button>
+            </div>
+          </div>
+          <div class="panel">
+            <h3>Controles</h3>
+            <div style="font-size:11.5px;color:#cbd5e1;line-height:1.5;">
+              <b>WASD / Setas:</b> Mover · <b>Clique / Espaço:</b> Atacar<br>
+              <b>Shift / Botão Direito:</b> Dash<br>
+              <b>Z / X / C / F / G:</b> Skills da Classe<br>
+              <b>1 / 2 / 3 ou Q:</b> Trocar Classe<br>
+              <b>E:</b> Poção HP (Vermelha) · <b>T:</b> Poção MP (Roxa)<br>
+              <b>I:</b> Mochila · <b>U:</b> Status · <b>M:</b> Idle · <b>ESC:</b> Fechar Menu<br>
+              <b>B:</b> Comprar Poção · <b>V:</b> Loja · <b>R:</b> Ferreiro (Cidade)
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay" id="titleScreen">
+      <h1>DUNGEON DECENT</h1>
+      <p>
+        Treine suas skills na Cidade Inicial, alterne entre <b>Guerreiro</b>, <b>Arqueiro</b> e <b>Mago</b>,
+        e enfrente masmorras procedurais até derrotar o Boss e abrir o Baú de Itens Únicos.<br><br>
+        <b>Controles:</b> WASD/Setas = Mover · Clique/Espaço = Atacar · Shift/Botão Direito = Dash ·
+        1/2/3 ou Q = Trocar Classe · E = Poção HP · T = Poção MP · B = Comprar Poção (Cidade)
+      </p>
+      <button class="btn-primary" id="btnStart">Start</button>
+    </div>
+
+    <div class="overlay" id="modalOverlay" style="display:none;">
+      <div class="modal-card" id="modalContent"></div>
     </div>
   </div>
 
@@ -576,8 +828,76 @@
       if (new URLSearchParams(window.location.search).get("scene") === "figures") {
         titleScreen.style.display = "none";
         document.getElementById("hudTop").style.display = "none";
+        document.getElementById("hudTopCard").style.display = "none";
+        document.getElementById("quickMenuBar").style.display = "none";
       }
 
+      // ===== Floating Drawers Management =====
+      const drawerBackdrop = document.getElementById("drawerBackdrop");
+      const drawers = Array.from(document.querySelectorAll(".game-drawer"));
+      const qmBtns = Array.from(document.querySelectorAll(".qm-btn[data-drawer]"));
+      let openDrawerId = null;
+
+      function closeAllDrawers() {
+        openDrawerId = null;
+        drawerBackdrop.classList.remove("open");
+        drawers.forEach(d => d.classList.remove("open"));
+        qmBtns.forEach(b => b.classList.remove("open"));
+      }
+
+      function toggleDrawer(id) {
+        if (window.game && window.game.state && window.game.state.modal) {
+          window.game.state.modal = null;
+        }
+        if (openDrawerId === id) {
+          closeAllDrawers();
+          return;
+        }
+        closeAllDrawers();
+        const el = document.getElementById(id);
+        if (!el) return;
+        openDrawerId = id;
+        drawerBackdrop.classList.add("open");
+        el.classList.add("open");
+        qmBtns.forEach(b => {
+          b.classList.toggle("open", b.getAttribute("data-drawer") === id);
+        });
+      }
+
+      qmBtns.forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          toggleDrawer(btn.getAttribute("data-drawer"));
+        });
+      });
+
+      document.querySelectorAll("[data-close-drawer]").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          closeAllDrawers();
+        });
+      });
+
+      drawerBackdrop.addEventListener("click", (e) => {
+        if (e.target === drawerBackdrop) closeAllDrawers();
+      });
+
+      // Capture-phase hotkeys so ESC closes drawers before pausing game.js
+      window.addEventListener("keydown", (e) => {
+        if (e.code === "Escape" && openDrawerId) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          closeAllDrawers();
+          return;
+        }
+        const st = window.game && window.game.state;
+        if (!st || st.scene !== "play" || st.modal) return;
+        if (e.code === "KeyI") { e.preventDefault(); toggleDrawer("drawerInv"); }
+        else if (e.code === "KeyU") { e.preventDefault(); toggleDrawer("drawerStatus"); }
+        else if (e.code === "KeyM") { e.preventDefault(); toggleDrawer("drawerIdle"); }
+      }, true);
+
+      // ===== Game Controls =====
       document.getElementById("btnStart").onclick = () => window.game.startGame();
       document.getElementById("clsWarrior").onclick = () => window.game.switchClass("warrior");
       document.getElementById("clsArcher").onclick = () => window.game.switchClass("archer");
@@ -585,8 +905,8 @@
       document.getElementById("btnPotion").onclick = () => window.game.usePotion();
       document.getElementById("btnMpPotion").onclick = () => window.game.useMpPotion();
       document.getElementById("btnEquipBest").onclick = () => window.game.equipBest();
-      document.getElementById("btnShop").onclick = () => window.game.openShop();
-      document.getElementById("btnBlacksmith").onclick = () => window.game.openBlacksmith();
+      document.getElementById("btnShop").onclick = () => { closeAllDrawers(); window.game.openShop(); };
+      document.getElementById("btnBlacksmith").onclick = () => { closeAllDrawers(); window.game.openBlacksmith(); };
 
       document.getElementById("btnTouchToggle").onclick = function () {
         const mo = document.getElementById("mobileOverlay");
@@ -671,14 +991,16 @@
       const rMpPot = document.getElementById("rMpPot");
       rMpPot.addEventListener("touchstart", (e) => { e.preventDefault(); window.game.useMpPotion(); }, { passive: false });
       rMpPot.addEventListener("click", () => window.game.useMpPotion());
+
       document.getElementById("btnIdleToggle").onclick = () => window.game.toggleIdle();
       document.getElementById("btnIdleTrain").onclick = () => window.game.toggleIdleTrain();
       document.getElementById("trainSkillSelect").onchange = (e) => window.game.setTrainTarget(e.target.value);
       document.getElementById("spd1").onclick = () => window.game.setIdleSpeed(1);
       document.getElementById("spd2").onclick = () => window.game.setIdleSpeed(2);
       document.getElementById("spd3").onclick = () => window.game.setIdleSpeed(3);
-      document.getElementById("btnBackTown").onclick = () => window.game.returnToTown(false);
+      document.getElementById("btnBackTown").onclick = () => { closeAllDrawers(); window.game.returnToTown(false); };
       document.getElementById("btnPickDungeon").onclick = () => {
+        closeAllDrawers();
         window.game.state.modal = { type: "levelSelect" };
       };
       const btnMusicEl = document.getElementById("btnMusic");
@@ -703,7 +1025,7 @@
         }
       };
 
-      const _hudCache = { skill: "", skillbar: "", equip: "", inv: "", modal: "" };
+      const _hudCache = { skill: "", skillbar: "", radial: "", equip: "", charstats: "", inv: "", modal: "" };
       function setHtmlIfChanged(key, el, html) {
         if (_hudCache[key] !== html) {
           _hudCache[key] = html;
@@ -721,15 +1043,13 @@
         document.getElementById("mpText").textContent = `${Math.floor(p.mp)} / ${p.maxMp}`;
         document.getElementById("mpBar").style.width = `${Math.max(0, (p.mp / p.maxMp) * 100)}%`;
 
-        const wep = p.equipped[p.cls];
-        const arm = p.equipped.armor;
         document.getElementById("statAtk").textContent = window.game.getDamage();
         document.getElementById("statDef").textContent = window.game.getDefense();
 
         const areaLabel = st.area === "town"
           ? `Cidade Inicial`
-          : `Masmorra Nv ${st.dungeon.level} · Andar ${st.dungeon.floor || 1}/3 (${(st.dungeon.floor || 1) < 3 ? "Busque a Escada" : (st.dungeon.bossDefeated ? "Boss Derrotado!" : "Busque o Boss")})`;
-        document.getElementById("hudTop").textContent = `${areaLabel} · Ouro: ${st.gold} (+${st.runGold}) · HP Pot: ${st.potions} · MP Pot: ${st.mpPotions || 0}${st.area === "dungeon" ? ` · Chaves: ${st.dungeonKeys || 0}` : ""}`;
+          : `Masmorra Nv ${st.dungeon.level} · A${st.dungeon.floor || 1}/3`;
+        document.getElementById("hudTop").textContent = `${areaLabel} · ${st.gold}g (+${st.runGold}) · HP:${st.potions} MP:${st.mpPotions || 0}${st.area === "dungeon" ? ` · 🔑${st.dungeonKeys || 0}` : ""}`;
 
         document.getElementById("clsWarrior").className = p.cls === "warrior" ? "active" : "";
         document.getElementById("clsArcher").className = p.cls === "archer" ? "active" : "";
@@ -789,17 +1109,17 @@
         }).join(""));
 
         const radialPos = [
-          { right: 86, bottom: 56 },
-          { right: 64, bottom: 96 },
-          { right: 20, bottom: 112 },
-          { right: 130, bottom: 56 },
-          { right: 108, bottom: 104 }
+          { right: 82, bottom: 52 },
+          { right: 60, bottom: 92 },
+          { right: 18, bottom: 108 },
+          { right: 124, bottom: 52 },
+          { right: 102, bottom: 98 }
         ];
         setHtmlIfChanged("radial", document.getElementById("radialSkills"), clsSkills.map((sk, idx) => {
           const iconUrl = sk.icon || window.GameAssets.getItemDataUrl(sk.col, sk.row);
           const cd = cds[idx] || 0;
           const pos = radialPos[idx];
-          const cdHtml = cd > 0 ? `<div class="sk-cd" style="border-radius:50%;font-size: 17px;">${Math.ceil(cd)}</div>` : "";
+          const cdHtml = cd > 0 ? `<div class="sk-cd" style="border-radius:50%;font-size:13px;">${Math.ceil(cd)}</div>` : "";
           return `<button class="r-btn r-sk" style="right:${pos.right}px;bottom:${pos.bottom}px;" onclick="window.game.useClassSkill(${idx})">
             ${iconUrl ? `<img src="${iconUrl}" alt="${sk.name}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">` : ""}
             ${cdHtml}
@@ -809,7 +1129,7 @@
         // Context-sensitive Touch Interact button near Town NPCs
         const npcBtn = document.getElementById("npcActionBtn");
         let nearAction = null;
-        if (st.area === "town" && !st.modal) {
+        if (st.area === "town" && !st.modal && !openDrawerId) {
           if (st.townRoom === "market") {
             if (Math.hypot(p.x - 155, p.y - 185) < 76) nearAction = { label: "Comprar Poção (15 Ouro)", fn: "window.game.buyPotion()" };
             else if (Math.hypot(p.x - 385, p.y - 185) < 76) nearAction = { label: "Abrir Loja / Vender", fn: "window.game.openShop()" };
@@ -829,15 +1149,12 @@
           npcBtn.style.display = "none";
         }
 
-        // Render Tibia-style 3-column staggered Paperdoll Equipment Layout:
-        // Left (staggered): Colar, Arma (classe ativa), Anel
-        // Center (4 vertical): Elmo, Peitoral, Calças, Botas
-        // Right (staggered): Mochila, Escudo, Poções
+        // Paperdoll Equipment Layout
         const activeWep = p.equipped[p.cls];
         const renderPdSlot = (label, it, extraClass, customCount, customTip, customClick) => {
           if (!it) {
             return `<div class="rucoy-slot ${extraClass || ""}" style="opacity:0.45;" title="${customTip || label}">
-              <span style="font-size: 14px;color:#64748b;">${label}</span>
+              <span style="font-size:9px;color:#64748b;text-align:center;">${label}</span>
             </div>`;
           }
           const iconUrl = window.GameAssets.getItemDataUrl(it.col, it.row, it.sheet, it.iconSrc);
@@ -862,15 +1179,15 @@
 
         const leftCol = `<div class="pd-col stagger">
           ${renderPdSlot("Colar", p.equipped.necklace)}
-          ${renderPdSlot("Arma (" + p.cls + ")", activeWep, "active-cls")}
+          ${renderPdSlot("Arma", activeWep, "active-cls")}
           ${renderPdSlot("Anel", p.equipped.ring)}
           ${renderPdSlot("MP", mpPotItem, "", st.mpPotions || 0, `Poção MP Roxa: ${st.mpPotions || 0} [T] (Clique para usar)`, "window.game.useMpPotion()")}
         </div>`;
 
         const centerCol = `<div class="pd-col">
-          ${renderPdSlot("Capacete", p.equipped.helmet)}
-          ${renderPdSlot("Peitoral", p.equipped.armor)}
-          ${renderPdSlot("Calças", p.equipped.legs)}
+          ${renderPdSlot("Elmo", p.equipped.helmet)}
+          ${renderPdSlot("Peito", p.equipped.armor)}
+          ${renderPdSlot("Calça", p.equipped.legs)}
           ${renderPdSlot("Botas", p.equipped.boots)}
         </div>`;
 
@@ -897,8 +1214,8 @@
         if (p.buffs.fury > 0) conds.push(`Fúria (${p.buffs.fury.toFixed(0)}s)`);
         if (p.buffs.evasion > 0) conds.push(`Evasão (${p.buffs.evasion.toFixed(0)}s)`);
         const condStr = conds.length > 0 ? conds.join(", ") : "Nenhuma";
-        const attrBtn = (k) => pts > 0 ? `<button onclick="window.game.allocateAttr('${k}')" style="padding:0 4px;font-size: 14px;margin-left:2px;background:#b45309;border-color:#fbbf24;">+</button>` : "";
-        const fmtBonus = (v, suffix = "") => ` <span style="color:${v > 0 ? "#a3e635" : "#64748b"};font-size: 14px;">(+${v}${suffix})</span>`;
+        const attrBtn = (k) => pts > 0 ? `<button onclick="window.game.allocateAttr('${k}')" style="padding:0 5px;font-size:11px;margin-left:3px;background:#b45309;border-color:#fbbf24;">+</button>` : "";
+        const fmtBonus = (v, suffix = "") => ` <span style="color:${v > 0 ? "#a3e635" : "#64748b"};font-size:10.5px;">(+${v}${suffix})</span>`;
         const enchRow = (label, totalVal, bonusVal, suffix, col) =>
           `<div style="color:${totalVal > 0 ? col : "#64748b"};">${label}: <b>${totalVal}${suffix}</b>${fmtBonus(bonusVal, suffix)}</div>`;
 
@@ -910,7 +1227,7 @@
           <div class="bar-bg" style="height:7px;margin-bottom:6px;">
             <div class="bar-fill" style="width:${xpPct}%;background:linear-gradient(90deg,#ca8a04,#facc15);"></div>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 6px;margin-bottom:5px;font-size: 15px;">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 6px;margin-bottom:6px;">
             <div>HP: <b>${Math.ceil(p.hp)}/${p.maxHp}</b></div>
             <div>MP: <b>${Math.floor(p.mp)}/${p.maxMp}</b></div>
             <div>ATK: <b style="color:#fca5a5;">${window.game.getPlayerDamage()}</b>${fmtBonus(eqStats.totalAtk)}</div>
@@ -918,7 +1235,7 @@
             <div>VEL: <b style="color:#86efac;">${spd}</b>${fmtBonus(eqStats.totalSpd)}</div>
             <div>CRIT: <b style="color:#fde047;">${Math.round(cb.critChance * 100)}%</b>${fmtBonus(Math.round(eqStats.crit * 100), "%")}</div>
           </div>
-          <div style="border-top:1px solid #59432d;padding-top:4px;margin-bottom:4px;font-size: 15px;">
+          <div style="border-top:1px solid #59432d;padding-top:4px;margin-bottom:5px;font-size:11px;">
             <div style="color:#cbd5e1;font-weight:700;margin-bottom:2px;">Encantamentos (Equip.)</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 6px;">
               ${enchRow("Roubo Vida", Math.round(eqStats.lifesteal * 100), Math.round(eqStats.lifesteal * 100), "%", "#f87171")}
@@ -927,9 +1244,9 @@
               ${enchRow("Bônus Ouro", Math.round(eqStats.goldBonus * 100), Math.round(eqStats.goldBonus * 100), "%", "#facc15")}
             </div>
           </div>
-          <div style="border-top:1px solid #59432d;padding-top:4px;margin-bottom:4px;font-size: 15px;">
-            ${pts > 0 ? `<div style="color:#fde047;font-weight:700;margin-bottom:2px;">Pontos disponíveis: ${pts}</div>` : ""}
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 4px;color:#e8cfa0;">
+          <div style="border-top:1px solid #59432d;padding-top:4px;margin-bottom:5px;font-size:11.5px;">
+            ${pts > 0 ? `<div style="color:#fde047;font-weight:700;margin-bottom:3px;">Pontos disponíveis: ${pts}</div>` : ""}
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:3px 6px;color:#e8cfa0;">
               <div>FOR: <b>${attrs.str}</b>${attrBtn("str")}</div>
               <div>DES: <b>${attrs.dex}</b>${attrBtn("dex")}</div>
               <div>CON: <b>${attrs.con}</b>${attrBtn("con")}</div>
@@ -938,7 +1255,7 @@
               <div>SOR: <b>${attrs.luck}</b>${attrBtn("luck")}</div>
             </div>
           </div>
-          <div style="border-top:1px solid #59432d;padding-top:4px;font-size: 15px;color:#d6c7b2;">
+          <div style="border-top:1px solid #59432d;padding-top:4px;font-size:11px;color:#d6c7b2;">
             Condições: <b style="color:${conds.length ? "#4ade80" : "#94a3b8"};">${condStr}</b>
           </div>
         `);
@@ -948,7 +1265,7 @@
           .concat(st.runLoot.map((it, i) => ({ it, i, banked: false })));
         document.getElementById("invCount").textContent = `${allItems.length} item(ns) · clique para equipar`;
         if (allItems.length === 0) {
-          setHtmlIfChanged("inv", invEl, `<div style="font-size: 17px;color:#64748b;">Mochila vazia — derrote monstros e abra o Baú do Boss!</div>`);
+          setHtmlIfChanged("inv", invEl, `<div style="font-size:12px;color:#64748b;">Mochila vazia — derrote monstros e abra o Baú do Boss!</div>`);
         } else {
           setHtmlIfChanged("inv", invEl, allItems.map(({ it, i, banked }) => {
             const cls = `rucoy-slot rarity-${it.rarity}`;
@@ -970,6 +1287,7 @@
         const modalEl = document.getElementById("modalOverlay");
         const modalContent = document.getElementById("modalContent");
         if (st.modal) {
+          if (openDrawerId) closeAllDrawers();
           modalEl.style.display = "flex";
           if (st.modal.type === "levelSelect") {
             let btns = "";
@@ -978,17 +1296,17 @@
               const reqTxt = lv === 1 ? "Livre" : `Req: Atk ${chk.req.atk} / Def ${chk.req.def}`;
               const bossTag = lv % 10 === 0 ? " · Chefe Único" : "";
               const style = chk.ok ? "" : "opacity:0.55;border-color:#ef4444;color:#fca5a5;";
-              btns += `<button class="${lv === st.selectedLevel ? "active" : ""}" style="${style}" onclick="window.game.enterDungeon(${lv})">Nível ${lv}${bossTag}<br><span style="font-size: 15px;font-weight:400;">${reqTxt}</span></button>`;
+              btns += `<button class="${lv === st.selectedLevel ? "active" : ""}" style="${style}" onclick="window.game.enterDungeon(${lv})">Nível ${lv}${bossTag}<br><span style="font-size:10.5px;font-weight:400;">${reqTxt}</span></button>`;
             }
             setHtmlIfChanged("modal", modalContent, `
-              <h2 style="margin-top:0;color:#e8cfa0;">Escolher Nível da Masmorra</h2>
+              <h2 style="margin-top:0;color:#e8cfa0;font-size:18px;">Escolher Nível da Masmorra</h2>
               <p>Você pode rejogar qualquer nível desbloqueado. A cada 10 níveis há um Chefe Único que exige combate manual.</p>
               <div class="level-grid">${btns}</div>
               <button onclick="window.game.state.modal=null">Cancelar</button>
             `);
           } else if (st.modal.type === "deathReport") {
             setHtmlIfChanged("modal", modalContent, `
-              <h2 style="margin-top:0;color:#f87171;">Você Caiu na Masmorra!</h2>
+              <h2 style="margin-top:0;color:#f87171;font-size:18px;">Você Caiu na Masmorra!</h2>
               <p>Você retornou para a Cidade Inicial mantendo suas Skills treinadas.</p>
               <p><b>Ouro perdido:</b> ${st.modal.lostGold}<br>
               <b>Itens perdidos na run:</b> ${st.modal.lostItems.length}<br>
@@ -998,9 +1316,9 @@
           } else if (st.modal.type === "victoryReport") {
             const list = st.modal.items.map(it => `<li class="rarity-${it.rarity}">${it.name} (+${it.atk} ATK / +${it.def} DEF)</li>`).join("");
             setHtmlIfChanged("modal", modalContent, `
-              <h2 style="margin-top:0;color:#fbbf24;">Masmorra Nível ${st.modal.level} Concluída!</h2>
+              <h2 style="margin-top:0;color:#fbbf24;font-size:18px;">Masmorra Nível ${st.modal.level} Concluída!</h2>
               <p>Você derrotou o Boss e abriu o Baú de Recompensa!</p>
-              <ul style="text-align:left;font-size: 20px;">${list}</ul>
+              <ul style="text-align:left;font-size:13px;">${list}</ul>
               <p>Ouro bônus: +${st.modal.bonusGold} · Próximo nível desbloqueado: <b>Nível ${st.modal.unlockedNext}</b></p>
               <button class="btn-primary" onclick="window.game.returnToTown(true);window.game.state.modal=null;">Voltar à Cidade com Loot</button>
             `);
@@ -1008,24 +1326,24 @@
             const rows = st.inventory.map((it, idx) => {
               const price = window.game.getSellPrice(it);
               const iconUrl = window.GameAssets.getItemDataUrl(it.col, it.row, it.sheet, it.iconSrc);
-              return `<div class="inv-item rarity-${it.rarity}" style="display:flex;align-items:center;justify-content:space-between;background:#0f172a;padding:5px 8px;border-radius:4px;border-left:3px solid #64748b;font-size: 18px;">
+              return `<div class="inv-item rarity-${it.rarity}" style="display:flex;align-items:center;justify-content:space-between;background:#0f172a;padding:5px 8px;border-radius:4px;border-left:3px solid #64748b;">
                 <span style="display:flex;align-items:center;gap:6px;">
-                  ${iconUrl ? `<img src="${iconUrl}" style="width:22px;height:22px;image-rendering:pixelated;">` : ""}
+                  ${iconUrl ? `<img src="${iconUrl}" style="width:20px;height:20px;image-rendering:pixelated;">` : ""}
                   <span>${it.name} (+${it.atk}A/+${it.def}D)</span>
                 </span>
-                <button onclick="window.game.sellItem(${idx})" style="padding:3px 8px;font-size: 17px;background:#b45309;border-color:#f59e0b;">Vender +${price}</button>
+                <button onclick="window.game.sellItem(${idx})" style="padding:3px 7px;font-size:11px;background:#b45309;border-color:#f59e0b;">Vender +${price}</button>
               </div>`;
             }).join("");
             setHtmlIfChanged("modal", modalContent, `
-              <h2 style="margin-top:0;color:#fbbf24;">Loja da Cidade · Ouro: ${st.gold}</h2>
-              <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:10px;">
+              <h2 style="margin-top:0;color:#fbbf24;font-size:18px;">Loja da Cidade · Ouro: ${st.gold}</h2>
+              <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:8px;">
                 <button onclick="window.game.buyPotion()" style="background:#991b1b;border-color:#ef4444;">Poção HP (15 Ouro)</button>
                 <button onclick="window.game.buyMpPotion()" style="background:#6b21a8;border-color:#a855f7;">Poção MP (15 Ouro)</button>
                 <button onclick="window.game.sellByRarity('common')" style="background:#475569;">Vender Comuns</button>
                 <button onclick="window.game.sellByRarity('non_unique')" style="background:#b45309;border-color:#f59e0b;">Vender Tudo (-Únicos)</button>
               </div>
-              <div style="max-height:210px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;margin-bottom:12px;text-align:left;">
-                ${rows || '<div style="color:#94a3b8;font-size: 18px;text-align:center;">Nenhum item guardado para vender.</div>'}
+              <div style="max-height:190px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;margin-bottom:10px;text-align:left;">
+                ${rows || '<div style="color:#94a3b8;font-size:12px;text-align:center;">Nenhum item guardado para vender.</div>'}
               </div>
               <button onclick="window.game.state.modal=null">Fechar Loja</button>
             `);
@@ -1039,18 +1357,18 @@
               totalRep += cost;
               const dur = typeof it.dur === "number" ? it.dur : 100;
               const md = it.maxDur || 100;
-              return `<div style="display:flex;align-items:center;justify-content:space-between;background:#0f172a;padding:5px 8px;border-radius:4px;font-size: 18px;">
+              return `<div style="display:flex;align-items:center;justify-content:space-between;background:#0f172a;padding:5px 8px;border-radius:4px;font-size:12px;">
                 <span><b>${slotLabels[k] || k}:</b> ${it.name} (${dur}/${md})</span>
-                ${cost > 0 ? `<button onclick="window.game.repairSlot('${k}')" style="padding:2px 8px;font-size: 17px;background:#0284c7;">Reparar (${cost} Ouro)</button>` : `<span style="color:#4ade80;font-size: 17px;">100%</span>`}
+                ${cost > 0 ? `<button onclick="window.game.repairSlot('${k}')" style="padding:2px 7px;font-size:11px;background:#0284c7;">Reparar (${cost} Ouro)</button>` : `<span style="color:#4ade80;font-size:11px;">100%</span>`}
               </div>`;
             }).join("");
             setHtmlIfChanged("modal", modalContent, `
-              <h2 style="margin-top:0;color:#fde047;">Ferreiro · Ouro: ${st.gold}</h2>
-              <p style="font-size: 18px;color:#cbd5e1;">Itens com durabilidade 0 ficam quebrados (apenas 25% dos atributos).</p>
-              <div style="margin-bottom:10px;">
+              <h2 style="margin-top:0;color:#fde047;font-size:18px;">Ferreiro · Ouro: ${st.gold}</h2>
+              <p style="font-size:12px;color:#cbd5e1;">Itens com durabilidade 0 ficam quebrados (apenas 25% dos atributos).</p>
+              <div style="margin-bottom:8px;">
                 <button onclick="window.game.repairAll()" style="background:#059669;border-color:#34d399;">Reparar Tudo (${totalRep} Ouro)</button>
               </div>
-              <div style="max-height:210px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;margin-bottom:12px;text-align:left;">
+              <div style="max-height:190px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;margin-bottom:10px;text-align:left;">
                 ${eqRows}
               </div>
               <button onclick="window.game.state.modal=null">Fechar Ferreiro</button>
