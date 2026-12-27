@@ -288,6 +288,10 @@
       maxDur,
       enchant: enchant ? { ...enchant } : null,
       rarity: template.rarity,
+      tier: tier,
+      gemSlots: tier === 3 ? 3 : 0,
+      gems: [],
+      embeddedGem: false,
       level: level
     };
   }
@@ -314,7 +318,18 @@
     } else {
       tier = 0; // Common
     }
-    return buildItemFromTemplate(cat, level, tier, false);
+    const item = buildItemFromTemplate(cat, level, tier, false);
+    const embedChance = (typeof window !== "undefined" && window.GemSystem) ? window.GemSystem.COMMON_EMBED_CHANCE : 0.00005;
+    if (tier < 3 && Math.random() < embedChance) {
+      const elements = ["fire", "water", "earth", "air"];
+      const el = (typeof window !== "undefined" && window.GemSystem)
+        ? window.GemSystem.randomElement()
+        : elements[Math.floor(Math.random() * elements.length)];
+      item.gems = [el];
+      item.gemSlots = 1;
+      item.embeddedGem = true;
+    }
+    return item;
   }
 
   function rollUniqueEnchantedItem(level, dominantClass = "warrior", lastUniqueSlot = null, forceEnchant = true) {

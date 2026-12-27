@@ -84,6 +84,7 @@
     selectedLevel: 1,
     floorCache: {},
     gold: 40,
+    gems: { fire: 0, water: 0, earth: 0, air: 0 },
     potions: 5,
     mpPotions: 5,
     player: {
@@ -165,6 +166,7 @@
         milestoneBossKills: state.milestoneBossKills,
         lastUniqueSlot: state.lastUniqueSlot,
         gold: state.gold,
+        gems: state.gems,
         potions: state.potions,
         mpPotions: state.mpPotions,
         cls: state.player.cls,
@@ -189,6 +191,16 @@
       if (typeof p.milestoneBossKills === "number") state.milestoneBossKills = p.milestoneBossKills;
       if (p.lastUniqueSlot) state.lastUniqueSlot = p.lastUniqueSlot;
       if (typeof p.gold === "number") state.gold = p.gold;
+      if (p.gems && typeof p.gems === "object") {
+        state.gems = {
+          fire: Math.max(0, Number(p.gems.fire) || 0),
+          water: Math.max(0, Number(p.gems.water) || 0),
+          earth: Math.max(0, Number(p.gems.earth) || 0),
+          air: Math.max(0, Number(p.gems.air) || 0)
+        };
+      } else {
+        state.gems = { fire: 0, water: 0, earth: 0, air: 0 };
+      }
       if (typeof p.potions === "number") state.potions = p.potions;
       if (typeof p.mpPotions === "number") state.mpPotions = p.mpPotions;
       if (p.cls && (p.cls === "warrior" || p.cls === "archer" || p.cls === "mage")) state.player.cls = p.cls;
@@ -209,10 +221,22 @@
             state.player.equipped[k].maxDur = 100;
             state.player.equipped[k].dur = 100;
           }
+          if (state.player.equipped[k] && !Array.isArray(state.player.equipped[k].gems)) {
+            state.player.equipped[k].gems = [];
+          }
+          if (state.player.equipped[k] && typeof state.player.equipped[k].gemSlots !== "number") {
+            state.player.equipped[k].gemSlots = state.player.equipped[k].rarity === "unique" ? 3 : 0;
+          }
         }
       }
       if (Array.isArray(p.inventory)) {
-        state.inventory = p.inventory.map(it => (typeof it.dur === "number" ? it : { ...it, dur: 100, maxDur: 100 }));
+        state.inventory = p.inventory.map(it => ({
+          ...it,
+          dur: typeof it.dur === "number" ? it.dur : 100,
+          maxDur: typeof it.maxDur === "number" ? it.maxDur : 100,
+          gems: Array.isArray(it.gems) ? it.gems : [],
+          gemSlots: typeof it.gemSlots === "number" ? it.gemSlots : (it.rarity === "unique" ? 3 : 0)
+        }));
       }
       recalcMaxHp();
       state.player.hp = state.player.maxHp;
@@ -244,14 +268,46 @@
     ]
   };
 
+  function getActiveGemEffects() {
+    if (!window.GemSystem) {
+      return { combos: [], comboIds: new Set(), looseGems: { fire: 0, water: 0, earth: 0, air: 0 } };
+    }
+    return window.GemSystem.getActiveCombos(state.player.equipped, state.player.cls);
+  }
+
+  function triggerVaporImpulse(centerX, centerY) {
+    if (!state.dungeon) return;
+    const room = state.dungeon.rooms.get(state.dungeon.currentKey);
+    if (!room) return;
+    let hitAny = false;
+    for (const m of room.monsters) {
+      if (m.dead) continue;
+      const dx = m.x - centerX;
+      const dy = m.y - centerY;
+      const dist = Math.hypot(dx, dy) || 1;
+      if (dist <= 95) {
+        m.x += (dx / dist) * 28;
+        m.y += (dy / dist) * 28;
+        m.stunTimer = Math.max(m.stunTimer || 0, 0.25);
+        hitAny = true;
+      }
+    }
+    if (hitAny) {
+      spawnPixelFx("hit-spark", centerX, centerY - 6);
+      addFloatText(centerX, centerY - 40, "IMPULSO DE VAPOR!", "#e2e8f0");
+    }
+  }
+
   function getCombatBonuses() {
     const sk = state.player.skills;
     const b = state.player.buffs;
+    const gemFx = getActiveGemEffects();
+    const gemCdr = gemFx.comboIds.has("storm_lightning") ? 0.18 : 0;
     return {
       critChance: Math.min(0.45, (sk.distance.lv - 1) * 0.008 + getEnchantBonus("crit")),
       missChance: Math.min(0.45, (sk.distance.lv - 1) * 0.007 + (b.evasion > 0 ? 0.30 : 0)),
       manaSaveChance: Math.min(0.38, (sk.magic.lv - 1) * 0.012),
-      cdrPct: Math.min(0.42, (sk.magic.lv - 1) * 0.012),
+      cdrPct: Math.min(0.55, (sk.magic.lv - 1) * 0.012 + gemCdr),
       doubleHitChance: Math.min(0.55, (sk.melee.lv - 1) * 0.010 + (b.fury > 0 ? 0.35 : 0)),
       blockChance: Math.min(0.60, (sk.melee.lv - 1) * 0.009 + (b.shieldStance > 0 ? 0.40 : 0))
     };
@@ -396,7 +452,9 @@
   function getPlayerSpeed() {
     const armorSpd = getTotalArmorSpd();
     const al = state.player.allocAttrs || { dex: 0 };
-    return window.tune.player_speed + Math.min(75, (state.player.baseLevel.lv - 1) * 4) + (al.dex || 0) * 2 + armorSpd;
+    const gemFx = getActiveGemEffects();
+    const gemSpdMult = 1 + (gemFx.comboIds.has("forge_scalding_wind") ? 0.18 : 0) + (gemFx.looseGems.air || 0) * 0.05;
+    return Math.round((window.tune.player_speed + Math.min(75, (state.player.baseLevel.lv - 1) * 4) + (al.dex || 0) * 2 + armorSpd) * gemSpdMult);
   }
 
   function getPlayerDamage() {
@@ -406,13 +464,19 @@
     const armAtk = getTotalArmorAtk();
     const baseBonus = (state.player.baseLevel.lv - 1) * 1.2;
     const al = state.player.allocAttrs || { str: 0, dex: 0, int: 0 };
+    let baseDmg = 0;
     if (cls === "warrior") {
-      return Math.round(window.tune.warrior_damage + (state.player.skills.melee.lv - 1) * 3.5 + baseBonus + (al.str || 0) * 1.5 + wepAtk * 1.7 + armAtk);
+      baseDmg = window.tune.warrior_damage + (state.player.skills.melee.lv - 1) * 3.5 + baseBonus + (al.str || 0) * 1.5 + wepAtk * 1.7 + armAtk;
     } else if (cls === "archer") {
-      return Math.round(window.tune.archer_damage + (state.player.skills.distance.lv - 1) * 3.3 + baseBonus + (al.dex || 0) * 1.5 + wepAtk * 1.6 + armAtk);
+      baseDmg = window.tune.archer_damage + (state.player.skills.distance.lv - 1) * 3.3 + baseBonus + (al.dex || 0) * 1.5 + wepAtk * 1.6 + armAtk;
     } else {
-      return Math.round(window.tune.mage_damage + (state.player.skills.magic.lv - 1) * 3.8 + baseBonus + (al.int || 0) * 1.6 + wepAtk * 1.8 + armAtk);
+      baseDmg = window.tune.mage_damage + (state.player.skills.magic.lv - 1) * 3.8 + baseBonus + (al.int || 0) * 1.6 + wepAtk * 1.8 + armAtk;
     }
+    const gemFx = getActiveGemEffects();
+    let dmgMult = 1 + (gemFx.looseGems.fire || 0) * 0.04;
+    if (gemFx.comboIds.has("forge_furnace")) dmgMult += 0.18;
+    if (gemFx.comboIds.has("vapor_plasma_edge")) dmgMult += 0.22;
+    return Math.round(baseDmg * dmgMult);
   }
 
   function getPlayerDefense() {
@@ -795,10 +859,11 @@
     return total;
   }
 
-  function damageMonster(m, dmg, skillKey, extraCrit) {
+  function damageMonster(m, dmg, skillKey, extraCrit, _isGemProc) {
     if (m.dead) return;
     m.aggro = true;
     const bonuses = getCombatBonuses();
+    const gemFx = getActiveGemEffects();
     const critChance = bonuses.critChance + (extraCrit || 0);
     const isCrit = critChance > 0 && Math.random() < critChance;
     const finalDmg = isCrit ? Math.round(dmg * 1.75) : dmg;
@@ -812,7 +877,7 @@
     if (Math.random() < 0.45) degradeItem(state.player.equipped[state.player.cls]);
 
     // Melee skill grants Double Hit chance!
-    if (!m.dead && m.hp > 0 && Math.random() < bonuses.doubleHitChance) {
+    if (!_isGemProc && !m.dead && m.hp > 0 && Math.random() < bonuses.doubleHitChance) {
       const dblDmg = Math.max(1, Math.round(finalDmg * 0.65));
       m.hp -= dblDmg;
       addFloatText(m.x + 12, m.y - 44, `DUPLO ${dblDmg}!`, "#a78bfa");
@@ -823,9 +888,55 @@
       const heal = Math.max(1, Math.round(finalDmg * ls));
       state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
     }
-    const manaHit = getEnchantBonus("manaOnHit");
+    const manaHit = getEnchantBonus("manaOnHit") + (gemFx.looseGems.water || 0) * 1.5;
     if (manaHit > 0 && state.player.mp < state.player.maxMp) {
       state.player.mp = Math.min(state.player.maxMp, state.player.mp + manaHit);
+    }
+
+    // Elemental Gem Combo Procs
+    if (!_isGemProc && m.hp > 0 && state.dungeon) {
+      const room = state.dungeon.rooms.get(state.dungeon.currentKey);
+      if (gemFx.comboIds.has("forge_furnace")) {
+        m.burnTimer = 3.0;
+        m.burnTick = 0.9;
+        m.burnDmg = Math.max(2, Math.round(finalDmg * 0.14));
+      }
+      if (gemFx.comboIds.has("storm_healing_rain")) {
+        m.slowTimer = 2.0;
+        const heal = Math.max(1, Math.round(finalDmg * 0.04));
+        if (state.player.hp < state.player.maxHp) {
+          state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
+        }
+      }
+      if (gemFx.comboIds.has("vapor_blind_mist") && Math.random() < 0.20) {
+        m.blindTimer = 3.0;
+        addFloatText(m.x, m.y - 46, "CEGO!", "#38bdf8");
+      }
+      if (gemFx.comboIds.has("magma_geyser") && Math.random() < 0.20) {
+        m.stunTimer = Math.max(m.stunTimer || 0, 0.7);
+        spawnPixelFx("crit-hit", m.x, m.y - 4);
+        addFloatText(m.x, m.y - 48, "GÊISER!", "#38bdf8");
+      }
+      if (gemFx.comboIds.has("storm_lightning") && Math.random() < 0.22 && room) {
+        const boltDmg = Math.max(3, Math.round(finalDmg * 0.45));
+        addFloatText(m.x, m.y - 52, "RAIO!", "#e2e8f0");
+        spawnPixelFx("crit-hit", m.x, m.y - 10);
+        for (const m2 of room.monsters) {
+          if (!m2.dead && m2 !== m && Math.hypot(m2.x - m.x, m2.y - m.y) <= 95) {
+            damageMonster(m2, boltDmg, skillKey, 0, true);
+          }
+        }
+      }
+      if (gemFx.comboIds.has("magma_fissure") && Math.random() < 0.22 && room) {
+        const lavaDmg = Math.max(3, Math.round(finalDmg * 0.50));
+        state.effects.push({ type: "aoe", x: m.x, y: m.y, radius: 52, life: 0.35, color: "#f97316" });
+        addFloatText(m.x, m.y - 54, "FISSURA!", "#f97316");
+        for (const m2 of room.monsters) {
+          if (!m2.dead && Math.hypot(m2.x - m.x, m2.y - m.y) <= 56) {
+            damageMonster(m2, lavaDmg, skillKey, 0, true);
+          }
+        }
+      }
     }
 
     if (m.hp <= 0 && !m.dead) {
@@ -840,6 +951,15 @@
       if (Math.random() < (m.isBoss ? 1.0 : 0.11)) {
         const item = window.DungeonGen.rollLootItem(state.dungeon.level, false);
         room.drops.push({ type: "item", item, x: m.x + 14, y: m.y + 8 });
+      }
+      // Drop de Gemas Elementais (proporção 2:1 em relação aos itens: 0.055 vs 0.11)
+      if (window.GemSystem && Math.random() < 0.055) {
+        const el = window.GemSystem.getGemElementForBiome(state.dungeon.biome && state.dungeon.biome.id);
+        const info = window.GemSystem.getElementInfo(el);
+        room.drops.push({ type: "gem", element: el, x: m.x - 14, y: m.y + 8 });
+        if (info) {
+          addFloatText(m.x, m.y - 52, `Gema de ${info.name}!`, info.color);
+        }
       }
       if (m.isBoss) {
         state.dungeon.bossDefeated = true;
@@ -1243,11 +1363,18 @@
     simTime += dt;
     const p = state.player;
 
-    // Passive MP regeneration (faster in town, steady in dungeon)
-    const mpRegen = state.area === "town" ? 12 : 2.8;
+    // Passive MP regeneration (faster in town, steady in dungeon) + Raiz Viva combo
+    const _gemFxRegen = getActiveGemEffects();
+    const mpRegen = (state.area === "town" ? 12 : 2.8) + (_gemFxRegen.comboIds.has("storm_living_root") ? 1.8 : 0);
     if (p.mp < p.maxMp) p.mp = Math.min(p.maxMp, p.mp + mpRegen * dt);
+    if (_gemFxRegen.comboIds.has("storm_living_root") && p.hp > 0 && p.hp < p.maxHp) {
+      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.022 * dt);
+    }
 
-    if (p.atkTimer > 0) p.atkTimer = Math.max(0, p.atkTimer - dt);
+    if (p.atkTimer > 0) {
+      const atkRate = _gemFxRegen.comboIds.has("forge_scalding_wind") ? 1.16 : 1.0;
+      p.atkTimer = Math.max(0, p.atkTimer - dt * atkRate);
+    }
     if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
     if (p.hurtTimer > 0) p.hurtTimer = Math.max(0, p.hurtTimer - dt);
     for (const clsKey of ["warrior", "archer", "mage"]) {
@@ -1508,6 +1635,12 @@
           } else if (dr.type === "item") {
             state.runLoot.push(dr.item);
             addFloatText(p.x, p.y - 30, dr.item.name, dr.item.rarity === "unique" ? "#f59e0b" : "#93c5fd");
+          } else if (dr.type === "gem") {
+            if (!state.gems) state.gems = { fire: 0, water: 0, earth: 0, air: 0 };
+            state.gems[dr.element] = (state.gems[dr.element] || 0) + 1;
+            const info = window.GemSystem && window.GemSystem.getElementInfo(dr.element);
+            addFloatText(p.x, p.y - 30, `+1 Gema de ${info ? info.name : dr.element}!`, info ? info.color : "#fde047");
+            saveProgress();
           }
           playSfx("coin");
           room.drops.splice(i, 1);
@@ -1524,6 +1657,18 @@
         }
         if (m.hurtTimer > 0) m.hurtTimer = Math.max(0, m.hurtTimer - dt);
         if (m.atkTimer > 0) m.atkTimer -= dt;
+        if (m.slowTimer > 0) m.slowTimer = Math.max(0, m.slowTimer - dt);
+        if (m.blindTimer > 0) m.blindTimer = Math.max(0, m.blindTimer - dt);
+        if (m.burnTimer > 0) {
+          m.burnTimer = Math.max(0, m.burnTimer - dt);
+          m.burnTick = (m.burnTick || 0) - dt;
+          if (m.burnTick <= 0 && !m.dead) {
+            m.burnTick = 0.9;
+            damageMonster(m, m.burnDmg || 3, "magic", 0, true);
+            if (m.dead) continue;
+          }
+        }
+        const _moveMult = m.slowTimer > 0 ? 0.70 : 1.0;
         if (m.stunTimer > 0) {
           m.stunTimer -= dt;
           m.anim = "hurt";
@@ -1578,15 +1723,24 @@
               }
               if (p.dashTimer > 0 || hitDist > reach) {
                 addFloatText(p.x, p.y - 28, "DESVIOU!", "#38bdf8");
-              } else if (Math.random() < bonuses.missChance) {
+                if (getActiveGemEffects().comboIds.has("vapor_impulse")) triggerVaporImpulse(p.x, p.y);
+              } else if (m.blindTimer > 0 || Math.random() < bonuses.missChance) {
+                if (m.blindTimer > 0) m.blindTimer = 0;
                 addFloatText(p.x, p.y - 28, "MISS!", "#38bdf8");
+                if (getActiveGemEffects().comboIds.has("vapor_impulse")) triggerVaporImpulse(p.x, p.y);
               } else {
+                const gemFxDef = getActiveGemEffects();
                 let reduced = Math.max(1, m.dmg - getPlayerDefense());
+                let defMult = 1 - Math.min(0.45, (gemFxDef.looseGems.earth || 0) * 0.03);
+                if (gemFxDef.comboIds.has("forge_cinder_shell")) defMult *= 0.88;
+                if (gemFxDef.comboIds.has("magma_obsidian_bark")) defMult *= 0.84;
+                reduced = Math.max(1, Math.round(reduced * defMult));
                 const blocked = Math.random() < bonuses.blockChance;
                 if (blocked) {
                   reduced = Math.max(1, Math.round(reduced * 0.4));
                   p.anim = "block";
                   spawnPixelFx("shield-block", p.x, p.y - 8);
+                  if (gemFxDef.comboIds.has("vapor_impulse")) triggerVaporImpulse(p.x, p.y);
                 }
                 p.hp -= reduced;
                 p.hurtTimer = blocked ? 0.08 : 0.16;
@@ -1598,9 +1752,9 @@
                 const armKey = ARMOR_SLOTS[Math.floor(Math.random() * ARMOR_SLOTS.length)];
                 if (Math.random() < 0.6) degradeItem(state.player.equipped[armKey]);
 
-                const thorns = getEnchantBonus("thorns");
+                const thorns = getEnchantBonus("thorns") + (gemFxDef.comboIds.has("forge_cinder_shell") ? Math.max(1, Math.round(m.dmg * 0.12)) : 0);
                 if (thorns > 0 && !m.dead) {
-                  damageMonster(m, thorns, "defense");
+                  damageMonster(m, thorns, "defense", 0, true);
                 }
                 if (p.hp <= 0) {
                   p.hp = 0;
@@ -1618,13 +1772,13 @@
             m.animTimer = 0;
             m.anim = "attack";
           } else {
-            m.x += (dx / dist) * m.speed * dt;
-            m.y += (dy / dist) * m.speed * dt;
+            m.x += (dx / dist) * m.speed * _moveMult * dt;
+            m.y += (dy / dist) * m.speed * _moveMult * dt;
             m.anim = m.hurtTimer > 0 ? "hurt" : "walk";
           }
         } else if (dist > m.range) {
-          m.x += (dx / dist) * m.speed * dt;
-          m.y += (dy / dist) * m.speed * dt;
+          m.x += (dx / dist) * m.speed * _moveMult * dt;
+          m.y += (dy / dist) * m.speed * _moveMult * dt;
           m.anim = m.hurtTimer > 0 ? "hurt" : "walk";
         } else {
           if (m.atkTimer <= 0) {
@@ -1796,15 +1950,33 @@
       }
     }
 
-    // Grounded contact shadow under feet
-    const isMoving = Math.hypot(p.vx, p.vy) > 14;
+    // Grounded soft shadow + fast-run / dash motion blur under player
+    const curMoveSpd = Math.hypot(p.vx, p.vy);
+    const isMoving = curMoveSpd > 14;
     const walkBob = isMoving && p.dashTimer <= 0 ? Math.abs(Math.sin(simTime * 15)) * 1.8 : 0;
-    ctx.save();
-    ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
-    ctx.beginPath();
-    ctx.ellipse(Math.round(p.x), Math.round(p.y + 9), p.dashTimer > 0 ? 15 : (12 - walkBob * 0.6), 4.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+
+    // Subtle directional motion blur ghosts when running fast (or dashing)
+    if (curMoveSpd > 155 && p.dashTimer <= 0) {
+      const nx = p.vx / curMoveSpd;
+      const ny = p.vy / curMoveSpd;
+      for (let gIdx = 2; gIdx >= 1; gIdx--) {
+        ctx.save();
+        ctx.globalAlpha = gIdx === 2 ? 0.10 : 0.18;
+        window.GameAssets.drawSprite(ctx, heroEntity, p.anim, simTime, p.x - nx * gIdx * 6, p.y - ny * gIdx * 6 - walkBob, 1.15, p.flipX, null);
+        ctx.restore();
+      }
+    }
+
+    if (window.RenderFX) {
+      window.RenderFX.drawSoftShadow(ctx, p.x, p.y + 9, p.dashTimer > 0 ? 15 : (13 - walkBob * 0.5), 5, 0.42, 3, 2);
+    } else {
+      ctx.save();
+      ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
+      ctx.beginPath();
+      ctx.ellipse(Math.round(p.x), Math.round(p.y + 9), p.dashTimer > 0 ? 15 : (12 - walkBob * 0.6), 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     const tint = p.hurtTimer > 0 ? "brightness(2) saturate(2)" : (p.dashTimer > 0 ? "brightness(1.35)" : null);
     window.GameAssets.drawSprite(ctx, heroEntity, p.anim, simTime, p.x, p.y - walkBob, 1.15, p.flipX, tint);
@@ -1816,8 +1988,14 @@
       window.GameAssets.drawItemIcon(ctx, wep.col, wep.row, handX, p.y - 16 - walkBob, 18, wep.sheet, wep.iconSrc);
     }
 
-    // Projectiles
+    // Projectiles (with directional motion blur)
     for (const pr of state.projectiles) {
+      if (window.RenderFX) {
+        const blurCol = pr.kind === "arrow" ? "rgba(253, 224, 71, 0.42)"
+          : pr.kind === "boss_orb" ? "rgba(192, 38, 211, 0.55)"
+          : "rgba(56, 189, 248, 0.55)";
+        window.RenderFX.drawProjectileMotionBlur(ctx, pr.x, pr.y, pr.vx, pr.vy, blurCol, pr.radius || 5);
+      }
       if (pr.kind === "arrow") {
         window.GameAssets.drawArrow(ctx, pr.x, pr.y, pr.angle);
       } else if (pr.kind === "boss_orb") {
@@ -1861,6 +2039,48 @@
       }
     }
 
+    // Light Scattering, Soft Atmospheric Particles & Volumetric Light (clipped cleanly to room)
+    let renderEnv = "town";
+    if (state.area === "town") {
+      renderEnv = state.townRoom === "forge" ? "forge" : "town";
+    } else if (state.dungeon) {
+      const curR = state.dungeon.rooms.get(state.dungeon.currentKey);
+      renderEnv = curR && curR.type === "boss" ? "boss" : curR && (curR.type === "chest" || curR.type === "treasure") ? "chest" : "dungeon";
+    }
+    if (window.RenderFX) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, roomW, roomH);
+      ctx.clip();
+
+      const lights = [];
+      if (state.area === "town") {
+        if (state.townRoom === "plaza") {
+          lights.push({ x: state.townPortal.x, y: state.townPortal.y, r: 78, rgb: "147, 112, 255", alpha: 0.28, flicker: 5, speed: 4 });
+          lights.push({ x: 198, y: 296, r: 74, rgb: "255, 168, 76", alpha: 0.26, flicker: 6, speed: 9 });
+        } else if (state.townRoom === "forge") {
+          lights.push({ x: 192, y: 194, r: 96, rgb: "255, 150, 65", alpha: 0.32, flicker: 7, speed: 9 });
+          lights.push({ x: 270, y: 195, r: 54, rgb: "255, 210, 120", alpha: 0.16, flicker: 3, speed: 5 });
+        }
+      } else if (state.dungeon) {
+        const curR = state.dungeon.rooms.get(state.dungeon.currentKey);
+        lights.push({ x: 150, y: 40, r: 76, rgb: "255, 162, 72", alpha: 0.24, flicker: 5, speed: 8 });
+        lights.push({ x: roomW - 150, y: 40, r: 76, rgb: "255, 162, 72", alpha: 0.24, flicker: 5, speed: 8 });
+        if (curR && curR.chest && !curR.chest.opened) {
+          lights.push({ x: curR.chest.x, y: curR.chest.y, r: 64, rgb: "255, 215, 90", alpha: 0.26, flicker: 4, speed: 5 });
+        }
+      }
+      for (const pr of state.projectiles) {
+        if (pr.kind !== "arrow") {
+          lights.push({ x: pr.x, y: pr.y, r: 34, rgb: pr.kind === "boss_orb" ? "216, 80, 240" : "96, 200, 255", alpha: 0.30, flicker: 0 });
+        }
+      }
+      window.RenderFX.drawLightScatter(ctx, lights, simTime);
+      window.RenderFX.drawSoftParticles(ctx, renderEnv, roomW, roomH, 1 / 60);
+      window.RenderFX.drawVolumetricLight(ctx, roomW, roomH, renderEnv, simTime);
+      ctx.restore();
+    }
+
     // Floating texts
     ctx.font = "bold 20px monospace";
     ctx.textAlign = "center";
@@ -1875,6 +2095,11 @@
 
     if (window.PixelFX) {
       window.PixelFX.draw(ctx, VIEW_W, VIEW_H);
+    }
+
+    // Final Color Grading & soft cinematic vignette (before crisp HUD/Minimap)
+    if (window.RenderFX) {
+      window.RenderFX.applyColorGrading(ctx, VIEW_W, VIEW_H, renderEnv);
     }
 
     // Minimap in dungeon OR town
@@ -2506,6 +2731,24 @@
           ctx.beginPath(); ctx.arc(dr.x, dr.y, 16, 0, Math.PI * 2); ctx.fill();
         }
         window.GameAssets.drawItemIcon(ctx, dr.item.col, dr.item.row, dr.x - 12, dr.y - 12, 24, dr.item.sheet, dr.item.iconSrc);
+      } else if (dr.type === "gem") {
+        const info = window.GemSystem && window.GemSystem.getElementInfo(dr.element);
+        const col = info ? info.color : "#fde047";
+        const pulse = 1 + Math.sin(simTime * 5) * 0.14;
+        ctx.save();
+        ctx.translate(dr.x, dr.y - 2 + Math.sin(simTime * 4) * 2);
+        ctx.fillStyle = col;
+        ctx.globalAlpha = 0.28;
+        ctx.beginPath(); ctx.arc(0, 0, 12 * pulse, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, -8); ctx.lineTo(7, 0); ctx.lineTo(0, 8); ctx.lineTo(-7, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
       }
     }
 
@@ -2929,6 +3172,89 @@
         saveProgress();
       }
       return { count, totalCost };
+    },
+    getActiveGemEffects,
+    socketGem(itemId, gemElement, slotIndex) {
+      if (!window.GemSystem) return { ok: false, msg: "Sistema de gemas indisponível." };
+      const elInfo = window.GemSystem.getElementInfo(gemElement);
+      if (!elInfo) return { ok: false, msg: "Elemento inválido." };
+      const idx = Number(slotIndex);
+      if (!Number.isInteger(idx) || idx < 0 || idx > 2) return { ok: false, msg: "Slot inválido (use 0, 1 ou 2)." };
+
+      let item = null;
+      for (const k of Object.keys(state.player.equipped)) {
+        if (state.player.equipped[k] && state.player.equipped[k].id === itemId) {
+          item = state.player.equipped[k];
+          break;
+        }
+      }
+      if (!item) {
+        item = state.inventory.find(it => it && it.id === itemId) || null;
+      }
+      if (!item) return { ok: false, msg: "Item não encontrado." };
+      if (!window.GemSystem.isUniqueItem(item)) return { ok: false, msg: "Apenas itens Únicos aceitam encaixe." };
+
+      if (!Array.isArray(item.gems)) item.gems = [];
+      item.gemSlots = 3;
+      if (item.gems[idx]) return { ok: false, msg: "Slot já ocupado! Remova a gema primeiro." };
+
+      if (item.gems.some((g, i) => i !== idx && g === gemElement)) {
+        return { ok: false, msg: "Não é permitido repetir o mesmo elemento neste item." };
+      }
+      if (!state.gems) state.gems = { fire: 0, water: 0, earth: 0, air: 0 };
+      if ((state.gems[gemElement] || 0) < 1) {
+        return { ok: false, msg: `Você não possui Gema de ${elInfo.name}.` };
+      }
+      const cost = window.GemSystem.SOCKET_COST;
+      if (state.gold < cost) {
+        return { ok: false, msg: `Ouro insuficiente (precisa de ${cost}).` };
+      }
+
+      state.gold -= cost;
+      state.gems[gemElement] -= 1;
+      item.gems[idx] = gemElement;
+      const combo = window.GemSystem.resolveCombo(item.gems);
+      playSfx(combo ? "levelup" : "coin");
+      addFloatText(
+        state.player.x,
+        state.player.y - 34,
+        combo ? `COMBO ATIVADO: ${combo.name}!` : `Encaixou ${elInfo.name}!`,
+        combo ? combo.color : elInfo.color
+      );
+      saveProgress();
+      return { ok: true, combo };
+    },
+    removeGem(itemId, slotIndex) {
+      if (!window.GemSystem) return { ok: false, msg: "Sistema de gemas indisponível." };
+      const idx = Number(slotIndex);
+      if (!Number.isInteger(idx) || idx < 0 || idx > 2) return { ok: false, msg: "Slot inválido." };
+
+      let item = null;
+      for (const k of Object.keys(state.player.equipped)) {
+        if (state.player.equipped[k] && state.player.equipped[k].id === itemId) {
+          item = state.player.equipped[k];
+          break;
+        }
+      }
+      if (!item) {
+        item = state.inventory.find(it => it && it.id === itemId) || null;
+      }
+      if (!item) return { ok: false, msg: "Item não encontrado." };
+      if (!window.GemSystem.isUniqueItem(item)) return { ok: false, msg: "Apenas itens Únicos podem ter gemas removidas." };
+      if (!Array.isArray(item.gems) || !item.gems[idx]) return { ok: false, msg: "Slot já está vazio." };
+
+      const removedEl = item.gems[idx];
+      const info = window.GemSystem.getElementInfo(removedEl);
+      item.gems[idx] = null; // Gema é DESTRUÍDA permanentemente!
+      playSfx("hurt");
+      addFloatText(
+        state.player.x,
+        state.player.y - 30,
+        `Gema de ${info ? info.name : removedEl} DESTRUÍDA!`,
+        "#f87171"
+      );
+      saveProgress();
+      return { ok: true, destroyed: removedEl };
     },
     openBlacksmith() {
       state.modal = { type: "blacksmith" };

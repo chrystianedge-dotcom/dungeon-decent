@@ -820,8 +820,10 @@
   </div>
 
   <script src="config.js"></script>
+  <script src="renderer-fx.js"></script>
   <script src="assets.js"></script>
   <script src="tiles.js"></script>
+  <script src="gems.js"></script>
   <script src="dungeon.js"></script>
   <script src="music.js"></script>
   <script type="module" src="pixelfx-bridge.js"></script>
@@ -1106,7 +1108,9 @@
         // 5-skill hotbar (PC) + Radial Skill Arc (Mobile)
         const clsSkills = window.game.CLASS_SKILLS[p.cls] || [];
         const cds = p.skillCooldowns[p.cls] || [0,0,0,0,0];
-        setHtmlIfChanged("skillbar", document.getElementById("skillBar"), clsSkills.map((sk, idx) => {
+        const hpPotIcon = window.GameAssets.getItemDataUrl(0, 25);
+        const mpPotIcon = window.GameAssets.getItemDataUrl(1, 25);
+        const skillBtnsHtml = clsSkills.map((sk, idx) => {
           const iconUrl = sk.icon || window.GameAssets.getItemDataUrl(sk.col, sk.row);
           const cd = cds[idx] || 0;
           const cdHtml = cd > 0 ? `<div class="sk-cd">${cd.toFixed(1)}</div>` : "";
@@ -1116,7 +1120,19 @@
             ${sk.mp > 0 ? `<span class="sk-mp">${sk.mp}</span>` : ""}
             ${cdHtml}
           </button>`;
-        }).join(""));
+        }).join("");
+        const potDivider = `<div style="width:1px;height:30px;background:#59432d;margin:0 2px;align-self:center;"></div>`;
+        const hpPotBtn = `<button class="sk-btn" onclick="window.game.usePotion()" title="Poção de Vida [E] (${st.potions}/999)" style="border-color:#ef4444;background:rgba(127,29,29,0.55);opacity:${st.potions > 0 ? 1 : 0.45};">
+          ${hpPotIcon ? `<img src="${hpPotIcon}" alt="Poção HP" style="width:82%;height:82%;object-fit:contain;image-rendering:pixelated;">` : ""}
+          <span class="sk-key" style="color:#fca5a5;">E</span>
+          <span class="sk-mp" style="color:#ffffff;font-weight:800;">${st.potions}</span>
+        </button>`;
+        const mpPotBtn = `<button class="sk-btn" onclick="window.game.useMpPotion()" title="Poção de Mana [T] (${st.mpPotions}/999)" style="border-color:#a855f7;background:rgba(88,28,135,0.55);opacity:${st.mpPotions > 0 ? 1 : 0.45};">
+          ${mpPotIcon ? `<img src="${mpPotIcon}" alt="Poção MP" style="width:82%;height:82%;object-fit:contain;image-rendering:pixelated;">` : ""}
+          <span class="sk-key" style="color:#d8b4fe;">T</span>
+          <span class="sk-mp" style="color:#ffffff;font-weight:800;">${st.mpPotions}</span>
+        </button>`;
+        setHtmlIfChanged("skillbar", document.getElementById("skillBar"), skillBtnsHtml + potDivider + hpPotBtn + mpPotBtn);
 
         const radialPos = [
           { right: 82, bottom: 52 },
@@ -1171,13 +1187,25 @@
           const rarCls = it.rarity ? `rarity-${it.rarity}` : "";
           const mainVal = customCount !== undefined ? customCount : (it.slot === "weapon" ? it.atk : it.def || it.atk);
           const enchTip = it.enchant ? ` | Encanto: ${it.enchant.desc}` : "";
+          const gemInfoTip = (() => {
+            if (!window.GemSystem) return "";
+            const gs = Array.isArray(it.gems) ? it.gems.filter(Boolean) : [];
+            if (gs.length === 0) return "";
+            const names = gs.map(g => (window.GemSystem.getElementInfo(g) || {}).name || g).join(", ");
+            const cbObj = window.GemSystem.isUniqueItem(it) ? window.GemSystem.resolveCombo(it.gems) : null;
+            return cbObj ? ` | Gemas: [${names}] · Combo: ${cbObj.name} (${cbObj.desc})` : ` | Gemas: [${names}]`;
+          })();
           const durPct = typeof it.dur === "number" ? Math.round((it.dur / (it.maxDur || 100)) * 100) : 100;
           const durColor = durPct > 50 ? "#22c55e" : durPct > 20 ? "#eab308" : "#ef4444";
           const durTip = typeof it.dur === "number" ? ` | Dur: ${it.dur}/${it.maxDur || 100}${it.dur === 0 ? " (QUEBRADO!)" : ""}` : "";
-          const tip = customTip || `${label}: ${it.name} (+${it.atk} ATK / +${it.def} DEF${it.spd ? ` / +${it.spd} VEL` : ""}${enchTip}${durTip})`;
+          const tip = customTip || `${label}: ${it.name} (+${it.atk} ATK / +${it.def} DEF${it.spd ? ` / +${it.spd} VEL` : ""}${enchTip}${gemInfoTip}${durTip})`;
           const oc = customClick ? `onclick="${customClick}"` : "";
+          const gemDotsHtml = (!customTip && window.GemSystem && (it.gemSlots > 0 || (it.gems && it.gems.some(Boolean))))
+            ? `<div style="position:absolute;top:2px;left:2px;display:flex;gap:1px;pointer-events:none;">${(function(){const slots=window.GemSystem.isUniqueItem(it)?3:(it.gemSlots||1);let h="";for(let gi=0;gi<slots;gi++){const g=(it.gems||[])[gi];const info=g&&window.GemSystem.getElementInfo(g);h+=`<span style="width:5px;height:5px;border-radius:50%;background:${info?info.color:"#0f172a"};border:1px solid ${info?"#fff":"#475569"};display:inline-block;"></span>`;}return h;})()}</div>`
+            : "";
           return `<div class="rucoy-slot ${rarCls} ${extraClass || ""}" ${oc} title="${tip}">
             ${iconUrl ? `<img src="${iconUrl}" alt="${it.name}">` : ""}
+            ${gemDotsHtml}
             <span class="slot-val">${mainVal}</span>
             ${it.enchant ? `<span class="slot-tag" style="color:#c084fc;">★</span>` : ""}
             ${typeof it.dur === "number" ? `<div class="dur-bar"><div class="dur-fill" style="width:${durPct}%;background:${durColor};"></div></div>` : ""}
@@ -1268,6 +1296,14 @@
           <div style="border-top:1px solid #59432d;padding-top:4px;font-size:11px;color:#d6c7b2;">
             Condições: <b style="color:${conds.length ? "#4ade80" : "#94a3b8"};">${condStr}</b>
           </div>
+          ${(() => {
+            const gemFx = window.game.getActiveGemEffects ? window.game.getActiveGemEffects() : { combos: [], looseGems: {} };
+            if (!gemFx.combos.length) return "";
+            return `<div style="border-top:1px solid #59432d;padding-top:4px;margin-top:4px;font-size:11px;">
+              <div style="color:#fde047;font-weight:700;margin-bottom:2px;">Combos Elementais Ativos</div>
+              ${gemFx.combos.map(c => `<div style="color:${c.color};font-size:10.5px;">● <b>${c.name}</b> — ${c.desc}</div>`).join("")}
+            </div>`;
+          })()}
         `);
 
         const invEl = document.getElementById("invList");
@@ -1283,11 +1319,23 @@
             const mainVal = it.slot === "weapon" ? it.atk : it.def || it.atk;
             const enchTip = it.enchant ? ` | Encanto: ${it.enchant.desc}` : "";
             const reqTip = it.rarity === "unique" && it.reqAttr ? ` | Req: ${it.reqAttr.val} ${it.reqAttr.label}` : "";
+            const gemInfoTip = (() => {
+              if (!window.GemSystem) return "";
+              const gs = Array.isArray(it.gems) ? it.gems.filter(Boolean) : [];
+              if (gs.length === 0) return "";
+              const names = gs.map(g => (window.GemSystem.getElementInfo(g) || {}).name || g).join(", ");
+              const cbObj = window.GemSystem.isUniqueItem(it) ? window.GemSystem.resolveCombo(it.gems) : null;
+              return cbObj ? ` | Gemas: [${names}] · Combo: ${cbObj.name} (${cbObj.desc})` : ` | Gemas: [${names}]`;
+            })();
             const canEq = !window.game.canEquipItem || window.game.canEquipItem(it);
-            const tip = `${it.name} (+${it.atk} ATK / +${it.def} DEF${it.spd ? ` / +${it.spd} VEL` : ""}${enchTip}${reqTip})${banked ? (canEq ? " — Clique para equipar" : " — Atributo insuficiente!") : " — Na Run (volte à cidade para equipar)"}`;
+            const tip = `${it.name} (+${it.atk} ATK / +${it.def} DEF${it.spd ? ` / +${it.spd} VEL` : ""}${enchTip}${reqTip}${gemInfoTip})${banked ? (canEq ? " — Clique para equipar" : " — Atributo insuficiente!") : " — Na Run (volte à cidade para equipar)"}`;
             const onclick = banked ? `onclick="window.game.equipItem(${i})"` : "";
+            const gemDotsHtml = (window.GemSystem && (it.gemSlots > 0 || (it.gems && it.gems.some(Boolean))))
+              ? `<div style="position:absolute;top:2px;left:2px;display:flex;gap:1px;pointer-events:none;">${(function(){const slots=window.GemSystem.isUniqueItem(it)?3:(it.gemSlots||1);let h="";for(let gi=0;gi<slots;gi++){const g=(it.gems||[])[gi];const info=g&&window.GemSystem.getElementInfo(g);h+=`<span style="width:5px;height:5px;border-radius:50%;background:${info?info.color:"#0f172a"};border:1px solid ${info?"#fff":"#475569"};display:inline-block;"></span>`;}return h;})()}</div>`
+              : "";
             return `<div class="${cls}" ${onclick} title="${tip}">
               ${iconUrl ? `<img src="${iconUrl}" alt="${it.name}">` : ""}
+              ${gemDotsHtml}
               <span class="slot-val">${mainVal}</span>
               ${!banked ? `<span class="slot-tag">RUN</span>` : it.enchant ? `<span class="slot-tag" style="color:#c084fc;">★</span>` : ""}
             </div>`;
@@ -1410,16 +1458,88 @@
                 ${cost > 0 ? `<button onclick="window.game.repairSlot('${k}')" style="padding:2px 7px;font-size:11px;background:#0284c7;">Reparar (${cost} Ouro)</button>` : `<span style="color:#4ade80;font-size:11px;">100%</span>`}
               </div>`;
             }).join("");
+
+            const gs = window.GemSystem;
+            const gemStock = st.gems || { fire: 0, water: 0, earth: 0, air: 0 };
+            const stockHtml = gs ? gs.ELEMENT_LIST.map(el => {
+              const info = gs.getElementInfo(el);
+              return `<span style="display:inline-flex;align-items:center;gap:4px;background:${info.bg};border:1px solid ${info.color};border-radius:4px;padding:2px 7px;font-size:11px;color:${info.color};">
+                <span style="width:7px;height:7px;border-radius:50%;background:${info.color};display:inline-block;"></span>
+                <b>${info.name}:</b> ${gemStock[el] || 0}
+              </span>`;
+            }).join("") : "";
+
+            const uniqueItems = [];
+            for (const k of Object.keys(p.equipped)) {
+              const it = p.equipped[k];
+              if (it && gs && gs.isUniqueItem(it)) uniqueItems.push({ item: it, loc: `Equip. (${slotLabels[k] || k})` });
+            }
+            for (const it of st.inventory) {
+              if (it && gs && gs.isUniqueItem(it)) uniqueItems.push({ item: it, loc: "Mochila" });
+            }
+
+            const gemRows = uniqueItems.map(({ item, loc }) => {
+              const gems = Array.isArray(item.gems) ? item.gems : [];
+              const combo = gs.resolveCombo(gems);
+              const slotsHtml = [0, 1, 2].map(idx => {
+                const slotName = idx === 0 ? "Slot 1 (Núcleo)" : `Slot ${idx + 1} (Catalisador)`;
+                const g = gems[idx];
+                if (g && gs.getElementInfo(g)) {
+                  const info = gs.getElementInfo(g);
+                  return `<div style="display:flex;align-items:center;justify-content:space-between;background:#1e293b;padding:3px 6px;border-radius:4px;font-size:11px;">
+                    <span style="color:${info.color};"><b>${slotName}:</b> ● ${info.name}</span>
+                    <button onclick="const r=window.game.removeGem('${item.id}',${idx});window._gemMsg=r.ok?'Gema removida e DESTRUÍDA.':r.msg;window._gemMsgErr=!r.ok;" style="padding:1px 6px;font-size:10px;background:#7f1d1d;border-color:#ef4444;" title="Aviso: a gema será destruída permanentemente!">Remover (perde a gema)</button>
+                  </div>`;
+                }
+                const opts = gs.ELEMENT_LIST.map(el => {
+                  const info = gs.getElementInfo(el);
+                  const dup = gems.some((og, oi) => oi !== idx && og === el);
+                  return `<option value="${el}" ${dup ? "disabled" : ""}>${info.name} (${gemStock[el] || 0})${dup ? " [repetida]" : ""}</option>`;
+                }).join("");
+                const selId = `gemSel_${item.id}_${idx}`;
+                return `<div style="display:flex;align-items:center;justify-content:space-between;gap:4px;background:#1e293b;padding:3px 6px;border-radius:4px;font-size:11px;">
+                  <span style="color:#94a3b8;">${slotName}: Vazio</span>
+                  <div style="display:flex;align-items:center;gap:4px;">
+                    <select id="${selId}" style="background:#0f172a;color:#e2e8f0;border:1px solid #475569;border-radius:3px;font-size:10px;padding:1px 3px;">${opts}</select>
+                    <button onclick="const el=document.getElementById('${selId}').value;const r=window.game.socketGem('${item.id}',el,${idx});window._gemMsg=r.ok?(r.combo?'COMBO ATIVADO: '+r.combo.name:'Gema encaixada!'):r.msg;window._gemMsgErr=!r.ok;" style="padding:1px 6px;font-size:10px;background:#b45309;border-color:#fbbf24;">Encaixar (1.000 Ouro)</button>
+                  </div>
+                </div>`;
+              }).join("");
+
+              return `<div style="background:#0f172a;border:1px solid #f59e0b;border-radius:6px;padding:6px 8px;display:flex;flex-direction:column;gap:4px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;">
+                  <b style="color:#fde047;">${item.name}</b>
+                  <span style="color:#94a3b8;font-size:10px;">${loc}</span>
+                </div>
+                ${combo ? `<div style="font-size:11px;color:${combo.color};background:#1e293b;padding:3px 6px;border-radius:4px;border-left:3px solid ${combo.color};"><b>Combo ${combo.name}</b> (${combo.family}): ${combo.desc}</div>` : `<div style="font-size:10px;color:#94a3b8;">Preencha os 3 slots com elementos distintos para ativar um combo.</div>`}
+                ${slotsHtml}
+              </div>`;
+            }).join("");
+
+            const msgHtml = window._gemMsg
+              ? `<div style="font-size:11px;padding:4px 8px;border-radius:4px;margin-bottom:6px;background:${window._gemMsgErr ? "#450a0a" : "#052e16"};color:${window._gemMsgErr ? "#fca5a5" : "#86efac"};border:1px solid ${window._gemMsgErr ? "#ef4444" : "#22c55e"};">${window._gemMsg}</div>`
+              : "";
+
             setHtmlIfChanged("modal", modalContent, `
               <h2 style="margin-top:0;color:#fde047;font-size:18px;">Ferreiro · Ouro: ${st.gold}</h2>
               <p style="font-size:12px;color:#cbd5e1;">Itens com durabilidade 0 ficam quebrados (apenas 25% dos atributos).</p>
               <div style="margin-bottom:8px;">
                 <button onclick="window.game.repairAll()" style="background:#059669;border-color:#34d399;">Reparar Tudo (${totalRep} Ouro)</button>
               </div>
-              <div style="max-height:190px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;margin-bottom:10px;text-align:left;">
+              <div style="max-height:110px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;margin-bottom:10px;text-align:left;">
                 ${eqRows}
               </div>
-              <button onclick="window.game.state.modal=null">Fechar Ferreiro</button>
+              <div style="border-top:1px solid #475569;padding-top:8px;margin-bottom:10px;text-align:left;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:4px;">
+                  <b style="color:#fbbf24;font-size:13px;">Gemas Elementais</b>
+                  <div style="display:flex;gap:4px;flex-wrap:wrap;">${stockHtml}</div>
+                </div>
+                ${msgHtml}
+                <div style="max-height:175px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;">
+                  ${gemRows || '<div style="color:#94a3b8;font-size:11px;text-align:center;padding:8px;">Nenhum item Único (equipado ou na mochila) para encaixar gemas.</div>'}
+                </div>
+              </div>
+              <button onclick="window._gemMsg='';window.game.state.modal=null">Fechar Ferreiro</button>
             `);
           }
         } else {

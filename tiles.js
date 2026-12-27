@@ -120,6 +120,7 @@
       } else if (mwGrass.complete && mwGrass.naturalWidth > 0) {
         g.drawImage(mwGrass, 0, 0, 16, 16, 0, 0, TILE, TILE);
       }
+      if (window.RenderFX) window.RenderFX.applySurfacePBR(g, TILE, TILE, "grass", idx + 11);
     });
   }
 
@@ -135,6 +136,7 @@
           g.drawImage(mwDecor, (pebble - 1) * 16, 64, 16, 16, 4, 4, 24, 24);
         }
       }
+      if (window.RenderFX) window.RenderFX.applySurfacePBR(g, TILE, TILE, "cobble", pebble + 23);
     });
   }
 
@@ -146,7 +148,6 @@
       if (ravenForest.complete && ravenForest.naturalWidth > 0) {
         const sx = v % 2 === 0 ? 280 : 288;
         g.drawImage(ravenForest, sx, 16, 16, 16, 0, 0, TILE, TILE);
-        // Subtle organic soil speckle variation (keeps seamless borders)
         if (v === 1 || v === 3) {
           g.fillStyle = "rgba(122, 48, 69, 0.12)";
           g.fillRect(6, 10, 4, 2);
@@ -160,6 +161,7 @@
       } else if (mwPlains.complete && mwPlains.naturalWidth > 0) {
         g.drawImage(mwPlains, 32, 16, 16, 16, 0, 0, TILE, TILE);
       }
+      if (window.RenderFX) window.RenderFX.applySurfacePBR(g, TILE, TILE, "dirt", v + 37);
     });
   }
 
@@ -182,6 +184,7 @@
           g.fillStyle = "rgba(161, 98, 7, 0.16)";
           g.fillRect(0, 0, TILE, TILE);
         }
+        if (window.RenderFX) window.RenderFX.applySurfacePBR(g, TILE, TILE, "dungeon", idx + 59);
         return;
       }
       g.fillStyle = "#2b1e33";
@@ -210,6 +213,7 @@
           g.fillStyle = "rgba(127, 29, 29, 0.24)";
           g.fillRect(0, 0, TILE, TILE);
         }
+        if (window.RenderFX) window.RenderFX.applySurfacePBR(g, TILE, TILE, "wall", v + 73);
       }
     });
   }
@@ -231,11 +235,15 @@
   function drawTree(ctx, x, y, kind = "green") {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    // Soft grounded shadow
-    ctx.fillStyle = "rgba(18, 28, 22, 0.34)";
-    ctx.beginPath();
-    ctx.ellipse(Math.round(x), Math.round(y + 4), kind.startsWith("dry") ? 18 : 26, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // Soft multi-layered directional shadow on vegetation
+    if (window.RenderFX) {
+      window.RenderFX.drawSoftShadow(ctx, x, y + 4, kind.startsWith("dry") ? 20 : 30, 10, 0.42, 7, 5);
+    } else {
+      ctx.fillStyle = "rgba(18, 28, 22, 0.34)";
+      ctx.beginPath();
+      ctx.ellipse(Math.round(x), Math.round(y + 4), kind.startsWith("dry") ? 18 : 26, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     if (ravenForest.complete && ravenForest.naturalWidth > 0) {
       if (kind === "autumn") {
@@ -265,11 +273,15 @@
     if (!ravenForest.complete || ravenForest.naturalWidth === 0) return;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    // Soft ground shadow
-    ctx.fillStyle = "rgba(18, 28, 22, 0.36)";
-    ctx.beginPath();
-    ctx.ellipse(Math.round(x), Math.round(y + 4), 38, 11, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // Soft directional shadow under tent
+    if (window.RenderFX) {
+      window.RenderFX.drawSoftShadow(ctx, x, y + 4, 42, 13, 0.42, 8, 5);
+    } else {
+      ctx.fillStyle = "rgba(18, 28, 22, 0.36)";
+      ctx.beginPath();
+      ctx.ellipse(Math.round(x), Math.round(y + 4), 38, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     // Tent: sx=96, sy=96, sw=48, sh=63
     ctx.drawImage(ravenForest, 96, 96, 48, 63, Math.round(x - 36), Math.round(y - 88), 72, 94);
     if (withSack) {
@@ -315,10 +327,14 @@
     if (!ravenForest.complete || ravenForest.naturalWidth === 0) return;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = "rgba(18, 28, 22, 0.30)";
-    ctx.beginPath();
-    ctx.ellipse(Math.round(x), Math.round(y + 4), 20, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
+    if (window.RenderFX) {
+      window.RenderFX.drawSoftShadow(ctx, x, y + 4, 22, 7, 0.36, 5, 3);
+    } else {
+      ctx.fillStyle = "rgba(18, 28, 22, 0.30)";
+      ctx.beginPath();
+      ctx.ellipse(Math.round(x), Math.round(y + 4), 20, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     if (moss) {
       // sx=98, sy=34, sw=28, sh=26
       ctx.drawImage(ravenForest, 98, 34, 28, 26, Math.round(x - 21), Math.round(y - 34), 42, 39);
@@ -450,8 +466,12 @@
     if (!svOutside.complete || svOutside.naturalWidth === 0) return;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = "rgba(0,0,0,0.28)";
-    ctx.fillRect(Math.round(x - 46), Math.round(y + 28), 92, 12);
+    if (window.RenderFX) {
+      window.RenderFX.drawSoftShadow(ctx, x, y + 32, 54, 15, 0.44, 8, 5);
+    } else {
+      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      ctx.fillRect(Math.round(x - 46), Math.round(y + 28), 92, 12);
+    }
     const sy = blue ? 304 : 176;
     ctx.drawImage(svOutside, 0, sy, 64, 64, Math.round(x - 48), Math.round(y - 56), 96, 96);
     ctx.restore();
@@ -486,10 +506,14 @@
   function drawBush(ctx, x, y, kind) {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = "rgba(18, 28, 22, 0.25)";
-    ctx.beginPath();
-    ctx.ellipse(Math.round(x), Math.round(y + 4), 13, 4, 0, 0, Math.PI * 2);
-    ctx.fill();
+    if (window.RenderFX) {
+      window.RenderFX.drawSoftShadow(ctx, x, y + 4, 15, 5, 0.34, 4, 3);
+    } else {
+      ctx.fillStyle = "rgba(18, 28, 22, 0.25)";
+      ctx.beginPath();
+      ctx.ellipse(Math.round(x), Math.round(y + 4), 13, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     if (ravenForest.complete && ravenForest.naturalWidth > 0) {
       if (kind === 1) {
         // square bush: sx=176, sy=16, sw=16, sh=15
@@ -509,8 +533,12 @@
   function drawDungeonPillar(ctx, x, y) {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = "rgba(0,0,0,0.45)";
-    ctx.beginPath(); ctx.ellipse(x, y + 12, 14, 6, 0, 0, Math.PI * 2); ctx.fill();
+    if (window.RenderFX) {
+      window.RenderFX.drawSoftShadow(ctx, x, y + 12, 16, 7, 0.48, 5, 4);
+    } else {
+      ctx.fillStyle = "rgba(0,0,0,0.45)";
+      ctx.beginPath(); ctx.ellipse(x, y + 12, 14, 6, 0, 0, Math.PI * 2); ctx.fill();
+    }
     if (envImgs.v2Tileset.complete && envImgs.v2Tileset.naturalWidth > 0) {
       // Top cap + stone shaft from pixel-poem Dungeon_Tileset.png
       ctx.drawImage(envImgs.v2Tileset, 80, 0, 16, 16, Math.round(x - 12), Math.round(y - 34), 24, 24);
@@ -522,10 +550,14 @@
   function drawCrate(ctx, x, y) {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = "rgba(18, 28, 22, 0.34)";
-    ctx.beginPath();
-    ctx.ellipse(Math.round(x), Math.round(y + 10), 13, 4, 0, 0, Math.PI * 2);
-    ctx.fill();
+    if (window.RenderFX) {
+      window.RenderFX.drawSoftShadow(ctx, x, y + 10, 15, 5, 0.38, 4, 3);
+    } else {
+      ctx.fillStyle = "rgba(18, 28, 22, 0.34)";
+      ctx.beginPath();
+      ctx.ellipse(Math.round(x), Math.round(y + 10), 13, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     if (oxImgs.crate.complete && oxImgs.crate.naturalWidth > 0) {
       ctx.drawImage(oxImgs.crate, 0, 0, oxImgs.crate.naturalWidth, oxImgs.crate.naturalHeight, Math.round(x - 12), Math.round(y - 12), 24, 24);
     } else {
@@ -541,10 +573,14 @@
   function drawAnvil(ctx, x, y) {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = "rgba(18, 24, 22, 0.42)";
-    ctx.beginPath();
-    ctx.ellipse(Math.round(x), Math.round(y + 16), 28, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
+    if (window.RenderFX) {
+      window.RenderFX.drawSoftShadow(ctx, x, y + 16, 30, 9, 0.44, 6, 4);
+    } else {
+      ctx.fillStyle = "rgba(18, 24, 22, 0.42)";
+      ctx.beginPath();
+      ctx.ellipse(Math.round(x), Math.round(y + 16), 28, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     if (envImgs.anvil.complete && envImgs.anvil.naturalWidth > 0) {
       ctx.drawImage(envImgs.anvil, 0, 20, 68, 56, Math.round(x - 28), Math.round(y - 26), 56, 46);
     }
