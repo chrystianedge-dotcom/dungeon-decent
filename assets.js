@@ -340,16 +340,18 @@
       const frame = Math.floor(p * meta.count);
       const col = frame % meta.cols;
       const row = Math.floor(frame / meta.cols);
-      const dw = meta.fw * scale;
-      const dh = meta.fh * scale;
+      const s = scale * 0.78;
+      const dw = meta.fw * s;
+      const dh = meta.fh * s;
       ctx.save();
       ctx.imageSmoothingEnabled = false;
+      ctx.globalAlpha = 0.56;
       ctx.translate(Math.round(x), Math.round(y));
       if (flipX) ctx.scale(-1, 1);
       ctx.drawImage(
         img,
         col * meta.fw, row * meta.fh, meta.fw, meta.fh,
-        -dw / 2, -meta.pivotY * scale + (meta.fh * scale * 0.15), dw, dh
+        -dw / 2, -meta.pivotY * s + (meta.fh * s * 0.15), dw, dh
       );
       ctx.restore();
       return true;

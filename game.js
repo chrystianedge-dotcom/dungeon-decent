@@ -422,12 +422,24 @@
     return Math.round((state.player.skills.defense.lv - 1) * 1.8 + baseDef + (al.con || 0) * 0.5 + getTotalArmorDef() + (wep ? wep.def : 0));
   }
 
+  function spawnPixelFx(name, x, y, opts) {
+    if (!window.PixelFX) return;
+    const roomW = state.area === "town" ? 540 : state.dungeon ? state.dungeon.roomW : 540;
+    const roomH = state.area === "town" ? 380 : state.dungeon ? state.dungeon.roomH : 380;
+    const offsetX = Math.floor((VIEW_W - roomW) / 2);
+    const offsetY = Math.floor((VIEW_H - roomH) / 2);
+    const sx = state.area === "town" ? x : offsetX + x;
+    const sy = state.area === "town" ? y : offsetY + y;
+    window.PixelFX.spawn(name, sx, sy, opts);
+  }
+
   function usePotion() {
     if (state.potions <= 0 || state.player.hp >= state.player.maxHp) return false;
     state.potions -= 1;
     const heal = Math.round(state.player.maxHp * 0.48);
     state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
     addFloatText(state.player.x, state.player.y - 26, `+${heal} HP`, "#4ade80");
+    spawnPixelFx("heal", state.player.x, state.player.y, { palette: ["#2b0a0a", "#7f1d1d", "#dc2626", "#f59e0b", "#fef3c7"] });
     playSfx("coin");
     return true;
   }
@@ -438,6 +450,7 @@
     const gain = Math.round(state.player.maxMp * 0.55);
     state.player.mp = Math.min(state.player.maxMp, state.player.mp + gain);
     addFloatText(state.player.x, state.player.y - 26, `+${gain} MP`, "#c084fc");
+    spawnPixelFx("heal", state.player.x, state.player.y, { palette: ["#1e0a3c", "#581c87", "#9333ea", "#c084fc", "#f3e8ff"] });
     playSfx("coin");
     return true;
   }
@@ -479,6 +492,7 @@
     state.dungeonKeys = 0;
     state.projectiles = [];
     state.effects = [];
+    if (window.PixelFX) { window.PixelFX.clear(); window.PixelFX.setAmbient(null); }
     state.player.x = state.dungeon.roomW / 2;
     state.player.y = state.dungeon.roomH / 2;
     state.player.hp = state.player.maxHp;
@@ -502,6 +516,7 @@
     if (startRoom) startRoom.visited = true;
     state.projectiles = [];
     state.effects = [];
+    if (window.PixelFX) window.PixelFX.clear();
     state.player.x = state.dungeon.roomW / 2;
     state.player.y = state.dungeon.roomH / 2;
     playSfx("levelup");
@@ -532,6 +547,7 @@
     targetRoom.visited = true;
     state.projectiles = [];
     state.effects = [];
+    if (window.PixelFX) window.PixelFX.clear();
     if (targetRoom.stairs) {
       state.player.x = targetRoom.stairs.x;
       state.player.y = Math.min(state.dungeon.roomH - 48, targetRoom.stairs.y + 42);
@@ -559,6 +575,7 @@
     state.floorCache = {};
     state.projectiles = [];
     state.effects = [];
+    if (window.PixelFX) window.PixelFX.clear();
     state.player.x = 270;
     state.player.y = 250;
     state.player.hp = state.player.maxHp;
@@ -622,6 +639,7 @@
 
     if (room.chest.isMimic) {
       playSfx("hurt");
+      spawnPixelFx("crit-hit", room.chest.x, room.chest.y);
       const mimic = window.DungeonGen.makeMonster("mimic", lv, room.chest.x, room.chest.y, false);
       room.monsters.push(mimic);
       room.cleared = false;
@@ -629,6 +647,7 @@
       state.lastNotice = "O Baú Surpresa era um Mímico! Derrote-o para pegar o saque!";
     } else {
       playSfx("unique");
+      spawnPixelFx("chest-open", room.chest.x, room.chest.y);
       const gold = (room.chest.lockedByKey ? 55 : 35) + lv * 22;
       state.runGold += gold;
       const item = window.DungeonGen.rollLootItem(lv, false);
@@ -651,6 +670,7 @@
     room.chest.opened = true;
     state.dungeon.chestOpened = true;
     playSfx("unique");
+    spawnPixelFx("chest-open", room.chest.x, room.chest.y);
 
     const lv = state.dungeon.level;
     const bonusGold = 45 + lv * 30;
@@ -784,6 +804,7 @@
     const finalDmg = isCrit ? Math.round(dmg * 1.75) : dmg;
     m.hp -= finalDmg;
     m.hurtTimer = 0.16;
+    spawnPixelFx(isCrit ? "crit-hit" : "hit-spark", m.x, m.y - 8);
     addFloatText(m.x, m.y - 30, isCrit ? `CRÍTICO ${finalDmg}!` : `${finalDmg}`, isCrit ? "#f97316" : "#fde047");
     gainSkillXp(skillKey, m.isBoss ? 14 : 8);
 
@@ -811,6 +832,7 @@
       m.dead = true;
       m.deathTimer = 0.65;
       m.anim = "death";
+      spawnPixelFx(m.isBoss ? "crit-hit" : "hit-spark", m.x, m.y - 8);
       gainBaseXp(m.xp);
       const room = state.dungeon.rooms.get(state.dungeon.currentKey);
       const goldMult = 1 + getEnchantBonus("goldBonus");
@@ -1209,6 +1231,12 @@
     for (let s = 0; s < steps; s++) {
       stepOnce(dt);
     }
+
+    if (window.PixelFX) {
+      // Do not use weather/fireflies ambient plate (draws opaque dark sky + grass strip across town)
+      window.PixelFX.setAmbient(null);
+      window.PixelFX.update(rawDt);
+    }
   }
 
   function stepOnce(dt) {
@@ -1231,10 +1259,30 @@
     if (p.buffs.fury > 0) p.buffs.fury = Math.max(0, p.buffs.fury - dt);
     if (p.buffs.evasion > 0) p.buffs.evasion = Math.max(0, p.buffs.evasion - dt);
 
+    if (!p.dashTrail) p.dashTrail = [];
+    if (!p.stepDust) p.stepDust = [];
+    for (let i = p.dashTrail.length - 1; i >= 0; i--) {
+      p.dashTrail[i].life -= dt;
+      if (p.dashTrail[i].life <= 0) p.dashTrail.splice(i, 1);
+    }
+    for (let i = p.stepDust.length - 1; i >= 0; i--) {
+      const ds = p.stepDust[i];
+      ds.life -= dt;
+      ds.x += ds.vx * dt;
+      ds.y += ds.vy * dt;
+      if (ds.life <= 0) p.stepDust.splice(i, 1);
+    }
+
     if (p.dashTimer > 0) {
       p.dashTimer = Math.max(0, p.dashTimer - dt);
-      p.vx = p.dashDx * window.tune.dash_speed;
-      p.vy = p.dashDy * window.tune.dash_speed;
+      const dashDur = Math.max(0.05, window.tune.dash_duration || 0.16);
+      const t = p.dashTimer / dashDur; // 1 -> 0
+      const dashSpd = window.tune.dash_speed * (0.55 + 0.65 * t);
+      p.vx = p.dashDx * dashSpd;
+      p.vy = p.dashDy * dashSpd;
+      if (p.dashTrail.length === 0 || Math.hypot(p.x - p.dashTrail[p.dashTrail.length - 1].x, p.y - p.dashTrail[p.dashTrail.length - 1].y) > 10) {
+        p.dashTrail.push({ x: p.x, y: p.y, flipX: p.flipX, life: 0.16, maxLife: 0.16 });
+      }
     } else if (state.idleMode) {
       runIdleAI(dt);
     } else {
@@ -1243,15 +1291,25 @@
       if (keysDown.has("KeyS") || keysDown.has("ArrowDown")) my += 1;
       if (keysDown.has("KeyA") || keysDown.has("ArrowLeft")) mx -= 1;
       if (keysDown.has("KeyD") || keysDown.has("ArrowRight")) mx += 1;
+
+      const spd = getPlayerSpeed();
+      let targetVx = 0, targetVy = 0;
       if (mx !== 0 || my !== 0) {
         const len = Math.hypot(mx, my);
-        const spd = getPlayerSpeed();
-        p.vx = (mx / len) * spd;
-        p.vy = (my / len) * spd;
-        if (mx < 0) p.flipX = true;
-        if (mx > 0) p.flipX = false;
-      } else {
-        p.vx = 0; p.vy = 0;
+        const mag = Math.min(1, len);
+        targetVx = (mx / len) * spd * mag;
+        targetVy = (my / len) * spd * mag;
+        if (mx < -0.05) p.flipX = true;
+        if (mx > 0.05) p.flipX = false;
+      }
+      // Snappy exponential acceleration & smooth stop (responsive ~40ms feel)
+      const rate = (targetVx !== 0 || targetVy !== 0) ? 24 : 28;
+      const alpha = 1 - Math.exp(-rate * dt);
+      p.vx += (targetVx - p.vx) * alpha;
+      p.vy += (targetVy - p.vy) * alpha;
+      if (targetVx === 0 && targetVy === 0 && Math.hypot(p.vx, p.vy) < 6) {
+        p.vx = 0;
+        p.vy = 0;
       }
 
       if (keysDown.has("Space") || touchAttack) {
@@ -1264,34 +1322,73 @@
     p.x += p.vx * dt;
     p.y += p.vy * dt;
 
-    if (p.vx < -5) p.flipX = true;
-    if (p.vx > 5) p.flipX = false;
+    const moveSpd = Math.hypot(p.vx, p.vy);
+    if (moveSpd > 90 && p.dashTimer <= 0) {
+      p._dustCd = (p._dustCd || 0) - dt;
+      if (p._dustCd <= 0) {
+        p._dustCd = 0.13;
+        if (p.stepDust.length < 10) {
+          p.stepDust.push({
+            x: p.x + (Math.random() - 0.5) * 8,
+            y: p.y + 8 + (Math.random() - 0.5) * 3,
+            vx: -p.vx * 0.08 + (Math.random() - 0.5) * 12,
+            vy: -10 - Math.random() * 8,
+            size: 2 + Math.random() * 1.5,
+            life: 0.24,
+            maxLife: 0.24
+          });
+        }
+      }
+    }
+
+    if (p.vx < -8) p.flipX = true;
+    if (p.vx > 8) p.flipX = false;
 
     if (p.hurtTimer > 0) p.anim = "hurt";
     else if (p.atkTimer > 0.14) { /* keep attack anim */ }
-    else if (Math.hypot(p.vx, p.vy) > 10) p.anim = "walk";
+    else if (moveSpd > 14) p.anim = "walk";
     else p.anim = "idle";
 
-    // Bounds & Room transitions
+    // Bounds & Room transitions (with gentle corner-sliding into open doorways)
     const roomW = state.area === "town" ? 540 : state.dungeon.roomW;
     const roomH = state.area === "town" ? 380 : state.dungeon.roomH;
     const margin = 38;
+    const midX = roomW / 2, midY = roomH / 2;
+    const slideToDoor = (axis, center) => {
+      const diff = center - p[axis];
+      if (Math.abs(diff) > 2 && Math.abs(diff) < 62) {
+        p[axis] += Math.sign(diff) * Math.min(Math.abs(diff), 190 * dt);
+      }
+    };
 
     if (state.area === "town") {
+      // Corner-sliding assist toward town exits so player never snags on door edges
+      if (state.townRoom === "plaza") {
+        if (p.x <= margin + 10 && p.vx < -20) slideToDoor("y", midY);
+        if (p.x >= roomW - margin - 10 && p.vx > 20) slideToDoor("y", midY);
+        if (p.y <= margin + 10 && p.vy < -20) slideToDoor("x", midX);
+      } else if (state.townRoom === "train" && p.x >= roomW - margin - 10 && p.vx > 20) {
+        slideToDoor("y", midY);
+      } else if (state.townRoom === "market" && p.y >= roomH - margin - 10 && p.vy > 20) {
+        slideToDoor("x", midX);
+      } else if (state.townRoom === "forge" && p.x <= margin + 10 && p.vx < -20) {
+        slideToDoor("y", midY);
+      }
+
       // Town room door transitions (same smooth room-to-room feel as dungeon!)
-      const midX = roomW / 2, midY = roomH / 2;
       let movedRoom = false;
       if (state.townRoom === "plaza") {
-        if (p.x < 36 && Math.abs(p.y - midY) < 38) { state.townRoom = "train"; p.x = roomW - 54; p.y = midY; movedRoom = true; }
-        else if (p.y < 36 && Math.abs(p.x - midX) < 38) { state.townRoom = "market"; p.x = midX; p.y = roomH - 54; movedRoom = true; }
-        else if (p.x > roomW - 36 && Math.abs(p.y - midY) < 38) { state.townRoom = "forge"; p.x = 54; p.y = midY; movedRoom = true; }
+        if (p.x <= margin + 1 && Math.abs(p.y - midY) < 40 && p.vx < -10) { state.townRoom = "train"; p.x = roomW - 54; p.y = midY; movedRoom = true; }
+        else if (p.y <= margin + 1 && Math.abs(p.x - midX) < 40 && p.vy < -10) { state.townRoom = "market"; p.x = midX; p.y = roomH - 54; movedRoom = true; }
+        else if (p.x >= roomW - margin - 1 && Math.abs(p.y - midY) < 40 && p.vx > 10) { state.townRoom = "forge"; p.x = 54; p.y = midY; movedRoom = true; }
       } else if (state.townRoom === "train") {
-        if (p.x > roomW - 36 && Math.abs(p.y - midY) < 38) { state.townRoom = "plaza"; p.x = 54; p.y = midY; movedRoom = true; }
+        if (p.x >= roomW - margin - 1 && Math.abs(p.y - midY) < 40 && p.vx > 10) { state.townRoom = "plaza"; p.x = 54; p.y = midY; movedRoom = true; }
       } else if (state.townRoom === "market") {
-        if (p.y > roomH - 36 && Math.abs(p.x - midX) < 38) { state.townRoom = "plaza"; p.x = midX; p.y = 54; movedRoom = true; }
+        if (p.y >= roomH - margin - 1 && Math.abs(p.x - midX) < 40 && p.vy > 10) { state.townRoom = "plaza"; p.x = midX; p.y = 54; movedRoom = true; }
       } else if (state.townRoom === "forge") {
-        if (p.x < 36 && Math.abs(p.y - midY) < 38) { state.townRoom = "plaza"; p.x = roomW - 54; p.y = midY; movedRoom = true; }
+        if (p.x <= margin + 1 && Math.abs(p.y - midY) < 40 && p.vx < -10) { state.townRoom = "plaza"; p.x = roomW - 54; p.y = midY; movedRoom = true; }
       }
+      if (movedRoom) { p.dashTrail.length = 0; p.stepDust.length = 0; }
 
       if (!movedRoom) {
         p.x = Math.max(margin, Math.min(roomW - margin, p.x));
@@ -1330,19 +1427,24 @@
       const aliveMonsters = room.monsters.filter(m => !m.dead).length;
       if (aliveMonsters === 0) room.cleared = true;
 
-      // Check door transitions if room cleared
+      // Check door transitions if room cleared (with corner-sliding assist)
       let transitioned = false;
       if (room.cleared) {
-        const midX = roomW / 2, midY = roomH / 2;
-        if (room.doors.n && p.y < 36 && Math.abs(p.x - midX) < 36) {
+        if (room.doors.n && p.y <= margin + 10 && p.vy < -20) slideToDoor("x", midX);
+        if (room.doors.s && p.y >= roomH - margin - 10 && p.vy > 20) slideToDoor("x", midX);
+        if (room.doors.w && p.x <= margin + 10 && p.vx < -20) slideToDoor("y", midY);
+        if (room.doors.e && p.x >= roomW - margin - 10 && p.vx > 20) slideToDoor("y", midY);
+
+        if (room.doors.n && p.y <= margin + 1 && Math.abs(p.x - midX) < 40 && p.vy < -10) {
           transitionRoom(0, -1, midX, roomH - 52); transitioned = true;
-        } else if (room.doors.s && p.y > roomH - 36 && Math.abs(p.x - midX) < 36) {
+        } else if (room.doors.s && p.y >= roomH - margin - 1 && Math.abs(p.x - midX) < 40 && p.vy > 10) {
           transitionRoom(0, 1, midX, 52); transitioned = true;
-        } else if (room.doors.w && p.x < 36 && Math.abs(p.y - midY) < 36) {
+        } else if (room.doors.w && p.x <= margin + 1 && Math.abs(p.y - midY) < 40 && p.vx < -10) {
           transitionRoom(-1, 0, roomW - 52, midY); transitioned = true;
-        } else if (room.doors.e && p.x > roomW - 36 && Math.abs(p.y - midY) < 36) {
+        } else if (room.doors.e && p.x >= roomW - margin - 1 && Math.abs(p.y - midY) < 40 && p.vx > 10) {
           transitionRoom(1, 0, 52, midY); transitioned = true;
         }
+        if (transitioned) { p.dashTrail.length = 0; p.stepDust.length = 0; }
       }
 
       if (!transitioned) {
@@ -1484,6 +1586,7 @@
                 if (blocked) {
                   reduced = Math.max(1, Math.round(reduced * 0.4));
                   p.anim = "block";
+                  spawnPixelFx("shield-block", p.x, p.y - 8);
                 }
                 p.hp -= reduced;
                 p.hurtTimer = blocked ? 0.08 : 0.16;
@@ -1567,7 +1670,10 @@
             } else {
               let reduced = Math.max(1, pr.dmg - getPlayerDefense());
               const blocked = Math.random() < bonuses.blockChance;
-              if (blocked) reduced = Math.max(1, Math.round(reduced * 0.4));
+              if (blocked) {
+                reduced = Math.max(1, Math.round(reduced * 0.4));
+                spawnPixelFx("shield-block", p.x, p.y - 8);
+              }
               p.hp -= reduced;
               p.hurtTimer = blocked ? 0.08 : 0.16;
               addFloatText(p.x, p.y - 28, blocked ? `BLOQUEOU! -${reduced}` : `-${reduced}`, blocked ? "#60a5fa" : "#f87171");
@@ -1631,6 +1737,7 @@
     state.player.x = newX;
     state.player.y = newY;
     state.projectiles = [];
+    if (window.PixelFX) window.PixelFX.clear();
     if (next.type === "boss" && d.level % 10 === 0 && state.idleMode) {
       state.idleMode = false;
       state.lastNotice = `Chefe de Marco (Nv ${d.level}) exige controle manual! Modo Idle desativado.`;
@@ -1664,17 +1771,49 @@
       renderDungeonRoom(roomW, roomH);
     }
 
-    // Draw player (unified 0x72 class sprite: Knight / Elf / Wizard)
+    // Draw player (unified 0x72 class sprite: Knight / Elf / Wizard) with shadow, step dust & dash trail
     const p = state.player;
-    const tint = p.hurtTimer > 0 ? "brightness(2) saturate(2)" : null;
     const heroEntity = p.cls === "archer" ? "hero_archer" : p.cls === "mage" ? "hero_mage" : "hero_warrior";
-    window.GameAssets.drawSprite(ctx, heroEntity, p.anim, simTime, p.x, p.y, 1.15, p.flipX, tint);
+
+    // Subtle footstep dust specks
+    if (p.stepDust && p.stepDust.length > 0) {
+      ctx.save();
+      for (const ds of p.stepDust) {
+        const a = Math.max(0, (ds.life / ds.maxLife) * 0.42);
+        ctx.fillStyle = state.area === "town" ? `rgba(226, 200, 160, ${a})` : `rgba(180, 175, 205, ${a})`;
+        ctx.fillRect(Math.round(ds.x), Math.round(ds.y), ds.size, ds.size);
+      }
+      ctx.restore();
+    }
+
+    // Dash afterimage trail
+    if (p.dashTrail && p.dashTrail.length > 0) {
+      for (const tr of p.dashTrail) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, (tr.life / tr.maxLife) * 0.38);
+        window.GameAssets.drawSprite(ctx, heroEntity, "walk", simTime, tr.x, tr.y, 1.15, tr.flipX, "brightness(1.35) saturate(1.4)");
+        ctx.restore();
+      }
+    }
+
+    // Grounded contact shadow under feet
+    const isMoving = Math.hypot(p.vx, p.vy) > 14;
+    const walkBob = isMoving && p.dashTimer <= 0 ? Math.abs(Math.sin(simTime * 15)) * 1.8 : 0;
+    ctx.save();
+    ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
+    ctx.beginPath();
+    ctx.ellipse(Math.round(p.x), Math.round(p.y + 9), p.dashTimer > 0 ? 15 : (12 - walkBob * 0.6), 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    const tint = p.hurtTimer > 0 ? "brightness(2) saturate(2)" : (p.dashTimer > 0 ? "brightness(1.35)" : null);
+    window.GameAssets.drawSprite(ctx, heroEntity, p.anim, simTime, p.x, p.y - walkBob, 1.15, p.flipX, tint);
 
     // Draw weapon badge in hand using items_sheet.png
     const wep = p.equipped[p.cls];
     if (wep) {
       const handX = p.x + (p.flipX ? -22 : 10);
-      window.GameAssets.drawItemIcon(ctx, wep.col, wep.row, handX, p.y - 16, 18, wep.sheet, wep.iconSrc);
+      window.GameAssets.drawItemIcon(ctx, wep.col, wep.row, handX, p.y - 16 - walkBob, 18, wep.sheet, wep.iconSrc);
     }
 
     // Projectiles
@@ -1705,16 +1844,16 @@
         if (window.GameAssets.drawVfx(ctx, ef.vfx, prog, ef.x, ef.y, ef.scale || 1.2, ef.flipX)) continue;
       }
       if (ef.type === "slash") {
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
-        ctx.lineWidth = 3;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.50)";
+        ctx.lineWidth = 2;
         ctx.beginPath();
         const start = ef.flipX ? Math.PI * 0.65 : -Math.PI * 0.35;
-        ctx.arc(ef.x, ef.y, 26, start, start + Math.PI * 0.7);
+        ctx.arc(ef.x, ef.y, 24, start, start + Math.PI * 0.7);
         ctx.stroke();
       } else if (ef.type === "aoe") {
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.75)";
-        ctx.fillStyle = "rgba(56, 189, 248, 0.18)";
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+        ctx.fillStyle = "rgba(56, 189, 248, 0.10)";
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.arc(ef.x, ef.y, ef.radius * (1 - ef.life * 1.5), 0, Math.PI * 2);
         ctx.fill();
@@ -1733,6 +1872,10 @@
     }
 
     ctx.restore();
+
+    if (window.PixelFX) {
+      window.PixelFX.draw(ctx, VIEW_W, VIEW_H);
+    }
 
     // Minimap in dungeon OR town
     if (state.area === "dungeon" && state.dungeon) {
@@ -1778,12 +1921,12 @@
   function renderTutorialBanner(hint) {
     if (!hint) return;
     ctx.save();
-    const safeLeft = 12;
-    const safeRight = 602; // minimap starts at x = 615
+    const safeLeft = 258; // clear top-left floating Hero HUD card
+    const safeRight = 612; // clear top-right minimap (starts at x = 615)
     const safeWidth = safeRight - safeLeft;
-    const padX = 12;
+    const padX = 10;
     const maxTextW = safeWidth - padX * 2;
-    let fontSize = 16;
+    let fontSize = 13;
     ctx.font = `bold ${fontSize}px monospace`;
     const wrapLines = (text) => {
       const words = text.split(" ");
@@ -1803,7 +1946,7 @@
     };
     let lines = wrapLines(hint);
     if (lines.length > 2) {
-      fontSize = 14;
+      fontSize = 11;
       ctx.font = `bold ${fontSize}px monospace`;
       lines = wrapLines(hint);
     }
@@ -2158,9 +2301,60 @@
     }
   }
 
+  const biomeNoiseCache = new Map();
+
+  function getBiomeOverlayCanvas(d, room, w, h, T) {
+    const biome = d.biome || (window.DungeonGen.getBiomeForLevel ? window.DungeonGen.getBiomeForLevel(d.level) : null);
+    if (!biome || !window.DungeonGen.fbm2D) return null;
+    const cacheKey = `${d.seed}|${d.floor}|${room.gx},${room.gy}|${biome.id}`;
+    if (biomeNoiseCache.has(cacheKey)) {
+      return biomeNoiseCache.get(cacheKey);
+    }
+    if (biomeNoiseCache.size > 48) {
+      biomeNoiseCache.clear();
+    }
+    const off = document.createElement("canvas");
+    off.width = w;
+    off.height = h;
+    const octx = off.getContext("2d");
+    const step = 12;
+    const seed = (d.seed || 1) + room.gx * 977 + room.gy * 1999;
+
+    for (let py = T * 2; py < h - T; py += step) {
+      for (let px = T; px < w - T; px += step) {
+        const n = window.DungeonGen.fbm2D(px * 0.022, py * 0.022, seed, 2);
+        if (n > 0.62) {
+          octx.fillStyle = biome.patchColor || "rgba(255,255,255,0.08)";
+          octx.fillRect(px, py, step, step);
+        } else if (n < 0.34) {
+          octx.fillStyle = biome.patchColor2 || "rgba(0,0,0,0.14)";
+          octx.fillRect(px, py, step, step);
+        }
+      }
+    }
+    // Subtle rune / crack / ember highlights on peak noise tiles
+    if (biome.accent) {
+      octx.fillStyle = biome.accent;
+      octx.globalAlpha = biome.id === "arcane" || biome.id === "magma" || biome.id === "frost" ? 0.16 : 0.10;
+      for (let py = T * 2 + 4; py < h - T - 4; py += step * 2) {
+        for (let px = T + 4; px < w - T - 4; px += step * 2) {
+          const n2 = window.DungeonGen.fbm2D(px * 0.045, py * 0.045, seed + 511, 2);
+          if (n2 > 0.72) {
+            octx.fillRect(px, py, 4, 4);
+          }
+        }
+      }
+      octx.globalAlpha = 1;
+    }
+
+    biomeNoiseCache.set(cacheKey, off);
+    return off;
+  }
+
   function renderDungeonRoom(w, h) {
     const d = state.dungeon;
     const room = d.rooms.get(d.currentKey);
+    const biome = d.biome || (window.DungeonGen.getBiomeForLevel ? window.DungeonGen.getBiomeForLevel(d.level) : null);
     const T = window.TileMap.TILE;
     const cols = Math.ceil(w / T);
     const rows = Math.ceil(h / T);
@@ -2194,6 +2388,18 @@
           ctx.drawImage(window.TileMap.getDungeonFloorTile(v, theme), px, py);
         }
       }
+    }
+
+    // 1b. Procedural 2D biome organic noise overlay (cached per room)
+    const biomeCanvas = getBiomeOverlayCanvas(d, room, w, h, T);
+    if (biomeCanvas) {
+      ctx.drawImage(biomeCanvas, 0, 0);
+    }
+
+    // 1c. Subtle atmospheric biome tint over floor & walls (before entities for crisp readability)
+    if (biome && biome.tint) {
+      ctx.fillStyle = biome.tint;
+      ctx.fillRect(0, 0, w, h);
     }
 
     // Cast shadow from top & left walls onto floor (2.5D Dungeon depth)
@@ -2230,7 +2436,9 @@
     for (let i = 0; i < 10; i++) {
       const mx = ((i * 97 + simTime * (8 + (i % 3) * 4)) % (w - 80)) + 40;
       const my = ((i * 61 + Math.sin(simTime * 1.4 + i) * 18) % (h - 80)) + 40;
-      ctx.fillStyle = room.type === "boss" ? "rgba(251, 146, 60, 0.38)" : "rgba(125, 211, 252, 0.32)";
+      ctx.fillStyle = room.type === "boss"
+        ? "rgba(251, 146, 60, 0.38)"
+        : (biome && biome.moteColor) || "rgba(125, 211, 252, 0.32)";
       ctx.fillRect(Math.round(mx), Math.round(my), 2, 2);
     }
 
@@ -2355,21 +2563,32 @@
 
   function renderMinimap() {
     const d = state.dungeon;
+    const biome = d.biome || (window.DungeonGen.getBiomeForLevel ? window.DungeonGen.getBiomeForLevel(d.level) : null);
     const baseX = VIEW_W - 110;
-    const baseY = 66;
+    const baseY = 74;
     const cell = 14;
     const cur = d.rooms.get(d.currentKey);
 
     ctx.save();
     ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
-    ctx.fillRect(VIEW_W - 185, 12, 173, 115);
-    ctx.strokeStyle = "#334155";
-    ctx.strokeRect(VIEW_W - 185, 12, 173, 115);
+    ctx.fillRect(VIEW_W - 185, 12, 173, 122);
+    ctx.strokeStyle = (biome && biome.accent) ? biome.accent : "#334155";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(VIEW_W - 185, 12, 173, 122);
+
+    if (biome) {
+      ctx.fillStyle = biome.accent || "#e2e8f0";
+      ctx.font = "bold 10px monospace";
+      ctx.textAlign = "left";
+      const header = `Nv ${d.level} · ${biome.name}`;
+      const maxChars = 25;
+      ctx.fillText(header.length > maxChars ? header.slice(0, maxChars - 1) + "…" : header, VIEW_W - 178, 25);
+    }
 
     for (const r of d.rooms.values()) {
       const rx = baseX + (r.gx - cur.gx) * (cell + 3);
       const ry = baseY + (r.gy - cur.gy) * (cell + 3);
-      if (rx < VIEW_W - 180 || rx > VIEW_W - 22 || ry < 18 || ry > 112) continue;
+      if (rx < VIEW_W - 180 || rx > VIEW_W - 22 || ry < 32 || ry > 118) continue;
 
       if (r.type === "boss") ctx.fillStyle = "#dc2626";
       else if (r.type === "stairs") ctx.fillStyle = "#10b981";
@@ -2634,8 +2853,17 @@
     if (p.dashCd > 0 || p.dashTimer > 0) return;
     p.dashTimer = window.tune.dash_duration;
     p.dashCd = window.tune.dash_cooldown;
+    let dx = touchMove.x, dy = touchMove.y;
+    if (keysDown.has("KeyW") || keysDown.has("ArrowUp")) dy -= 1;
+    if (keysDown.has("KeyS") || keysDown.has("ArrowDown")) dy += 1;
+    if (keysDown.has("KeyA") || keysDown.has("ArrowLeft")) dx -= 1;
+    if (keysDown.has("KeyD") || keysDown.has("ArrowRight")) dx += 1;
+    const inLen = Math.hypot(dx, dy);
     const len = Math.hypot(p.vx, p.vy);
-    if (len > 5) {
+    if (inLen > 0.1) {
+      p.dashDx = dx / inLen;
+      p.dashDy = dy / inLen;
+    } else if (len > 5) {
       p.dashDx = p.vx / len;
       p.dashDy = p.vy / len;
     } else {
@@ -2643,6 +2871,13 @@
       p.dashDy = 0;
     }
   }
+
+  window.addEventListener("blur", () => {
+    keysDown.clear();
+    touchMove.x = 0;
+    touchMove.y = 0;
+    touchAttack = false;
+  });
 
   function startGame() {
     state.scene = "play";

@@ -3,6 +3,159 @@
   const ROOM_W = 540;
   const ROOM_H = 380;
 
+  const BIOMES = [
+    {
+      id: "crypt",
+      name: "Cripta de Pedra",
+      tint: null,
+      accent: "#cbd5e1",
+      ambient: null,
+      patchColor: "rgba(100, 116, 139, 0.14)",
+      patchColor2: "rgba(30, 41, 59, 0.22)",
+      moteColor: "rgba(125, 211, 252, 0.32)"
+    },
+    {
+      id: "forest",
+      name: "Bosque Sombrio",
+      tint: "rgba(22, 101, 52, 0.22)",
+      accent: "#4ade80",
+      ambient: null,
+      patchColor: "rgba(34, 197, 94, 0.16)",
+      patchColor2: "rgba(20, 83, 45, 0.24)",
+      moteColor: "rgba(134, 239, 172, 0.42)"
+    },
+    {
+      id: "flooded",
+      name: "Catacumbas Submersas",
+      tint: "rgba(14, 116, 144, 0.26)",
+      accent: "#38bdf8",
+      ambient: null,
+      patchColor: "rgba(56, 189, 248, 0.18)",
+      patchColor2: "rgba(12, 74, 110, 0.26)",
+      moteColor: "rgba(125, 211, 252, 0.42)"
+    },
+    {
+      id: "magma",
+      name: "Forja Magmática",
+      tint: "rgba(154, 52, 18, 0.28)",
+      accent: "#fb923c",
+      ambient: null,
+      patchColor: "rgba(251, 146, 60, 0.22)",
+      patchColor2: "rgba(124, 45, 18, 0.28)",
+      moteColor: "rgba(253, 186, 116, 0.46)"
+    },
+    {
+      id: "frost",
+      name: "Caverna Glacial",
+      tint: "rgba(125, 211, 252, 0.22)",
+      accent: "#7dd3fc",
+      ambient: null,
+      patchColor: "rgba(186, 230, 253, 0.20)",
+      patchColor2: "rgba(56, 189, 248, 0.16)",
+      moteColor: "rgba(224, 242, 254, 0.48)"
+    },
+    {
+      id: "ruins",
+      name: "Ruínas Áridas",
+      tint: "rgba(161, 98, 7, 0.24)",
+      accent: "#facc15",
+      ambient: null,
+      patchColor: "rgba(250, 204, 21, 0.16)",
+      patchColor2: "rgba(113, 63, 18, 0.24)",
+      moteColor: "rgba(254, 240, 138, 0.38)"
+    },
+    {
+      id: "swamp",
+      name: "Pântano Venenoso",
+      tint: "rgba(63, 98, 18, 0.26)",
+      accent: "#a3e635",
+      ambient: null,
+      patchColor: "rgba(163, 230, 53, 0.16)",
+      patchColor2: "rgba(88, 28, 135, 0.18)",
+      moteColor: "rgba(190, 242, 100, 0.40)"
+    },
+    {
+      id: "arcane",
+      name: "Santuário Arcano",
+      tint: "rgba(88, 28, 135, 0.26)",
+      accent: "#c084fc",
+      ambient: null,
+      patchColor: "rgba(192, 132, 252, 0.18)",
+      patchColor2: "rgba(67, 56, 202, 0.22)",
+      moteColor: "rgba(216, 180, 254, 0.46)"
+    },
+    {
+      id: "ash",
+      name: "Bastião das Cinzas",
+      tint: "rgba(39, 39, 42, 0.30)",
+      accent: "#f87171",
+      ambient: null,
+      patchColor: "rgba(248, 113, 113, 0.16)",
+      patchColor2: "rgba(24, 24, 27, 0.28)",
+      moteColor: "rgba(252, 165, 165, 0.40)"
+    },
+    {
+      id: "citadel",
+      name: "Cidadela do Marco",
+      tint: "rgba(127, 29, 29, 0.28)",
+      accent: "#fbbf24",
+      ambient: null,
+      patchColor: "rgba(251, 191, 36, 0.18)",
+      patchColor2: "rgba(127, 29, 29, 0.24)",
+      moteColor: "rgba(253, 224, 71, 0.44)"
+    }
+  ];
+
+  function getBiomeForLevel(level) {
+    const lv = Math.max(1, Math.floor(level || 1));
+    return BIOMES[(lv - 1) % BIOMES.length];
+  }
+
+  // Deterministic 2D value noise (FastNoise Lite style, zero external dependencies)
+  function _hash2D(ix, iy, seed) {
+    let h = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed | 0, 1442695041);
+    h = (h ^ (h >>> 13)) >>> 0;
+    h = Math.imul(h, 1274126177) >>> 0;
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+
+  function _fade(t) {
+    return t * t * t * (t * (t * 6 - 15) + 10);
+  }
+
+  function noise2D(x, y, seed = 0) {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const u = _fade(fx);
+    const v = _fade(fy);
+
+    const n00 = _hash2D(ix, iy, seed);
+    const n10 = _hash2D(ix + 1, iy, seed);
+    const n01 = _hash2D(ix, iy + 1, seed);
+    const n11 = _hash2D(ix + 1, iy + 1, seed);
+
+    const nx0 = n00 + (n10 - n00) * u;
+    const nx1 = n01 + (n11 - n01) * u;
+    return nx0 + (nx1 - nx0) * v;
+  }
+
+  function fbm2D(x, y, seed = 0, octaves = 2) {
+    let value = 0;
+    let amp = 1;
+    let freq = 1;
+    let maxAmp = 0;
+    const oct = Math.max(1, Math.min(6, octaves | 0));
+    for (let i = 0; i < oct; i++) {
+      value += noise2D(x * freq, y * freq, seed + i * 1013) * amp;
+      maxAmp += amp;
+      amp *= 0.5;
+      freq *= 2;
+    }
+    return value / maxAmp;
+  }
+
   const ITEM_POOL = {
     sword: [
       { name: "Espada de Ferro", col: 0, row: 0, atk: 4, def: 0, rarity: "common" },
@@ -474,7 +627,8 @@
       currentKey: key(0, 0),
       bossDefeated: false,
       chestOpened: false,
-      seed: 100 + floor
+      seed: 100 + floor,
+      biome: getBiomeForLevel(1)
     };
   }
 
@@ -703,7 +857,8 @@
       currentKey: key(0, 0),
       bossDefeated: false,
       chestOpened: false,
-      seed: Math.floor(Math.random() * 999999)
+      seed: Math.floor(Math.random() * 999999),
+      biome: getBiomeForLevel(level)
     };
   }
 
@@ -718,6 +873,10 @@
   window.DungeonGen = {
     ROOM_W,
     ROOM_H,
+    BIOMES,
+    getBiomeForLevel,
+    noise2D,
+    fbm2D,
     generateDungeon,
     makeMonster,
     rollLootItem,
