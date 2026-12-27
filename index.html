@@ -684,7 +684,7 @@
               <h3>
                 <span>Inventário <span id="invCount" style="font-size:11px;color:#cbd5e1;font-weight:400;">0 itens</span></span>
                 <div style="display:flex;flex-wrap:wrap;gap:4px;">
-                  <button id="btnBlacksmith" style="padding:2px 6px;font-size:11px;background:#475569;border-color:#94a3b8;">Ferreiro (R)</button>
+                  <button id="btnBlacksmith" style="padding:2px 6px;font-size:11px;background:#475569;border-color:#94a3b8;">Ferreiro · Gemas · Forja (R)</button>
                   <button id="btnPotions" style="padding:2px 6px;font-size:11px;background:#991b1b;border-color:#ef4444;">Poções (B)</button>
                   <button id="btnShop" style="padding:2px 6px;font-size:11px;background:#b45309;border-color:#f59e0b;">Vender (V)</button>
                   <button id="btnEquipBest" style="padding:2px 6px;font-size:11px;background:#059669;border-color:#34d399;">Equipar Melhores</button>
@@ -753,6 +753,23 @@
               <button id="spd2">2x</button>
               <button id="spd3">3x</button>
             </div>
+            <h3>Filtro de Farm / Forjar Alvo</h3>
+            <div style="display:flex;flex-direction:column;gap:4px;margin-bottom:8px;">
+              <select id="idleFarmSelect" style="width:100%;background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:4px;padding:5px 6px;font-size:12px;">
+                <option value="">Nenhum (Avançar normalmente)</option>
+              </select>
+              <div id="idleGemGoalRow" style="display:none;align-items:center;gap:6px;font-size:11px;color:#cbd5e1;">
+                <span>Meta gemas:</span>
+                <select id="idleGemGoalSelect" style="flex:1;background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:4px;padding:3px 5px;font-size:11px;">
+                  <option value="0">Infinito (loop contínuo)</option>
+                  <option value="1">Parar ao ter 1</option>
+                  <option value="3">Parar ao ter 3</option>
+                  <option value="5">Parar ao ter 5</option>
+                  <option value="10">Parar ao ter 10</option>
+                </select>
+              </div>
+              <div id="idleFarmStatus" style="font-size:11px;color:#94a3b8;line-height:1.35;"></div>
+            </div>
             <h3>Treinamento na Cidade</h3>
             <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
               <select id="trainSkillSelect" style="flex:1;min-width:130px;background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:4px;padding:5px 6px;font-size:12px;">
@@ -784,7 +801,8 @@
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
               <button id="btnTouchToggle">Touch</button>
               <button id="btnMusic">Música: ON</button>
-              <button id="btnMute" style="grid-column:1 / -1;">Som: ON</button>
+              <button id="btnMute">Som: ON</button>
+              <button id="btnVisualFx" class="active">Visual PBR: ON</button>
             </div>
           </div>
           <div class="panel">
@@ -824,6 +842,7 @@
   <script src="assets.js"></script>
   <script src="tiles.js"></script>
   <script src="gems.js"></script>
+  <script src="crafting.js"></script>
   <script src="dungeon.js"></script>
   <script src="music.js"></script>
   <script type="module" src="pixelfx-bridge.js"></script>
@@ -1002,6 +1021,40 @@
       document.getElementById("btnIdleToggle").onclick = () => window.game.toggleIdle();
       document.getElementById("btnIdleTrain").onclick = () => window.game.toggleIdleTrain();
       document.getElementById("trainSkillSelect").onchange = (e) => window.game.setTrainTarget(e.target.value);
+      const farmSel = document.getElementById("idleFarmSelect");
+      if (farmSel) {
+        let optHtml = `<option value="">Nenhum (Avançar normalmente)</option>`;
+        if (window.CraftingSystem && window.CraftingSystem.RECIPES) {
+          optHtml += `<optgroup label="Forjar Item Único (Materiais de Boss)">`;
+          for (const rec of window.CraftingSystem.RECIPES) {
+            optHtml += `<option value="recipe:${rec.id}">Forjar: ${rec.name}</option>`;
+          }
+          optHtml += `</optgroup>`;
+        }
+        if (window.GemSystem && window.GemSystem.ELEMENT_LIST) {
+          optHtml += `<optgroup label="Farmar Gema por Elemento">`;
+          for (const el of window.GemSystem.ELEMENT_LIST) {
+            const info = window.GemSystem.getElementInfo(el);
+            optHtml += `<option value="gem:${el}">Gema: ${info.name}</option>`;
+          }
+          optHtml += `</optgroup>`;
+          if (window.GemSystem.COMBO_TABLE) {
+            optHtml += `<optgroup label="Farmar Combinação Elemental (3 Gemas)">`;
+            for (const famKey of Object.keys(window.GemSystem.COMBO_TABLE)) {
+              const fam = window.GemSystem.COMBO_TABLE[famKey];
+              const elNames = famKey.split("+").map(e => (window.GemSystem.getElementInfo(e) || {}).name || e).join(" + ");
+              optHtml += `<option value="combo:${famKey}">Combo: ${fam.family} (${elNames})</option>`;
+            }
+            optHtml += `</optgroup>`;
+          }
+        }
+        farmSel.innerHTML = optHtml;
+        farmSel.onchange = (e) => window.game.setIdleFarmTarget(e.target.value);
+      }
+      const gemGoalSel = document.getElementById("idleGemGoalSelect");
+      if (gemGoalSel) {
+        gemGoalSel.onchange = (e) => window.game.setIdleFarmGemGoal(e.target.value);
+      }
       document.getElementById("spd1").onclick = () => window.game.setIdleSpeed(1);
       document.getElementById("spd2").onclick = () => window.game.setIdleSpeed(2);
       document.getElementById("spd3").onclick = () => window.game.setIdleSpeed(3);
@@ -1016,6 +1069,23 @@
         btnMusicEl.onclick = function () {
           const m = window.GameMusic.toggleMusic();
           this.textContent = m ? "Música: OFF" : "Música: ON";
+        };
+      }
+      const btnVisualFxEl = document.getElementById("btnVisualFx");
+      if (btnVisualFxEl && window.RenderFX) {
+        try {
+          if (localStorage.getItem("rucoy_descent_vfx_off") === "1") window.RenderFX.enabled = false;
+        } catch (_) {}
+        const syncVfxBtn = () => {
+          const on = window.RenderFX.enabled !== false;
+          btnVisualFxEl.textContent = on ? "Visual PBR: ON" : "Visual PBR: OFF";
+          btnVisualFxEl.className = on ? "active" : "";
+        };
+        syncVfxBtn();
+        btnVisualFxEl.onclick = () => {
+          window.RenderFX.enabled = window.RenderFX.enabled === false;
+          try { localStorage.setItem("rucoy_descent_vfx_off", window.RenderFX.enabled ? "0" : "1"); } catch (_) {}
+          syncVfxBtn();
         };
       }
       document.getElementById("btnMute").onclick = function () {
@@ -1091,6 +1161,38 @@
         bSpd2.title = canBoost ? "Velocidade 2x no Modo Idle" : "Disponível apenas na masmorra com Modo Idle ativo";
         bSpd3.title = canBoost ? "Velocidade 3x no Modo Idle" : "Disponível apenas na masmorra com Modo Idle ativo";
 
+        const farmSelEl = document.getElementById("idleFarmSelect");
+        const farmStatusEl = document.getElementById("idleFarmStatus");
+        const gemGoalRow = document.getElementById("idleGemGoalRow");
+        const gemGoalSelEl = document.getElementById("idleGemGoalSelect");
+        const curTarget = st.idleFarmTarget || "";
+        if (farmSelEl && document.activeElement !== farmSelEl && farmSelEl.value !== curTarget) {
+          farmSelEl.value = curTarget;
+        }
+        if (gemGoalRow) {
+          const isGemMode = curTarget.startsWith("gem:") || curTarget.startsWith("combo:");
+          gemGoalRow.style.display = isGemMode ? "flex" : "none";
+        }
+        if (gemGoalSelEl && document.activeElement !== gemGoalSelEl) {
+          const curGoal = String(st.idleFarmGemGoal || 0);
+          if (gemGoalSelEl.value !== curGoal) gemGoalSelEl.value = curGoal;
+        }
+        if (farmStatusEl && window.game.getIdleFarmStatus) {
+          const plan = window.game.getIdleFarmStatus();
+          if (!plan.active) {
+            farmStatusEl.textContent = "Modo padrão: avança pelo nível selecionado.";
+            farmStatusEl.style.color = "#94a3b8";
+          } else if (plan.completed) {
+            farmStatusEl.textContent = plan.recipe
+              ? `Pronto! Todos os materiais de ${plan.recipe.name} estão no estoque.`
+              : `Meta concluída: ${plan.completedLabel}!`;
+            farmStatusEl.style.color = "#4ade80";
+          } else {
+            farmStatusEl.textContent = plan.summary;
+            farmStatusEl.style.color = "#fde047";
+          }
+        }
+
         const sg = document.getElementById("skillGrid");
         const skNames = [["melee", "Melee"], ["distance", "Distância"], ["magic", "Magia"], ["defense", "Defesa"]];
         setHtmlIfChanged("skill", sg, skNames.map(([k, lbl]) => {
@@ -1160,7 +1262,7 @@
             if (Math.hypot(p.x - 155, p.y - 185) < 76) nearAction = { label: "Loja de Poções (B)", fn: "window.game.openPotionShop()" };
             else if (Math.hypot(p.x - 385, p.y - 185) < 76) nearAction = { label: "Vender Itens (V)", fn: "window.game.openShop()" };
           } else if (st.townRoom === "forge" && Math.hypot(p.x - 270, p.y - 160) < 90) {
-            nearAction = { label: "Abrir Ferreiro (Reparar)", fn: "window.game.openBlacksmith()" };
+            nearAction = { label: "Abrir Ferreiro (Reparo · Gemas · Forja)", fn: "window.game.openBlacksmith()" };
           } else if (st.townRoom === "plaza" && Math.hypot(p.x - st.townPortal.x, p.y - st.townPortal.y) < 72) {
             nearAction = { label: "Escolher Masmorra", fn: "window.game.state.modal={type:'levelSelect'}" };
           }
@@ -1444,6 +1546,7 @@
               <button onclick="window.game.state.modal=null">Fechar Mercador</button>
             `);
           } else if (st.modal.type === "blacksmith") {
+            const tab = window._smithTab || "repair";
             const slotLabels = { warrior: "Espada", archer: "Arco", mage: "Cajado", helmet: "Capacete", armor: "Peitoral", legs: "Calças", boots: "Botas", shield: "Escudo", gloves: "Luvas", ring: "Anel", necklace: "Colar" };
             let totalRep = 0;
             const eqRows = Object.keys(p.equipped).map(k => {
@@ -1482,26 +1585,29 @@
               const gems = Array.isArray(item.gems) ? item.gems : [];
               const combo = gs.resolveCombo(gems);
               const slotsHtml = [0, 1, 2].map(idx => {
-                const slotName = idx === 0 ? "Slot 1 (Núcleo)" : `Slot ${idx + 1} (Catalisador)`;
+                const isCore = idx === 0;
+                const slotName = isCore ? "★ Slot 1 (NÚCLEO)" : `Slot ${idx + 1} (Catalisador)`;
+                const rowStyle = isCore
+                  ? "background:rgba(180,83,9,0.22);border:1px solid #f59e0b;"
+                  : "background:#1e293b;border:1px solid transparent;";
                 const g = gems[idx];
                 if (g && gs.getElementInfo(g)) {
                   const info = gs.getElementInfo(g);
-                  return `<div style="display:flex;align-items:center;justify-content:space-between;background:#1e293b;padding:3px 6px;border-radius:4px;font-size:11px;">
+                  return `<div style="display:flex;align-items:center;justify-content:space-between;${rowStyle}padding:3px 6px;border-radius:4px;font-size:11px;">
                     <span style="color:${info.color};"><b>${slotName}:</b> ● ${info.name}</span>
-                    <button onclick="const r=window.game.removeGem('${item.id}',${idx});window._gemMsg=r.ok?'Gema removida e DESTRUÍDA.':r.msg;window._gemMsgErr=!r.ok;" style="padding:1px 6px;font-size:10px;background:#7f1d1d;border-color:#ef4444;" title="Aviso: a gema será destruída permanentemente!">Remover (perde a gema)</button>
+                    <button onclick="const r=window.game.removeGem('${item.id}',${idx});window._gemMsg=r.ok?'Gema removida e DESTRUÍDA.':r.msg;window._gemMsgErr=!r.ok;" style="padding:1px 6px;font-size:10px;background:#7f1d1d;border-color:#ef4444;" title="Aviso: a gema será destruída permanentemente!">Remover</button>
                   </div>`;
                 }
                 const opts = gs.ELEMENT_LIST.map(el => {
                   const info = gs.getElementInfo(el);
-                  const dup = gems.some((og, oi) => oi !== idx && og === el);
-                  return `<option value="${el}" ${dup ? "disabled" : ""}>${info.name} (${gemStock[el] || 0})${dup ? " [repetida]" : ""}</option>`;
+                  return `<option value="${el}">${info.name} (${gemStock[el] || 0})</option>`;
                 }).join("");
                 const selId = `gemSel_${item.id}_${idx}`;
-                return `<div style="display:flex;align-items:center;justify-content:space-between;gap:4px;background:#1e293b;padding:3px 6px;border-radius:4px;font-size:11px;">
-                  <span style="color:#94a3b8;">${slotName}: Vazio</span>
+                return `<div style="display:flex;align-items:center;justify-content:space-between;gap:4px;${rowStyle}padding:3px 6px;border-radius:4px;font-size:11px;">
+                  <span style="color:${isCore ? "#fde047" : "#94a3b8"};">${slotName}: Vazio</span>
                   <div style="display:flex;align-items:center;gap:4px;">
                     <select id="${selId}" style="background:#0f172a;color:#e2e8f0;border:1px solid #475569;border-radius:3px;font-size:10px;padding:1px 3px;">${opts}</select>
-                    <button onclick="const el=document.getElementById('${selId}').value;const r=window.game.socketGem('${item.id}',el,${idx});window._gemMsg=r.ok?(r.combo?'COMBO ATIVADO: '+r.combo.name:'Gema encaixada!'):r.msg;window._gemMsgErr=!r.ok;" style="padding:1px 6px;font-size:10px;background:#b45309;border-color:#fbbf24;">Encaixar (1.000 Ouro)</button>
+                    <button onclick="const el=document.getElementById('${selId}').value;const r=window.game.socketGem('${item.id}',el,${idx});window._gemMsg=r.ok?(r.combo?'COMBO ATIVADO: '+r.combo.name:'Gema encaixada!'):r.msg;window._gemMsgErr=!r.ok;" style="padding:1px 6px;font-size:10px;background:#b45309;border-color:#fbbf24;">Encaixar (1.000g)</button>
                   </div>
                 </div>`;
               }).join("");
@@ -1511,34 +1617,87 @@
                   <b style="color:#fde047;">${item.name}</b>
                   <span style="color:#94a3b8;font-size:10px;">${loc}</span>
                 </div>
-                ${combo ? `<div style="font-size:11px;color:${combo.color};background:#1e293b;padding:3px 6px;border-radius:4px;border-left:3px solid ${combo.color};"><b>Combo ${combo.name}</b> (${combo.family}): ${combo.desc}</div>` : `<div style="font-size:10px;color:#94a3b8;">Preencha os 3 slots com elementos distintos para ativar um combo.</div>`}
+                ${combo ? `<div style="font-size:11px;color:${combo.color};background:#1e293b;padding:3px 6px;border-radius:4px;border-left:3px solid ${combo.color};"><b>Combo ${combo.name}</b> (${combo.family}): ${combo.desc}</div>` : `<div style="font-size:10px;color:#94a3b8;">Slot 1 (Núcleo) define o foco: 3 distintos = Combo Misto · 3 iguais = Combo Puro.</div>`}
                 ${slotsHtml}
               </div>`;
             }).join("");
+
+            const cs = window.CraftingSystem;
+            const matStock = st.bossMaterials || {};
+            const matBadgesHtml = cs ? cs.MATERIAL_LIST.map(mid => {
+              const m = cs.MATERIALS[mid];
+              const have = matStock[mid] || 0;
+              return `<span title="${m.biomeName}" style="display:inline-flex;align-items:center;gap:3px;background:#0f172a;border:1px solid ${have > 0 ? m.color : "#334155"};border-radius:4px;padding:1px 6px;font-size:10px;color:${have > 0 ? m.color : "#64748b"};">
+                <b>${m.name}:</b> ${have}
+              </span>`;
+            }).join("") : "";
+
+            const craftRows = cs ? cs.RECIPES.map(rec => {
+              const check = cs.canCraft(rec.id, matStock, st.gold);
+              const iconUrl = window.GameAssets.getItemDataUrl(rec.col, rec.row, rec.sheet, rec.iconSrc);
+              const reqBadges = Object.keys(rec.materials).map(mid => {
+                const need = rec.materials[mid];
+                const have = matStock[mid] || 0;
+                const m = cs.MATERIALS[mid];
+                const ok = have >= need;
+                return `<span style="font-size:10px;padding:1px 5px;border-radius:3px;background:${ok ? "#052e16" : "#1e293b"};color:${ok ? "#86efac" : "#fca5a5"};border:1px solid ${ok ? "#22c55e" : "#475569"};">${m.name}: ${have}/${need}</span>`;
+              }).join("");
+              const isFarmTarget = st.idleFarmTarget === `recipe:${rec.id}`;
+              return `<div style="background:#0f172a;border:1px solid ${check.ok ? "#f59e0b" : isFarmTarget ? "#38bdf8" : "#334155"};border-radius:6px;padding:6px 8px;display:flex;flex-direction:column;gap:4px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span style="display:flex;align-items:center;gap:6px;">
+                    ${iconUrl ? `<img src="${iconUrl}" style="width:22px;height:22px;image-rendering:pixelated;">` : ""}
+                    <span><b style="color:#fde047;font-size:12px;">${rec.name}</b> <span style="color:#94a3b8;font-size:10px;">(${rec.focus})</span></span>
+                  </span>
+                  <div style="display:flex;gap:4px;">
+                    <button onclick="window.game.setIdleFarmTarget(${isFarmTarget ? "''" : `'recipe:${rec.id}'`});" style="padding:3px 7px;font-size:10px;background:${isFarmTarget ? "#0284c7" : "#1e293b"};border-color:${isFarmTarget ? "#38bdf8" : "#475569"};">${isFarmTarget ? "🎯 Farmando" : "🎯 Farmar Idle"}</button>
+                    <button onclick="const r=window.game.craftUniqueItem('${rec.id}');window._gemMsg=r.ok?'Forjado com sucesso: '+r.item.name+'!':r.msg;window._gemMsgErr=!r.ok;" ${check.ok ? "" : "disabled"} style="padding:3px 8px;font-size:11px;background:${check.ok ? "#b45309" : "#1e293b"};border-color:${check.ok ? "#fbbf24" : "#475569"};opacity:${check.ok ? 1 : 0.55};">Forjar (${rec.gold}g)</button>
+                  </div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:3px;">${reqBadges}</div>
+              </div>`;
+            }).join("") : "";
 
             const msgHtml = window._gemMsg
               ? `<div style="font-size:11px;padding:4px 8px;border-radius:4px;margin-bottom:6px;background:${window._gemMsgErr ? "#450a0a" : "#052e16"};color:${window._gemMsgErr ? "#fca5a5" : "#86efac"};border:1px solid ${window._gemMsgErr ? "#ef4444" : "#22c55e"};">${window._gemMsg}</div>`
               : "";
 
+            const tabBtn = (id, lbl) => `<button onclick="window._smithTab='${id}';window._gemMsg='';" class="${tab === id ? "active" : ""}" style="flex:1;padding:5px 8px;font-size:12px;">${lbl}</button>`;
+
+            let tabBody = "";
+            if (tab === "repair") {
+              tabBody = `
+                <p style="font-size:12px;color:#cbd5e1;margin:0 0 6px 0;">Itens com durabilidade 0 ficam quebrados (apenas 25% dos atributos).</p>
+                <div style="margin-bottom:8px;">
+                  <button onclick="window.game.repairAll()" style="background:#059669;border-color:#34d399;">Reparar Tudo (${totalRep} Ouro)</button>
+                </div>
+                <div style="max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;text-align:left;">
+                  ${eqRows}
+                </div>`;
+            } else if (tab === "gems") {
+              tabBody = `
+                <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center;margin-bottom:6px;">${stockHtml}</div>
+                <div style="max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;text-align:left;">
+                  ${gemRows || '<div style="color:#94a3b8;font-size:11px;text-align:center;padding:10px;">Nenhum item Único (equipado ou na mochila) para encaixar gemas.</div>'}
+                </div>`;
+            } else {
+              tabBody = `
+                <div style="font-size:11px;color:#cbd5e1;margin-bottom:5px;">Materiais Únicos de Boss (estoque seguro — não se perdem ao morrer):</div>
+                <div style="display:flex;gap:3px;flex-wrap:wrap;justify-content:center;margin-bottom:8px;">${matBadgesHtml}</div>
+                <div style="max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;text-align:left;">
+                  ${craftRows}
+                </div>`;
+            }
+
             setHtmlIfChanged("modal", modalContent, `
-              <h2 style="margin-top:0;color:#fde047;font-size:18px;">Ferreiro · Ouro: ${st.gold}</h2>
-              <p style="font-size:12px;color:#cbd5e1;">Itens com durabilidade 0 ficam quebrados (apenas 25% dos atributos).</p>
-              <div style="margin-bottom:8px;">
-                <button onclick="window.game.repairAll()" style="background:#059669;border-color:#34d399;">Reparar Tudo (${totalRep} Ouro)</button>
+              <h2 style="margin-top:0;margin-bottom:6px;color:#fde047;font-size:18px;">Ferreiro · Reparo · Gemas · Forja · Ouro: ${st.gold}</h2>
+              <div style="display:flex;gap:6px;margin-bottom:8px;">
+                ${tabBtn("repair", "Reparo")}
+                ${tabBtn("gems", "Gemas")}
+                ${tabBtn("craft", "Forja de Únicos")}
               </div>
-              <div style="max-height:110px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;margin-bottom:10px;text-align:left;">
-                ${eqRows}
-              </div>
-              <div style="border-top:1px solid #475569;padding-top:8px;margin-bottom:10px;text-align:left;">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:4px;">
-                  <b style="color:#fbbf24;font-size:13px;">Gemas Elementais</b>
-                  <div style="display:flex;gap:4px;flex-wrap:wrap;">${stockHtml}</div>
-                </div>
-                ${msgHtml}
-                <div style="max-height:175px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;">
-                  ${gemRows || '<div style="color:#94a3b8;font-size:11px;text-align:center;padding:8px;">Nenhum item Único (equipado ou na mochila) para encaixar gemas.</div>'}
-                </div>
-              </div>
+              ${msgHtml}
+              <div style="margin-bottom:10px;">${tabBody}</div>
               <button onclick="window._gemMsg='';window.game.state.modal=null">Fechar Ferreiro</button>
             `);
           }

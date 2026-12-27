@@ -14,21 +14,21 @@
   const ELEMENT_LIST = ["fire", "water", "earth", "air"];
 
   const BIOME_TO_ELEMENT = {
-    magma: "fire",
-    ash: "fire",
-    citadel: "fire",
+    crypt: "earth",
+    ruins: "earth",
+    swamp: "earth",
     flooded: "water",
     frost: "water",
-    swamp: "water",
-    crypt: "earth",
-    forest: "earth",
-    ruins: "earth",
-    arcane: "air"
+    magma: "fire",
+    ash: "fire",
+    forest: "air",
+    arcane: "air",
+    citadel: null // qualquer uma das 4 gemas (chance igual)
   };
 
   function getGemElementForBiome(biomeId) {
-    if (!biomeId) return "earth";
-    return BIOME_TO_ELEMENT[biomeId] || "earth";
+    if (!biomeId || biomeId === "citadel") return randomElement();
+    return BIOME_TO_ELEMENT[biomeId] || randomElement();
   }
 
   function randomElement() {
@@ -123,11 +123,56 @@
     }
   };
 
+  // 4 combinações puras (3 gemas iguais do mesmo elemento)
+  const PURE_COMBO_TABLE = {
+    fire: {
+      id: "pure_inferno",
+      family: "Fogo Puro (3×)",
+      name: "Inferno Puro",
+      desc: "+28% dano total e 25% chance de Onda Flamejante em área + queimadura.",
+      color: "#f97316"
+    },
+    water: {
+      id: "pure_abyssal_spring",
+      family: "Água Pura (3×)",
+      name: "Fonte Abissal",
+      desc: "+4 MP por acerto, +3.5 MP/s de regeneração e cura 6% do dano em HP.",
+      color: "#38bdf8"
+    },
+    earth: {
+      id: "pure_titan_bastion",
+      family: "Terra Pura (3×)",
+      name: "Bastião Titânico",
+      desc: "-24% dano recebido, +20% chance de bloqueio e reflete 18% do dano.",
+      color: "#a3e635"
+    },
+    air: {
+      id: "pure_hurricane",
+      family: "Ar Puro (3×)",
+      name: "Fúria do Furacão",
+      desc: "+28% vel. mov., +18% Crítico, +18% Esquiva e -20% cooldown.",
+      color: "#e2e8f0"
+    }
+  };
+
   function resolveCombo(gems) {
     if (!Array.isArray(gems) || gems.length !== 3) return null;
     if (gems.some((g) => !g || !ELEMENTS[g])) return null;
-    if (new Set(gems).size !== 3) return null;
+    const uniqueCount = new Set(gems).size;
     const core = gems[0];
+    if (uniqueCount === 1) {
+      const def = PURE_COMBO_TABLE[core];
+      if (!def) return null;
+      return {
+        id: def.id,
+        family: def.family,
+        core,
+        name: def.name,
+        desc: def.desc,
+        color: def.color
+      };
+    }
+    if (uniqueCount !== 3) return null;
     const familyKey = [...gems].sort().join("+");
     const fam = COMBO_TABLE[familyKey];
     if (!fam || !fam[core]) return null;
@@ -209,6 +254,7 @@
     ELEMENTS,
     ELEMENT_LIST,
     COMBO_TABLE,
+    PURE_COMBO_TABLE,
     getGemElementForBiome,
     randomElement,
     getElementInfo,

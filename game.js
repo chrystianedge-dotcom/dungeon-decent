@@ -78,6 +78,8 @@
     idleMode: false,
     idleTask: "dungeon", // 'dungeon' | 'train'
     trainTarget: "melee", // 'melee' | 'distance' | 'magic' | 'defense'
+    idleFarmTarget: "", // "" | "recipe:<id>" | "gem:<el>" | "combo:<key>"
+    idleFarmGemGoal: 0, // 0 = infinito, >0 = parar ao atingir essa quantidade
     idleSpeed: 1,
     idleAutoLoop: true,
     maxUnlockedLevel: 1,
@@ -85,6 +87,7 @@
     floorCache: {},
     gold: 40,
     gems: { fire: 0, water: 0, earth: 0, air: 0 },
+    bossMaterials: window.CraftingSystem ? window.CraftingSystem.createEmptyMaterials() : {},
     potions: 5,
     mpPotions: 5,
     player: {
@@ -148,7 +151,7 @@
       { id: "n_train", room: "train", sprite: "npc4", scale: 1.35, x: 260, y: 105, name: "Mestre de Treino", tip: "Ataque os bonecos para upar Skills ou fique perto de Treino Defesa!" },
       { id: "n_potion", room: "market", sprite: "npc2", scale: 1.35, x: 155, y: 185, name: "Alquimista", tip: "Loja de Poções HP e MP (15 Ouro, até 999)! Aperte [B] para abrir." },
       { id: "n_sell", room: "market", sprite: "npc3", scale: 1.35, x: 385, y: 185, name: "Mercador", tip: "Venda equipamentos por Ouro! Aperte [V] para abrir a janela de venda." },
-      { id: "n_smith", room: "forge", sprite: "npc5", scale: 1.35, x: 270, y: 120, name: "Ferreiro", tip: "Repare a durabilidade dos seus itens! Aperte [R] ou clique em Ferreiro." },
+      { id: "n_smith", room: "forge", sprite: "npc5", scale: 1.35, x: 270, y: 120, name: "Ferreiro", tip: "Repare itens e encaixe Gemas Elementais! Aperte [R] ou clique em Ferreiro." },
       { id: "n_portal", room: "plaza", sprite: "npc1", scale: 1.35, x: 195, y: 155, name: "Guardião", tip: "Entre no Portal para escolher o nível! Saídas: Oeste=Treino, Norte=Lojas, Leste=Forja." }
     ],
     lastNotice: "",
@@ -163,10 +166,13 @@
       const payload = {
         maxUnlockedLevel: state.maxUnlockedLevel,
         selectedLevel: state.selectedLevel,
+        idleFarmTarget: state.idleFarmTarget || "",
+        idleFarmGemGoal: state.idleFarmGemGoal || 0,
         milestoneBossKills: state.milestoneBossKills,
         lastUniqueSlot: state.lastUniqueSlot,
         gold: state.gold,
         gems: state.gems,
+        bossMaterials: state.bossMaterials,
         potions: state.potions,
         mpPotions: state.mpPotions,
         cls: state.player.cls,
@@ -188,6 +194,8 @@
       const p = JSON.parse(raw);
       if (p.maxUnlockedLevel) state.maxUnlockedLevel = p.maxUnlockedLevel;
       if (p.selectedLevel) state.selectedLevel = p.selectedLevel;
+      if (typeof p.idleFarmTarget === "string") state.idleFarmTarget = p.idleFarmTarget;
+      if (typeof p.idleFarmGemGoal === "number") state.idleFarmGemGoal = Math.max(0, Math.floor(p.idleFarmGemGoal));
       if (typeof p.milestoneBossKills === "number") state.milestoneBossKills = p.milestoneBossKills;
       if (p.lastUniqueSlot) state.lastUniqueSlot = p.lastUniqueSlot;
       if (typeof p.gold === "number") state.gold = p.gold;
@@ -200,6 +208,15 @@
         };
       } else {
         state.gems = { fire: 0, water: 0, earth: 0, air: 0 };
+      }
+      if (window.CraftingSystem) {
+        const emptyMats = window.CraftingSystem.createEmptyMaterials();
+        if (p.bossMaterials && typeof p.bossMaterials === "object") {
+          for (const k of window.CraftingSystem.MATERIAL_LIST) {
+            emptyMats[k] = Math.max(0, Number(p.bossMaterials[k]) || 0);
+          }
+        }
+        state.bossMaterials = emptyMats;
       }
       if (typeof p.potions === "number") state.potions = p.potions;
       if (typeof p.mpPotions === "number") state.mpPotions = p.mpPotions;
@@ -302,14 +319,17 @@
     const sk = state.player.skills;
     const b = state.player.buffs;
     const gemFx = getActiveGemEffects();
-    const gemCdr = gemFx.comboIds.has("storm_lightning") ? 0.18 : 0;
+    const gemCdr = (gemFx.comboIds.has("storm_lightning") ? 0.18 : 0) + (gemFx.comboIds.has("pure_hurricane") ? 0.20 : 0);
+    const gemCrit = gemFx.comboIds.has("pure_hurricane") ? 0.18 : 0;
+    const gemMiss = gemFx.comboIds.has("pure_hurricane") ? 0.18 : 0;
+    const gemBlock = gemFx.comboIds.has("pure_titan_bastion") ? 0.20 : 0;
     return {
-      critChance: Math.min(0.45, (sk.distance.lv - 1) * 0.008 + getEnchantBonus("crit")),
-      missChance: Math.min(0.45, (sk.distance.lv - 1) * 0.007 + (b.evasion > 0 ? 0.30 : 0)),
+      critChance: Math.min(0.65, (sk.distance.lv - 1) * 0.008 + getEnchantBonus("crit") + gemCrit),
+      missChance: Math.min(0.60, (sk.distance.lv - 1) * 0.007 + (b.evasion > 0 ? 0.30 : 0) + gemMiss),
       manaSaveChance: Math.min(0.38, (sk.magic.lv - 1) * 0.012),
-      cdrPct: Math.min(0.55, (sk.magic.lv - 1) * 0.012 + gemCdr),
+      cdrPct: Math.min(0.60, (sk.magic.lv - 1) * 0.012 + gemCdr),
       doubleHitChance: Math.min(0.55, (sk.melee.lv - 1) * 0.010 + (b.fury > 0 ? 0.35 : 0)),
-      blockChance: Math.min(0.60, (sk.melee.lv - 1) * 0.009 + (b.shieldStance > 0 ? 0.40 : 0))
+      blockChance: Math.min(0.75, (sk.melee.lv - 1) * 0.009 + (b.shieldStance > 0 ? 0.40 : 0) + gemBlock)
     };
   }
 
@@ -453,7 +473,10 @@
     const armorSpd = getTotalArmorSpd();
     const al = state.player.allocAttrs || { dex: 0 };
     const gemFx = getActiveGemEffects();
-    const gemSpdMult = 1 + (gemFx.comboIds.has("forge_scalding_wind") ? 0.18 : 0) + (gemFx.looseGems.air || 0) * 0.05;
+    const gemSpdMult = 1
+      + (gemFx.comboIds.has("forge_scalding_wind") ? 0.18 : 0)
+      + (gemFx.comboIds.has("pure_hurricane") ? 0.28 : 0)
+      + (gemFx.looseGems.air || 0) * 0.05;
     return Math.round((window.tune.player_speed + Math.min(75, (state.player.baseLevel.lv - 1) * 4) + (al.dex || 0) * 2 + armorSpd) * gemSpdMult);
   }
 
@@ -476,6 +499,7 @@
     let dmgMult = 1 + (gemFx.looseGems.fire || 0) * 0.04;
     if (gemFx.comboIds.has("forge_furnace")) dmgMult += 0.18;
     if (gemFx.comboIds.has("vapor_plasma_edge")) dmgMult += 0.22;
+    if (gemFx.comboIds.has("pure_inferno")) dmgMult += 0.28;
     return Math.round(baseDmg * dmgMult);
   }
 
@@ -937,6 +961,28 @@
           }
         }
       }
+      if (gemFx.comboIds.has("pure_inferno")) {
+        m.burnTimer = Math.max(m.burnTimer || 0, 3.0);
+        m.burnTick = 0.85;
+        m.burnDmg = Math.max(m.burnDmg || 0, Math.max(3, Math.round(finalDmg * 0.18)));
+        if (Math.random() < 0.25 && room) {
+          const waveDmg = Math.max(4, Math.round(finalDmg * 0.55));
+          state.effects.push({ type: "aoe", x: m.x, y: m.y, radius: 64, life: 0.36, color: "#f97316" });
+          addFloatText(m.x, m.y - 56, "INFERNO PURO!", "#f97316");
+          for (const m2 of room.monsters) {
+            if (!m2.dead && m2 !== m && Math.hypot(m2.x - m.x, m2.y - m.y) <= 68) {
+              damageMonster(m2, waveDmg, skillKey, 0, true);
+            }
+          }
+        }
+      }
+      if (gemFx.comboIds.has("pure_abyssal_spring")) {
+        state.player.mp = Math.min(state.player.maxMp, state.player.mp + 4);
+        const healPure = Math.max(1, Math.round(finalDmg * 0.06));
+        if (state.player.hp < state.player.maxHp) {
+          state.player.hp = Math.min(state.player.maxHp, state.player.hp + healPure);
+        }
+      }
     }
 
     if (m.hp <= 0 && !m.dead) {
@@ -963,6 +1009,16 @@
       }
       if (m.isBoss) {
         state.dungeon.bossDefeated = true;
+        // Material único de Boss vai direto para o estoque seguro (não se perde ao morrer)
+        if (window.CraftingSystem) {
+          const biomeId = state.dungeon.biome && state.dungeon.biome.id;
+          const mat = window.CraftingSystem.getMaterialForBiome(biomeId);
+          const qty = window.CraftingSystem.getBossDropQty(state.dungeon.level, m.isMilestoneBoss);
+          if (!state.bossMaterials) state.bossMaterials = window.CraftingSystem.createEmptyMaterials();
+          state.bossMaterials[mat.id] = (state.bossMaterials[mat.id] || 0) + qty;
+          addFloatText(m.x, m.y - 74, `+${qty} ${mat.name} (Seguro)`, mat.color);
+          saveProgress();
+        }
         if (m.isMilestoneBoss) {
           state.milestoneBossKills = (state.milestoneBossKills || 0) + 1;
           const domCls = getDominantClass();
@@ -1100,6 +1156,153 @@
     return findRoomDirectionByGoal((r) => r.type === "boss");
   }
 
+  const BIOME_CYCLE = ["crypt", "forest", "flooded", "magma", "frost", "ruins", "swamp", "arcane", "ash", "citadel"];
+
+  function getHighestUnlockedLevelForBiome(biomeId) {
+    const idx = BIOME_CYCLE.indexOf(biomeId);
+    if (idx < 0) return null;
+    const baseLv = idx + 1;
+    if (state.maxUnlockedLevel < baseLv) return null;
+    return baseLv + Math.floor((state.maxUnlockedLevel - baseLv) / 10) * 10;
+  }
+
+  function resolveIdleFarmTarget() {
+    const target = state.idleFarmTarget || "";
+    if (!target) return { active: false };
+
+    if (target.startsWith("recipe:") && window.CraftingSystem) {
+      const recId = target.slice("recipe:".length);
+      const rec = window.CraftingSystem.RECIPES.find((r) => r.id === recId);
+      if (!rec) {
+        state.idleFarmTarget = "";
+        return { active: false };
+      }
+      const stock = state.bossMaterials || {};
+      let missingId = null;
+      for (const mid of Object.keys(rec.materials)) {
+        if ((stock[mid] || 0) < rec.materials[mid]) {
+          missingId = mid;
+          break;
+        }
+      }
+      if (!missingId) {
+        return { active: true, completed: true, recipe: rec };
+      }
+      const mat = window.CraftingSystem.MATERIALS[missingId];
+      const have = stock[missingId] || 0;
+      const need = rec.materials[missingId];
+      const bestLv = getHighestUnlockedLevelForBiome(mat.biome);
+      if (bestLv !== null) {
+        return {
+          active: true,
+          completed: false,
+          level: bestLv,
+          summary: `Farm [${rec.name}]: ${mat.name} (${have}/${need}) → Nv ${bestLv}`
+        };
+      }
+      return {
+        active: true,
+        completed: false,
+        level: state.maxUnlockedLevel,
+        summary: `Avançando Nv ${state.maxUnlockedLevel} p/ liberar ${mat.biomeName} (${mat.name})`
+      };
+    }
+
+    const GEM_BIOMES = {
+      earth: ["crypt", "ruins", "swamp"],
+      water: ["flooded", "frost"],
+      fire: ["magma", "ash"],
+      air: ["forest", "arcane"]
+    };
+    const pickBestGemLevel = (el) => {
+      const list = GEM_BIOMES[el] || ["crypt"];
+      let best = null;
+      for (const bId of list) {
+        const lv = getHighestUnlockedLevelForBiome(bId);
+        if (lv !== null && (best === null || lv > best)) best = lv;
+      }
+      return best;
+    };
+
+    if (target.startsWith("gem:") && window.GemSystem) {
+      const el = target.slice("gem:".length);
+      const info = window.GemSystem.getElementInfo(el);
+      if (!info) {
+        state.idleFarmTarget = "";
+        return { active: false };
+      }
+      const have = (state.gems && state.gems[el]) || 0;
+      const goal = Math.max(0, Math.floor(state.idleFarmGemGoal || 0));
+      if (goal > 0 && have >= goal) {
+        return {
+          active: true,
+          completed: true,
+          completedLabel: `${goal} Gema(s) de ${info.name}`
+        };
+      }
+      const bestLv = pickBestGemLevel(el);
+      const goalTxt = goal > 0 ? `${have}/${goal}` : `${have} (∞)`;
+      if (bestLv !== null) {
+        return {
+          active: true,
+          completed: false,
+          level: bestLv,
+          summary: `Farm Gema [${info.name}] (${goalTxt}) → Nv ${bestLv}`
+        };
+      }
+      return {
+        active: true,
+        completed: false,
+        level: state.maxUnlockedLevel,
+        summary: `Avançando Nv ${state.maxUnlockedLevel} p/ liberar bioma de Gema ${info.name}`
+      };
+    }
+
+    if (target.startsWith("combo:") && window.GemSystem) {
+      const famKey = target.slice("combo:".length);
+      const fam = window.GemSystem.COMBO_TABLE && window.GemSystem.COMBO_TABLE[famKey];
+      if (!fam) {
+        state.idleFarmTarget = "";
+        return { active: false };
+      }
+      const neededEls = famKey.split("+");
+      const needEach = Math.max(1, Math.floor(state.idleFarmGemGoal || 1));
+      let missingEl = null;
+      for (const el of neededEls) {
+        if (((state.gems && state.gems[el]) || 0) < needEach) {
+          missingEl = el;
+          break;
+        }
+      }
+      if (!missingEl) {
+        return {
+          active: true,
+          completed: true,
+          completedLabel: `Combo ${fam.family} (${needEach}× cada gema)`
+        };
+      }
+      const info = window.GemSystem.getElementInfo(missingEl);
+      const have = (state.gems && state.gems[missingEl]) || 0;
+      const bestLv = pickBestGemLevel(missingEl);
+      if (bestLv !== null) {
+        return {
+          active: true,
+          completed: false,
+          level: bestLv,
+          summary: `Farm [${fam.family}]: Gema ${info.name} (${have}/${needEach}) → Nv ${bestLv}`
+        };
+      }
+      return {
+        active: true,
+        completed: false,
+        level: state.maxUnlockedLevel,
+        summary: `Avançando Nv ${state.maxUnlockedLevel} p/ liberar bioma de ${info.name}`
+      };
+    }
+
+    return { active: false };
+  }
+
   function runIdleAI(dt) {
     const p = state.player;
     // Heal if below threshold
@@ -1151,6 +1354,31 @@
           else { p.vx = 0; p.vy = 0; performAttack(atkDummy.x, atkDummy.y); }
         }
         return;
+      }
+
+      // Evaluate Idle Farm / Forge Target filter before checking requirements & entering Portal
+      if (state.idleAutoLoop && state.idleFarmTarget) {
+        const plan = resolveIdleFarmTarget();
+        if (plan.active && plan.completed) {
+          state.idleMode = false;
+          state.idleFarmTarget = "";
+          p.vx = 0; p.vy = 0;
+          playSfx("unique");
+          const doneTitle = plan.recipe ? `MATERIAIS PRONTOS: ${plan.recipe.name}!` : `META DE GEMAS CONCLUÍDA: ${plan.completedLabel}!`;
+          addFloatText(p.x, p.y - 42, doneTitle, "#4ade80");
+          state.lastNotice = plan.recipe
+            ? `Materiais prontos para forjar: ${plan.recipe.name}! Vá ao Ferreiro (aba Forja).`
+            : `Farm concluído: ${plan.completedLabel}! Vá ao Ferreiro (aba Gemas).`;
+          saveProgress();
+          return;
+        }
+        if (plan.active && plan.level) {
+          if (state.selectedLevel !== plan.level) {
+            state.selectedLevel = plan.level;
+            saveProgress();
+          }
+          state.lastNotice = plan.summary;
+        }
       }
 
       // Check minimum training requirement before entering selectedLevel in Idle
@@ -1365,7 +1593,9 @@
 
     // Passive MP regeneration (faster in town, steady in dungeon) + Raiz Viva combo
     const _gemFxRegen = getActiveGemEffects();
-    const mpRegen = (state.area === "town" ? 12 : 2.8) + (_gemFxRegen.comboIds.has("storm_living_root") ? 1.8 : 0);
+    const mpRegen = (state.area === "town" ? 12 : 2.8)
+      + (_gemFxRegen.comboIds.has("storm_living_root") ? 1.8 : 0)
+      + (_gemFxRegen.comboIds.has("pure_abyssal_spring") ? 3.5 : 0);
     if (p.mp < p.maxMp) p.mp = Math.min(p.maxMp, p.mp + mpRegen * dt);
     if (_gemFxRegen.comboIds.has("storm_living_root") && p.hp > 0 && p.hp < p.maxHp) {
       p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.022 * dt);
@@ -1734,6 +1964,7 @@
                 let defMult = 1 - Math.min(0.45, (gemFxDef.looseGems.earth || 0) * 0.03);
                 if (gemFxDef.comboIds.has("forge_cinder_shell")) defMult *= 0.88;
                 if (gemFxDef.comboIds.has("magma_obsidian_bark")) defMult *= 0.84;
+                if (gemFxDef.comboIds.has("pure_titan_bastion")) defMult *= 0.76;
                 reduced = Math.max(1, Math.round(reduced * defMult));
                 const blocked = Math.random() < bonuses.blockChance;
                 if (blocked) {
@@ -1752,7 +1983,9 @@
                 const armKey = ARMOR_SLOTS[Math.floor(Math.random() * ARMOR_SLOTS.length)];
                 if (Math.random() < 0.6) degradeItem(state.player.equipped[armKey]);
 
-                const thorns = getEnchantBonus("thorns") + (gemFxDef.comboIds.has("forge_cinder_shell") ? Math.max(1, Math.round(m.dmg * 0.12)) : 0);
+                const thorns = getEnchantBonus("thorns")
+                  + (gemFxDef.comboIds.has("forge_cinder_shell") ? Math.max(1, Math.round(m.dmg * 0.12)) : 0)
+                  + (gemFxDef.comboIds.has("pure_titan_bastion") ? Math.max(1, Math.round(m.dmg * 0.18)) : 0);
                 if (thorns > 0 && !m.dead) {
                   damageMonster(m, thorns, "defense", 0, true);
                 }
@@ -2047,7 +2280,7 @@
       const curR = state.dungeon.rooms.get(state.dungeon.currentKey);
       renderEnv = curR && curR.type === "boss" ? "boss" : curR && (curR.type === "chest" || curR.type === "treasure") ? "chest" : "dungeon";
     }
-    if (window.RenderFX) {
+    if (window.RenderFX && window.RenderFX.enabled !== false) {
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 0, roomW, roomH);
@@ -2058,9 +2291,16 @@
         if (state.townRoom === "plaza") {
           lights.push({ x: state.townPortal.x, y: state.townPortal.y, r: 78, rgb: "147, 112, 255", alpha: 0.28, flicker: 5, speed: 4 });
           lights.push({ x: 198, y: 296, r: 74, rgb: "255, 168, 76", alpha: 0.26, flicker: 6, speed: 9 });
+        } else if (state.townRoom === "train") {
+          lights.push({ x: 260, y: 115, r: 82, rgb: "255, 224, 150", alpha: 0.20, flicker: 3, speed: 4 });
+          lights.push({ x: 165, y: 195, r: 52, rgb: "255, 210, 140", alpha: 0.14, flicker: 2, speed: 5 });
+          lights.push({ x: 355, y: 195, r: 52, rgb: "147, 197, 253", alpha: 0.14, flicker: 2, speed: 5 });
+        } else if (state.townRoom === "market") {
+          lights.push({ x: 155, y: 138, r: 74, rgb: "255, 172, 110", alpha: 0.24, flicker: 4, speed: 6 });
+          lights.push({ x: 385, y: 138, r: 74, rgb: "160, 205, 255", alpha: 0.22, flicker: 4, speed: 6 });
         } else if (state.townRoom === "forge") {
           lights.push({ x: 192, y: 194, r: 96, rgb: "255, 150, 65", alpha: 0.32, flicker: 7, speed: 9 });
-          lights.push({ x: 270, y: 195, r: 54, rgb: "255, 210, 120", alpha: 0.16, flicker: 3, speed: 5 });
+          lights.push({ x: 270, y: 195, r: 54, rgb: "255, 210, 120", alpha: 0.18, flicker: 3, speed: 5 });
         }
       } else if (state.dungeon) {
         const curR = state.dungeon.rooms.get(state.dungeon.currentKey);
@@ -2098,7 +2338,7 @@
     }
 
     // Final Color Grading & soft cinematic vignette (before crisp HUD/Minimap)
-    if (window.RenderFX) {
+    if (window.RenderFX && window.RenderFX.enabled !== false) {
       window.RenderFX.applyColorGrading(ctx, VIEW_W, VIEW_H, renderEnv);
     }
 
@@ -3198,9 +3438,6 @@
       item.gemSlots = 3;
       if (item.gems[idx]) return { ok: false, msg: "Slot já ocupado! Remova a gema primeiro." };
 
-      if (item.gems.some((g, i) => i !== idx && g === gemElement)) {
-        return { ok: false, msg: "Não é permitido repetir o mesmo elemento neste item." };
-      }
       if (!state.gems) state.gems = { fire: 0, water: 0, earth: 0, air: 0 };
       if ((state.gems[gemElement] || 0) < 1) {
         return { ok: false, msg: `Você não possui Gema de ${elInfo.name}.` };
@@ -3223,6 +3460,24 @@
       );
       saveProgress();
       return { ok: true, combo };
+    },
+    craftUniqueItem(recipeId) {
+      if (!window.CraftingSystem) return { ok: false, msg: "Sistema de forja indisponível." };
+      if (!state.bossMaterials) state.bossMaterials = window.CraftingSystem.createEmptyMaterials();
+      const check = window.CraftingSystem.canCraft(recipeId, state.bossMaterials, state.gold);
+      if (!check.ok) return { ok: false, msg: check.reason };
+      const rec = check.recipe;
+      state.gold -= rec.gold;
+      for (const matId of Object.keys(rec.materials)) {
+        state.bossMaterials[matId] = Math.max(0, (state.bossMaterials[matId] || 0) - rec.materials[matId]);
+      }
+      const crafted = window.CraftingSystem.buildCraftedItem(rec, state.maxUnlockedLevel);
+      state.inventory.push(crafted);
+      playSfx("unique");
+      addFloatText(state.player.x, state.player.y - 36, `FORJADO: ${crafted.name}!`, "#fde047");
+      state.lastNotice = `Item Único forjado e guardado na Mochila: ${crafted.name}!`;
+      saveProgress();
+      return { ok: true, item: crafted };
     },
     removeGem(itemId, slotIndex) {
       if (!window.GemSystem) return { ok: false, msg: "Sistema de gemas indisponível." };
@@ -3275,6 +3530,28 @@
         const clsMap = { melee: "warrior", distance: "archer", magic: "mage" };
         if (clsMap[sk]) switchClass(clsMap[sk]);
       }
+    },
+    setIdleFarmTarget(target) {
+      state.idleFarmTarget = target || "";
+      const plan = resolveIdleFarmTarget();
+      if (plan.active && plan.completed) {
+        state.lastNotice = plan.recipe
+          ? `Materiais já prontos para forjar: ${plan.recipe.name}!`
+          : `Meta já atingida: ${plan.completedLabel}!`;
+      } else if (plan.active) {
+        state.selectedLevel = plan.level;
+        state.lastNotice = plan.summary;
+      } else {
+        state.lastNotice = "Filtro de Farm desativado (avançar normalmente).";
+      }
+      saveProgress();
+    },
+    setIdleFarmGemGoal(qty) {
+      state.idleFarmGemGoal = Math.max(0, Math.min(99, Math.floor(Number(qty) || 0)));
+      saveProgress();
+    },
+    getIdleFarmStatus() {
+      return resolveIdleFarmTarget();
     },
     toggleIdleTrain() {
       if (state.idleMode && state.idleTask === "train") {

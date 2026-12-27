@@ -587,9 +587,9 @@
     ctx.font = "bold 16px monospace";
     ctx.textAlign = "center";
     ctx.fillStyle = "rgba(15, 12, 10, 0.85)";
-    ctx.fillText("Ferreiro (Reparo)", x + 1, y - 29);
+    ctx.fillText("Ferreiro (Reparo · Gemas · Forja)", x + 1, y - 29);
     ctx.fillStyle = "#fde047";
-    ctx.fillText("Ferreiro (Reparo)", x, y - 30);
+    ctx.fillText("Ferreiro (Reparo · Gemas · Forja)", x, y - 30);
     ctx.restore();
   }
 
