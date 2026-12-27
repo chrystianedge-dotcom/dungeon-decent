@@ -145,8 +145,8 @@
     townSeller: { x: 385, y: 140 },
     npcs: [
       { id: "n_train", room: "train", sprite: "npc4", scale: 1.35, x: 260, y: 105, name: "Mestre de Treino", tip: "Ataque os bonecos para upar Skills ou fique perto de Treino Defesa!" },
-      { id: "n_potion", room: "market", sprite: "npc2", scale: 1.35, x: 155, y: 185, name: "Alquimista", tip: "Poções de Vida (15 Ouro)! Aperte [B] para comprar." },
-      { id: "n_sell", room: "market", sprite: "npc3", scale: 1.35, x: 385, y: 185, name: "Mercador", tip: "Venda equipamentos por Ouro! Aperte [V] ou clique em Loja / Vender." },
+      { id: "n_potion", room: "market", sprite: "npc2", scale: 1.35, x: 155, y: 185, name: "Alquimista", tip: "Loja de Poções HP e MP (15 Ouro, até 999)! Aperte [B] para abrir." },
+      { id: "n_sell", room: "market", sprite: "npc3", scale: 1.35, x: 385, y: 185, name: "Mercador", tip: "Venda equipamentos por Ouro! Aperte [V] para abrir a janela de venda." },
       { id: "n_smith", room: "forge", sprite: "npc5", scale: 1.35, x: 270, y: 120, name: "Ferreiro", tip: "Repare a durabilidade dos seus itens! Aperte [R] ou clique em Ferreiro." },
       { id: "n_portal", room: "plaza", sprite: "npc1", scale: 1.35, x: 195, y: 155, name: "Guardião", tip: "Entre no Portal para escolher o nível! Saídas: Oeste=Treino, Norte=Lojas, Leste=Forja." }
     ],
@@ -652,7 +652,7 @@
       state.runGold += gold;
       const item = window.DungeonGen.rollLootItem(lv, false);
       state.runLoot.push(item);
-      if (room.chest.lockedByKey) state.potions = Math.min(20, state.potions + 1);
+      if (room.chest.lockedByKey) state.potions = Math.min(999, state.potions + 1);
       addFloatText(room.chest.x, room.chest.y - 26, `TESOURO! +${gold} Ouro & ${item.name}`, "#22d3ee");
       state.lastNotice = `Baú aberto: +${gold} Ouro e ${item.name}!`;
     }
@@ -675,7 +675,7 @@
     const lv = state.dungeon.level;
     const bonusGold = 45 + lv * 30;
     state.runGold += bonusGold;
-    state.potions = Math.min(20, state.potions + 2);
+    state.potions = Math.min(999, state.potions + 2);
 
     const domCls = getDominantClass();
     const item1 = window.DungeonGen.rollLootItem(lv, true, { dominantClass: domCls, lastUniqueSlot: state.lastUniqueSlot });
@@ -2022,23 +2022,11 @@
         } else if (tr === "market") {
           const isMarketYard = (gx >= 3 && gx <= cols - 4 && gy >= 4 && gy <= rows - 3);
           const isSouthPath = (Math.abs(gx - 8) <= 1 && gy >= rows - 4);
-          if (isSouthPath) {
-            ctx.drawImage(window.TileMap.getDirtTile(v), px, py);
-          } else if (isMarketYard) {
-            ctx.drawImage(window.TileMap.getCobbleTile(v), px, py);
-          } else {
-            ctx.drawImage(window.TileMap.getGrassTile(v), px, py);
-          }
+          ctx.drawImage((isSouthPath || isMarketYard) ? window.TileMap.getDirtTile(v) : window.TileMap.getGrassTile(v), px, py);
         } else if (tr === "forge") {
           const isForgeYard = (gx >= 5 && gx <= cols - 5 && gy >= 4 && gy <= rows - 3);
           const isWestPath = (gx <= 5 && Math.abs(gy - 5) <= 1);
-          if (isWestPath) {
-            ctx.drawImage(window.TileMap.getDirtTile(v), px, py);
-          } else if (isForgeYard) {
-            ctx.drawImage(window.TileMap.getCobbleTile(v), px, py);
-          } else {
-            ctx.drawImage(window.TileMap.getGrassTile(v), px, py);
-          }
+          ctx.drawImage((isWestPath || isForgeYard) ? window.TileMap.getDirtTile(v) : window.TileMap.getGrassTile(v), px, py);
         } else {
           // Plaza: organic Raven Forest dirt paths + rich green forest grass
           const distPortal = Math.hypot(gx - 8, gy - 5);
@@ -2676,12 +2664,8 @@
     if (e.code === "KeyC") useClassSkill(2);
     if (e.code === "KeyF") useClassSkill(3);
     if (e.code === "KeyG") useClassSkill(4);
-    if (e.code === "KeyB" && state.area === "town" && state.gold >= 15) {
-      state.gold -= 15;
-      state.potions += 1;
-      addFloatText(state.player.x, state.player.y - 24, "+1 Poção", "#4ade80");
-      playSfx("coin");
-      saveProgress();
+    if (e.code === "KeyB" && state.area === "town") {
+      state.modal = { type: "potionShop" };
     }
     if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
       triggerDash();
@@ -3028,23 +3012,48 @@
       }
       return { count, total };
     },
-    buyPotion() {
-      if (state.gold < 15) return false;
-      state.gold -= 15;
-      state.potions += 1;
-      addFloatText(state.player.x, state.player.y - 24, "+1 Poção HP", "#ef4444");
+    buyPotion(qty = 1) {
+      const q = Math.max(1, Math.min(999, Math.floor(Number(qty) || 1)));
+      const space = Math.max(0, 999 - state.potions);
+      if (space <= 0) {
+        addFloatText(state.player.x, state.player.y - 24, "Limite: 999 Poções HP!", "#fbbf24");
+        return 0;
+      }
+      const maxAfford = Math.floor(state.gold / 15);
+      const actual = Math.min(q, space, maxAfford);
+      if (actual <= 0) {
+        addFloatText(state.player.x, state.player.y - 24, "Ouro insuficiente!", "#f87171");
+        return 0;
+      }
+      state.gold -= actual * 15;
+      state.potions = Math.min(999, state.potions + actual);
+      addFloatText(state.player.x, state.player.y - 24, `+${actual} Poção HP`, "#ef4444");
       playSfx("coin");
       saveProgress();
-      return true;
+      return actual;
     },
-    buyMpPotion() {
-      if (state.gold < 15) return false;
-      state.gold -= 15;
-      state.mpPotions += 1;
-      addFloatText(state.player.x, state.player.y - 24, "+1 Poção MP", "#c084fc");
+    buyMpPotion(qty = 1) {
+      const q = Math.max(1, Math.min(999, Math.floor(Number(qty) || 1)));
+      const space = Math.max(0, 999 - state.mpPotions);
+      if (space <= 0) {
+        addFloatText(state.player.x, state.player.y - 24, "Limite: 999 Poções MP!", "#fbbf24");
+        return 0;
+      }
+      const maxAfford = Math.floor(state.gold / 15);
+      const actual = Math.min(q, space, maxAfford);
+      if (actual <= 0) {
+        addFloatText(state.player.x, state.player.y - 24, "Ouro insuficiente!", "#f87171");
+        return 0;
+      }
+      state.gold -= actual * 15;
+      state.mpPotions = Math.min(999, state.mpPotions + actual);
+      addFloatText(state.player.x, state.player.y - 24, `+${actual} Poção MP`, "#c084fc");
       playSfx("coin");
       saveProgress();
-      return true;
+      return actual;
+    },
+    openPotionShop() {
+      state.modal = { type: "potionShop" };
     },
     openShop() {
       state.modal = { type: "shop" };

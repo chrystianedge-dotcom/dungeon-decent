@@ -685,7 +685,8 @@
                 <span>Inventário <span id="invCount" style="font-size:11px;color:#cbd5e1;font-weight:400;">0 itens</span></span>
                 <div style="display:flex;flex-wrap:wrap;gap:4px;">
                   <button id="btnBlacksmith" style="padding:2px 6px;font-size:11px;background:#475569;border-color:#94a3b8;">Ferreiro (R)</button>
-                  <button id="btnShop" style="padding:2px 6px;font-size:11px;background:#b45309;border-color:#f59e0b;">Loja / Vender</button>
+                  <button id="btnPotions" style="padding:2px 6px;font-size:11px;background:#991b1b;border-color:#ef4444;">Poções (B)</button>
+                  <button id="btnShop" style="padding:2px 6px;font-size:11px;background:#b45309;border-color:#f59e0b;">Vender (V)</button>
                   <button id="btnEquipBest" style="padding:2px 6px;font-size:11px;background:#059669;border-color:#34d399;">Equipar Melhores</button>
                 </div>
               </h3>
@@ -908,6 +909,7 @@
       document.getElementById("btnPotion").onclick = () => window.game.usePotion();
       document.getElementById("btnMpPotion").onclick = () => window.game.useMpPotion();
       document.getElementById("btnEquipBest").onclick = () => window.game.equipBest();
+      document.getElementById("btnPotions").onclick = () => { closeAllDrawers(); window.game.openPotionShop(); };
       document.getElementById("btnShop").onclick = () => { closeAllDrawers(); window.game.openShop(); };
       document.getElementById("btnBlacksmith").onclick = () => { closeAllDrawers(); window.game.openBlacksmith(); };
 
@@ -1139,8 +1141,8 @@
         let nearAction = null;
         if (st.area === "town" && !st.modal && !openDrawerId) {
           if (st.townRoom === "market") {
-            if (Math.hypot(p.x - 155, p.y - 185) < 76) nearAction = { label: "Comprar Poção (15 Ouro)", fn: "window.game.buyPotion()" };
-            else if (Math.hypot(p.x - 385, p.y - 185) < 76) nearAction = { label: "Abrir Loja / Vender", fn: "window.game.openShop()" };
+            if (Math.hypot(p.x - 155, p.y - 185) < 76) nearAction = { label: "Loja de Poções (B)", fn: "window.game.openPotionShop()" };
+            else if (Math.hypot(p.x - 385, p.y - 185) < 76) nearAction = { label: "Vender Itens (V)", fn: "window.game.openShop()" };
           } else if (st.townRoom === "forge" && Math.hypot(p.x - 270, p.y - 160) < 90) {
             nearAction = { label: "Abrir Ferreiro (Reparar)", fn: "window.game.openBlacksmith()" };
           } else if (st.townRoom === "plaza" && Math.hypot(p.x - st.townPortal.x, p.y - st.townPortal.y) < 72) {
@@ -1330,6 +1332,46 @@
               <p>Ouro bônus: +${st.modal.bonusGold} · Próximo nível desbloqueado: <b>Nível ${st.modal.unlockedNext}</b></p>
               <button class="btn-primary" onclick="window.game.returnToTown(true);window.game.state.modal=null;">Voltar à Cidade com Loot</button>
             `);
+          } else if (st.modal.type === "potionShop") {
+            const typingQty = document.activeElement && document.activeElement.id === "potionQtyInput";
+            if (!typingQty) {
+            const qty = Math.max(1, Math.min(999, Math.floor(Number(window._potionBuyQty) || 10)));
+            window._potionBuyQty = qty;
+            const totalCost = qty * 15;
+            const maxHpBuy = Math.min(999 - st.potions, Math.floor(st.gold / 15));
+            const maxMpBuy = Math.min(999 - st.mpPotions, Math.floor(st.gold / 15));
+            setHtmlIfChanged("modal", modalContent, `
+              <h2 style="margin-top:0;color:#fca5a5;font-size:18px;">Alquimista · Loja de Poções</h2>
+              <div style="display:flex;justify-content:center;gap:14px;font-size:13px;margin-bottom:10px;color:#e8cfa0;">
+                <span>Ouro: <b style="color:#fbbf24;">${st.gold}</b></span>
+                <span>HP: <b style="color:#f87171;">${st.potions}/999</b></span>
+                <span>MP: <b style="color:#c084fc;">${st.mpPotions}/999</b></span>
+              </div>
+              <div style="background:#0f172a;border:1px solid #475569;border-radius:6px;padding:10px;margin-bottom:10px;">
+                <div style="font-size:12px;color:#cbd5e1;margin-bottom:6px;">Quantidade (1 a 999) · <b>15 Ouro</b> cada · Total: <b style="color:#fbbf24;">${totalCost} Ouro</b></div>
+                <div style="display:flex;justify-content:center;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+                  <input id="potionQtyInput" type="number" min="1" max="999" value="${qty}"
+                    onchange="window._potionBuyQty=Math.max(1,Math.min(999,parseInt(this.value,10)||1))"
+                    oninput="window._potionBuyQty=Math.max(1,Math.min(999,parseInt(this.value,10)||1))"
+                    style="width:82px;text-align:center;background:#1e293b;color:#f8fafc;border:1px solid #64748b;border-radius:4px;padding:4px 6px;font-size:14px;font-weight:700;" />
+                  <button onclick="window._potionBuyQty=1" style="padding:4px 8px;">1</button>
+                  <button onclick="window._potionBuyQty=10" style="padding:4px 8px;">10</button>
+                  <button onclick="window._potionBuyQty=50" style="padding:4px 8px;">50</button>
+                  <button onclick="window._potionBuyQty=100" style="padding:4px 8px;">100</button>
+                  <button onclick="window._potionBuyQty=999" style="padding:4px 8px;background:#b45309;border-color:#f59e0b;">999</button>
+                </div>
+                <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+                  <button onclick="window.game.buyPotion(window._potionBuyQty)" style="background:#991b1b;border-color:#ef4444;padding:6px 12px;">
+                    Comprar HP (+${Math.min(qty, Math.max(0, maxHpBuy))})
+                  </button>
+                  <button onclick="window.game.buyMpPotion(window._potionBuyQty)" style="background:#6b21a8;border-color:#a855f7;padding:6px 12px;">
+                    Comprar MP (+${Math.min(qty, Math.max(0, maxMpBuy))})
+                  </button>
+                </div>
+              </div>
+              <button onclick="window.game.state.modal=null">Fechar Alquimista</button>
+            `);
+            }
           } else if (st.modal.type === "shop") {
             const rows = st.inventory.map((it, idx) => {
               const price = window.game.getSellPrice(it);
@@ -1343,17 +1385,15 @@
               </div>`;
             }).join("");
             setHtmlIfChanged("modal", modalContent, `
-              <h2 style="margin-top:0;color:#fbbf24;font-size:18px;">Loja da Cidade · Ouro: ${st.gold}</h2>
+              <h2 style="margin-top:0;color:#fbbf24;font-size:18px;">Mercador · Vender Itens · Ouro: ${st.gold}</h2>
               <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:8px;">
-                <button onclick="window.game.buyPotion()" style="background:#991b1b;border-color:#ef4444;">Poção HP (15 Ouro)</button>
-                <button onclick="window.game.buyMpPotion()" style="background:#6b21a8;border-color:#a855f7;">Poção MP (15 Ouro)</button>
                 <button onclick="window.game.sellByRarity('common')" style="background:#475569;">Vender Comuns</button>
                 <button onclick="window.game.sellByRarity('non_unique')" style="background:#b45309;border-color:#f59e0b;">Vender Tudo (-Únicos)</button>
               </div>
-              <div style="max-height:190px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;margin-bottom:10px;text-align:left;">
+              <div style="max-height:210px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;margin-bottom:10px;text-align:left;">
                 ${rows || '<div style="color:#94a3b8;font-size:12px;text-align:center;">Nenhum item guardado para vender.</div>'}
               </div>
-              <button onclick="window.game.state.modal=null">Fechar Loja</button>
+              <button onclick="window.game.state.modal=null">Fechar Mercador</button>
             `);
           } else if (st.modal.type === "blacksmith") {
             const slotLabels = { warrior: "Espada", archer: "Arco", mage: "Cajado", helmet: "Capacete", armor: "Peitoral", legs: "Calças", boots: "Botas", shield: "Escudo", gloves: "Luvas", ring: "Anel", necklace: "Colar" };
