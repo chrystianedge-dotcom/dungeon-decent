@@ -1,0 +1,2930 @@
+(function () {
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const VIEW_W = 800;
+  const VIEW_H = 540;
+  canvas.width = VIEW_W;
+  canvas.height = VIEW_H;
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const initialScene = urlParams.get("scene") === "figures" ? "figures" : "title";
+
+  // Retro Web Audio SFX (synthesized, zero external audio files)
+  let audioCtx = null;
+  let muted = false;
+  function playSfx(type) {
+    if (muted) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      if (type === "hit") {
+        osc.type = "square";
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(75, now + 0.08);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.start(now); osc.stop(now + 0.09);
+      } else if (type === "shoot") {
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(180, now + 0.09);
+        gain.gain.setValueAtTime(0.07, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+        osc.start(now); osc.stop(now + 0.1);
+      } else if (type === "levelup" || type === "unique") {
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(440, now);
+        osc.frequency.setValueAtTime(554, now + 0.08);
+        osc.frequency.setValueAtTime(659, now + 0.16);
+        osc.frequency.setValueAtTime(880, now + 0.24);
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+        osc.start(now); osc.stop(now + 0.42);
+      } else if (type === "hurt") {
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(60, now + 0.12);
+        gain.gain.setValueAtTime(0.09, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+        osc.start(now); osc.stop(now + 0.13);
+      } else if (type === "coin") {
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(920, now);
+        osc.frequency.setValueAtTime(1240, now + 0.05);
+        gain.gain.setValueAtTime(0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.start(now); osc.stop(now + 0.14);
+      }
+    } catch (_) {}
+  }
+
+  const keysDown = new Set();
+  const keyTimers = {};
+  const touchMove = { x: 0, y: 0 };
+  let touchAttack = false;
+  let simTime = 0;
+
+  const state = {
+    scene: initialScene, // 'title' | 'play' | 'figures' | 'gameover'
+    paused: false,
+    area: "town", // 'town' | 'dungeon'
+    townRoom: "plaza", // 'plaza' | 'train' | 'market' | 'forge'
+    idleMode: false,
+    idleTask: "dungeon", // 'dungeon' | 'train'
+    trainTarget: "melee", // 'melee' | 'distance' | 'magic' | 'defense'
+    idleSpeed: 1,
+    idleAutoLoop: true,
+    maxUnlockedLevel: 1,
+    selectedLevel: 1,
+    floorCache: {},
+    gold: 40,
+    potions: 5,
+    mpPotions: 5,
+    player: {
+      x: 270,
+      y: 230,
+      vx: 0,
+      vy: 0,
+      flipX: false,
+      cls: "warrior", // 'warrior' | 'archer' | 'mage'
+      hp: 120,
+      maxHp: 120,
+      mp: 60,
+      maxMp: 60,
+      atkTimer: 0,
+      dashTimer: 0,
+      dashCd: 0,
+      dashDx: 1,
+      dashDy: 0,
+      hurtTimer: 0,
+      anim: "idle",
+      baseLevel: { lv: 1, xp: 0, next: 60 },
+      attrPoints: 0,
+      allocAttrs: { str: 0, dex: 0, con: 0, int: 0, wis: 0, luck: 0 },
+      skills: {
+        melee: { lv: 1, xp: 0, next: 30 },
+        distance: { lv: 1, xp: 0, next: 30 },
+        magic: { lv: 1, xp: 0, next: 30 },
+        defense: { lv: 1, xp: 0, next: 35 }
+      },
+      equipped: {
+        warrior: { id: "start_sw", slot: "weapon", weaponClass: "warrior", name: "Espada Inicial", col: 0, row: 0, atk: 2, def: 0, dur: 100, maxDur: 100, rarity: "common" },
+        archer: { id: "start_bw", slot: "weapon", weaponClass: "archer", name: "Arco Inicial", iconSrc: "assets/bows_v2/bow_0.png", col: 0, row: 4, atk: 2, def: 0, dur: 100, maxDur: 100, rarity: "common" },
+        mage: { id: "start_st", slot: "weapon", weaponClass: "mage", name: "Cajado Inicial", col: 15, row: 24, atk: 2, def: 0, dur: 100, maxDur: 100, rarity: "common" },
+        helmet: { id: "start_hm", slot: "helmet", weaponClass: null, name: "Elmo Inicial", sheet: "equip", col: 0, row: 0, atk: 0, def: 1, dur: 100, maxDur: 100, rarity: "common" },
+        armor: { id: "start_ar", slot: "armor", weaponClass: null, name: "Peitoral Simples", sheet: "equip", col: 6, row: 4, atk: 0, def: 1, dur: 100, maxDur: 100, rarity: "common" },
+        legs: { id: "start_lg", slot: "legs", weaponClass: null, name: "Calças Simples", col: 2, row: 7, atk: 0, def: 1, dur: 100, maxDur: 100, rarity: "common" },
+        boots: { id: "start_bt", slot: "boots", weaponClass: null, name: "Botas Simples", sheet: "equip", col: 8, row: 2, atk: 0, def: 1, spd: 5, dur: 100, maxDur: 100, rarity: "common" },
+        shield: { id: "start_sh", slot: "shield", weaponClass: null, name: "Escudo Simples", col: 16, row: 5, atk: 0, def: 1, dur: 100, maxDur: 100, rarity: "common" },
+        gloves: { id: "start_gl", slot: "gloves", weaponClass: null, name: "Luvas Simples", sheet: "gloves", col: 0, row: 0, atk: 1, def: 1, dur: 100, maxDur: 100, rarity: "common" },
+        ring: { id: "start_rg", slot: "ring", weaponClass: null, name: "Anel Simples", sheet: "equip", col: 4, row: 3, atk: 1, def: 0, dur: 100, maxDur: 100, rarity: "common" },
+        necklace: { id: "start_nk", slot: "necklace", weaponClass: null, name: "Amuleto Simples", sheet: "equip", col: 4, row: 1, atk: 0, def: 1, dur: 100, maxDur: 100, rarity: "common" }
+      },
+      skillCooldowns: { warrior: [0,0,0,0,0], archer: [0,0,0,0,0], mage: [0,0,0,0,0] },
+      buffs: { shieldStance: 0, fury: 0, evasion: 0 }
+    },
+    inventory: [], // banked items in town
+    runLoot: [], // items found in current dungeon run (at risk on death!)
+    runGold: 0,
+    dungeon: null,
+    projectiles: [],
+    effects: [],
+    floatingTexts: [],
+    dummies: [
+      { id: "d1", x: 165, y: 195, name: "Treino Ataque", kind: "atk", hurtTimer: 0, atkTimer: 0 },
+      { id: "d2", x: 355, y: 195, name: "Treino Defesa", kind: "def", hurtTimer: 0, atkTimer: 0 }
+    ],
+    townPortal: { x: 270, y: 175 },
+    townHealer: { x: 155, y: 140 },
+    townSeller: { x: 385, y: 140 },
+    npcs: [
+      { id: "n_train", room: "train", sprite: "npc4", scale: 1.35, x: 260, y: 105, name: "Mestre de Treino", tip: "Ataque os bonecos para upar Skills ou fique perto de Treino Defesa!" },
+      { id: "n_potion", room: "market", sprite: "npc2", scale: 1.35, x: 155, y: 185, name: "Alquimista", tip: "Poções de Vida (15 Ouro)! Aperte [B] para comprar." },
+      { id: "n_sell", room: "market", sprite: "npc3", scale: 1.35, x: 385, y: 185, name: "Mercador", tip: "Venda equipamentos por Ouro! Aperte [V] ou clique em Loja / Vender." },
+      { id: "n_smith", room: "forge", sprite: "npc5", scale: 1.35, x: 270, y: 120, name: "Ferreiro", tip: "Repare a durabilidade dos seus itens! Aperte [R] ou clique em Ferreiro." },
+      { id: "n_portal", room: "plaza", sprite: "npc1", scale: 1.35, x: 195, y: 155, name: "Guardião", tip: "Entre no Portal para escolher o nível! Saídas: Oeste=Treino, Norte=Lojas, Leste=Forja." }
+    ],
+    lastNotice: "",
+    milestoneBossKills: 0,
+    lastUniqueSlot: null,
+    modal: null // null | 'levelSelect' | 'deathReport' | 'victoryReport'
+  };
+
+  // Load saved progress from localStorage if available
+  function saveProgress() {
+    try {
+      const payload = {
+        maxUnlockedLevel: state.maxUnlockedLevel,
+        selectedLevel: state.selectedLevel,
+        milestoneBossKills: state.milestoneBossKills,
+        lastUniqueSlot: state.lastUniqueSlot,
+        gold: state.gold,
+        potions: state.potions,
+        mpPotions: state.mpPotions,
+        cls: state.player.cls,
+        baseLevel: state.player.baseLevel,
+        attrPoints: state.player.attrPoints,
+        allocAttrs: state.player.allocAttrs,
+        skills: state.player.skills,
+        equipped: state.player.equipped,
+        inventory: state.inventory
+      };
+      localStorage.setItem("rucoy_descent_save_v1", JSON.stringify(payload));
+    } catch (_) {}
+  }
+
+  function loadProgress() {
+    try {
+      const raw = localStorage.getItem("rucoy_descent_save_v1");
+      if (!raw) return;
+      const p = JSON.parse(raw);
+      if (p.maxUnlockedLevel) state.maxUnlockedLevel = p.maxUnlockedLevel;
+      if (p.selectedLevel) state.selectedLevel = p.selectedLevel;
+      if (typeof p.milestoneBossKills === "number") state.milestoneBossKills = p.milestoneBossKills;
+      if (p.lastUniqueSlot) state.lastUniqueSlot = p.lastUniqueSlot;
+      if (typeof p.gold === "number") state.gold = p.gold;
+      if (typeof p.potions === "number") state.potions = p.potions;
+      if (typeof p.mpPotions === "number") state.mpPotions = p.mpPotions;
+      if (p.cls && (p.cls === "warrior" || p.cls === "archer" || p.cls === "mage")) state.player.cls = p.cls;
+      if (p.baseLevel) state.player.baseLevel = p.baseLevel;
+      if (typeof p.attrPoints === "number") state.player.attrPoints = p.attrPoints;
+      if (p.allocAttrs) state.player.allocAttrs = Object.assign({ str: 0, dex: 0, con: 0, int: 0, wis: 0, luck: 0 }, p.allocAttrs);
+      if (p.skills) state.player.skills = p.skills;
+      if (p.equipped) {
+        const defaults = Object.assign({}, state.player.equipped);
+        state.player.equipped = Object.assign({}, defaults, p.equipped);
+        for (const k of Object.keys(defaults)) {
+          if (state.player.equipped[k] && state.player.equipped[k].id === defaults[k].id) {
+            const savedDur = state.player.equipped[k].dur;
+            state.player.equipped[k] = Object.assign({}, defaults[k]);
+            if (typeof savedDur === "number") state.player.equipped[k].dur = savedDur;
+          }
+          if (state.player.equipped[k] && typeof state.player.equipped[k].dur !== "number") {
+            state.player.equipped[k].maxDur = 100;
+            state.player.equipped[k].dur = 100;
+          }
+        }
+      }
+      if (Array.isArray(p.inventory)) {
+        state.inventory = p.inventory.map(it => (typeof it.dur === "number" ? it : { ...it, dur: 100, maxDur: 100 }));
+      }
+      recalcMaxHp();
+      state.player.hp = state.player.maxHp;
+      state.player.mp = state.player.maxMp;
+    } catch (_) {}
+  }
+
+  const CLASS_SKILLS = {
+    warrior: [
+      { name: "Corte Pesado", key: "Z", mp: 0, cd: 1.8, col: 16, row: 0, icon: "assets/skills_v2/w_z.png", desc: "Golpe forte 1.5x dano" },
+      { name: "Spin Attack", key: "X", mp: 20, cd: 4.0, col: 34, row: 0, icon: "assets/skills_v2/w_x.png", desc: "Giro 360° 1.6x dano" },
+      { name: "Investida", key: "C", mp: 12, cd: 5.0, col: 21, row: 7, icon: "assets/skills_v2/w_c.png", desc: "Avança e atordoa" },
+      { name: "Postura Escudo", key: "F", mp: 15, cd: 8.0, col: 17, row: 5, icon: "assets/skills_v2/w_f.png", desc: "+40% Bloqueio por 5s" },
+      { name: "Fúria de Guerra", key: "G", mp: 25, cd: 12.0, col: 18, row: 2, icon: "assets/skills_v2/w_g.png", desc: "+35% Ataque Duplo por 6s" }
+    ],
+    archer: [
+      { name: "Tiro Preciso", key: "Z", mp: 0, cd: 1.8, col: 2, row: 4, icon: "assets/skills_v2/a_z.png", desc: "Flecha rápida +25% Crítico" },
+      { name: "Multi-Shot", key: "X", mp: 20, cd: 4.0, col: 10, row: 4, icon: "assets/skills_v2/a_x.png", desc: "Dispara 3 flechas em leque" },
+      { name: "Perfurante", key: "C", mp: 15, cd: 5.0, col: 13, row: 4, icon: "assets/skills_v2/a_c.png", desc: "Atravessa todos na linha" },
+      { name: "Salto Evasivo", key: "F", mp: 12, cd: 6.0, col: 12, row: 7, icon: "assets/skills_v2/a_f.png", desc: "+30% Miss (Esquiva) por 4s" },
+      { name: "Chuva Flechas", key: "G", mp: 28, cd: 10.0, col: 17, row: 4, icon: "assets/skills_v2/a_g.png", desc: "Chuva em área 1.8x dano" }
+    ],
+    mage: [
+      { name: "Seta Arcana", key: "Z", mp: 0, cd: 1.8, col: 16, row: 24, icon: "assets/skills_v2/m_z.png", desc: "Projétil arcano rápido" },
+      { name: "Energy Blast", key: "X", mp: 20, cd: 4.0, col: 24, row: 15, icon: "assets/skills_v2/m_x.png", desc: "Explosão arcana 1.75x" },
+      { name: "Prisão Gélida", key: "C", mp: 16, cd: 6.0, col: 25, row: 16, icon: "assets/skills_v2/m_c.png", desc: "Congela monstros ao redor" },
+      { name: "Escudo de Mana", key: "F", mp: 15, cd: 9.0, col: 2, row: 25, icon: "assets/skills_v2/m_f.png", desc: "Cura 22% HP com Mana" },
+      { name: "Meteoro", key: "G", mp: 30, cd: 11.0, col: 20, row: 14, icon: "assets/skills_v2/m_g.png", desc: "Impacto massivo 2.4x dano" }
+    ]
+  };
+
+  function getCombatBonuses() {
+    const sk = state.player.skills;
+    const b = state.player.buffs;
+    return {
+      critChance: Math.min(0.45, (sk.distance.lv - 1) * 0.008 + getEnchantBonus("crit")),
+      missChance: Math.min(0.45, (sk.distance.lv - 1) * 0.007 + (b.evasion > 0 ? 0.30 : 0)),
+      manaSaveChance: Math.min(0.38, (sk.magic.lv - 1) * 0.012),
+      cdrPct: Math.min(0.42, (sk.magic.lv - 1) * 0.012),
+      doubleHitChance: Math.min(0.55, (sk.melee.lv - 1) * 0.010 + (b.fury > 0 ? 0.35 : 0)),
+      blockChance: Math.min(0.60, (sk.melee.lv - 1) * 0.009 + (b.shieldStance > 0 ? 0.40 : 0))
+    };
+  }
+
+  function itemEff(it) {
+    if (!it) return 1;
+    return (it.dur === undefined || it.dur > 0) ? 1 : 0.25;
+  }
+
+  function degradeItem(it) {
+    if (!it || typeof it.dur !== "number") return;
+    if (it.dur > 0) {
+      it.dur = Math.max(0, it.dur - 1);
+      if (it.dur === 0) {
+        addFloatText(state.player.x, state.player.y - 40, `${it.name} QUEBROU!`, "#ef4444");
+      }
+    }
+  }
+
+  const ARMOR_SLOTS = ["helmet", "armor", "legs", "boots", "shield", "gloves", "ring", "necklace"];
+  function getTotalArmorDef() {
+    const eq = state.player.equipped;
+    return ARMOR_SLOTS.reduce((sum, k) => sum + (eq[k] ? Math.round(eq[k].def * itemEff(eq[k])) : 0), 0);
+  }
+
+  function getTotalArmorAtk() {
+    const eq = state.player.equipped;
+    return ARMOR_SLOTS.reduce((sum, k) => sum + (eq[k] ? Math.round((eq[k].atk || 0) * itemEff(eq[k])) : 0), 0);
+  }
+
+  function getTotalArmorSpd() {
+    const eq = state.player.equipped;
+    return ARMOR_SLOTS.reduce((sum, k) => sum + (eq[k] ? Math.round((eq[k].spd || 0) * itemEff(eq[k])) : 0), 0);
+  }
+
+  function getEquipmentStats() {
+    const eq = state.player.equipped;
+    const wep = eq[state.player.cls];
+    const armorAtk = getTotalArmorAtk();
+    const armorDef = getTotalArmorDef();
+    const armorSpd = getTotalArmorSpd();
+    const weaponAtk = wep ? Math.round((wep.atk || 0) * itemEff(wep)) : 0;
+    const weaponDef = wep ? Math.round((wep.def || 0) * itemEff(wep)) : 0;
+    return {
+      armorAtk,
+      armorDef,
+      armorSpd,
+      weaponAtk,
+      weaponDef,
+      totalAtk: armorAtk + weaponAtk,
+      totalDef: armorDef + weaponDef,
+      totalSpd: armorSpd,
+      lifesteal: getEnchantBonus("lifesteal"),
+      crit: getEnchantBonus("crit"),
+      manaOnHit: getEnchantBonus("manaOnHit"),
+      thorns: getEnchantBonus("thorns"),
+      goldBonus: getEnchantBonus("goldBonus")
+    };
+  }
+
+  function getPlayerAttrs() {
+    const bl = state.player.baseLevel.lv;
+    const sk = state.player.skills;
+    const al = state.player.allocAttrs || { str: 0, dex: 0, con: 0, int: 0, wis: 0, luck: 0 };
+    return {
+      str: 8 + (bl - 1) * 2 + (sk.melee.lv - 1) * 2 + (al.str || 0),
+      dex: 8 + (bl - 1) * 2 + (sk.distance.lv - 1) * 2 + (al.dex || 0),
+      con: 8 + (bl - 1) * 2 + (sk.defense.lv - 1) * 2 + (al.con || 0),
+      int: 8 + (bl - 1) * 2 + (sk.magic.lv - 1) * 2 + (al.int || 0),
+      wis: 8 + (bl - 1) + Math.floor((sk.magic.lv + sk.defense.lv - 2) * 0.8) + (al.wis || 0),
+      luck: 8 + (bl - 1) + Math.floor((sk.distance.lv - 1) * 0.8) + (al.luck || 0)
+    };
+  }
+
+  function allocateAttr(key) {
+    if ((state.player.attrPoints || 0) <= 0) return false;
+    if (!state.player.allocAttrs) state.player.allocAttrs = { str: 0, dex: 0, con: 0, int: 0, wis: 0, luck: 0 };
+    if (typeof state.player.allocAttrs[key] !== "number") return false;
+    state.player.attrPoints -= 1;
+    state.player.allocAttrs[key] += 1;
+    recalcMaxHp();
+    saveProgress();
+    return true;
+  }
+
+  function canEquipItem(item) {
+    if (!item || item.rarity !== "unique" || !item.reqAttr) return true;
+    const attrs = getPlayerAttrs();
+    return (attrs[item.reqAttr.attr] || 0) >= item.reqAttr.val;
+  }
+
+  function recalcMaxHp() {
+    const baseLv = state.player.baseLevel.lv;
+    const defLv = state.player.skills.defense.lv;
+    const magLv = state.player.skills.magic.lv;
+    const al = state.player.allocAttrs || { con: 0, int: 0 };
+    const armDef = getTotalArmorDef();
+    state.player.maxHp = 100 + (baseLv - 1) * 15 + (defLv - 1) * 6 + (al.con || 0) * 6 + armDef * 3;
+    state.player.maxMp = 50 + (baseLv - 1) * 8 + (magLv - 1) * 3 + (al.int || 0) * 4;
+    if (state.player.hp > state.player.maxHp) state.player.hp = state.player.maxHp;
+    if (state.player.mp > state.player.maxMp) state.player.mp = state.player.maxMp;
+  }
+
+  function gainBaseXp(amount) {
+    const bl = state.player.baseLevel;
+    bl.xp += Math.round(amount);
+    while (bl.xp >= bl.next) {
+      bl.xp -= bl.next;
+      bl.lv += 1;
+      bl.next = Math.round(bl.next * 1.38);
+      state.player.attrPoints = (state.player.attrPoints || 0) + 3;
+      recalcMaxHp();
+      state.player.hp = state.player.maxHp;
+      state.player.mp = state.player.maxMp;
+      addFloatText(state.player.x, state.player.y - 46, `NÍVEL BASE ${bl.lv}! (+3 ATR)`, "#38bdf8");
+      playSfx("levelup");
+      saveProgress();
+    }
+  }
+
+  function addFloatText(x, y, text, color) {
+    state.floatingTexts.push({ x, y, text, color, life: 0.9, vy: -32 });
+  }
+
+  function gainSkillXp(skillKey, amount) {
+    const sk = state.player.skills[skillKey];
+    if (!sk) return;
+    sk.xp += Math.round(amount * window.tune.skill_xp_rate);
+    while (sk.xp >= sk.next) {
+      sk.xp -= sk.next;
+      sk.lv += 1;
+      sk.next = Math.round(sk.next * 1.32);
+      recalcMaxHp();
+      if (skillKey === "defense") state.player.hp = Math.min(state.player.maxHp, state.player.hp + 15);
+      addFloatText(state.player.x, state.player.y - 38, `${skillKey.toUpperCase()} NV ${sk.lv}!`, "#fbbf24");
+      playSfx("levelup");
+      saveProgress();
+    }
+  }
+
+  function getPlayerSpeed() {
+    const armorSpd = getTotalArmorSpd();
+    const al = state.player.allocAttrs || { dex: 0 };
+    return window.tune.player_speed + Math.min(75, (state.player.baseLevel.lv - 1) * 4) + (al.dex || 0) * 2 + armorSpd;
+  }
+
+  function getPlayerDamage() {
+    const cls = state.player.cls;
+    const wep = state.player.equipped[cls];
+    const wepAtk = wep ? Math.round(wep.atk * itemEff(wep)) : 0;
+    const armAtk = getTotalArmorAtk();
+    const baseBonus = (state.player.baseLevel.lv - 1) * 1.2;
+    const al = state.player.allocAttrs || { str: 0, dex: 0, int: 0 };
+    if (cls === "warrior") {
+      return Math.round(window.tune.warrior_damage + (state.player.skills.melee.lv - 1) * 3.5 + baseBonus + (al.str || 0) * 1.5 + wepAtk * 1.7 + armAtk);
+    } else if (cls === "archer") {
+      return Math.round(window.tune.archer_damage + (state.player.skills.distance.lv - 1) * 3.3 + baseBonus + (al.dex || 0) * 1.5 + wepAtk * 1.6 + armAtk);
+    } else {
+      return Math.round(window.tune.mage_damage + (state.player.skills.magic.lv - 1) * 3.8 + baseBonus + (al.int || 0) * 1.6 + wepAtk * 1.8 + armAtk);
+    }
+  }
+
+  function getPlayerDefense() {
+    const wep = state.player.equipped[state.player.cls];
+    const baseDef = Math.floor((state.player.baseLevel.lv - 1) * 0.4);
+    const al = state.player.allocAttrs || { con: 0 };
+    return Math.round((state.player.skills.defense.lv - 1) * 1.8 + baseDef + (al.con || 0) * 0.5 + getTotalArmorDef() + (wep ? wep.def : 0));
+  }
+
+  function usePotion() {
+    if (state.potions <= 0 || state.player.hp >= state.player.maxHp) return false;
+    state.potions -= 1;
+    const heal = Math.round(state.player.maxHp * 0.48);
+    state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
+    addFloatText(state.player.x, state.player.y - 26, `+${heal} HP`, "#4ade80");
+    playSfx("coin");
+    return true;
+  }
+
+  function useMpPotion() {
+    if (state.mpPotions <= 0 || state.player.mp >= state.player.maxMp) return false;
+    state.mpPotions -= 1;
+    const gain = Math.round(state.player.maxMp * 0.55);
+    state.player.mp = Math.min(state.player.maxMp, state.player.mp + gain);
+    addFloatText(state.player.x, state.player.y - 26, `+${gain} MP`, "#c084fc");
+    playSfx("coin");
+    return true;
+  }
+
+  function switchClass(cls) {
+    if (state.player.cls === cls) return;
+    state.player.cls = cls;
+    const labels = { warrior: "Guerreiro", archer: "Arqueiro", mage: "Mago" };
+    addFloatText(state.player.x, state.player.y - 30, labels[cls], "#93c5fd");
+  }
+
+  function meetsLevelReq(level) {
+    const req = window.DungeonGen.getLevelReq(level);
+    const sk = state.player.skills;
+    const bestAtk = Math.max(sk.melee.lv, sk.distance.lv, sk.magic.lv);
+    return {
+      ok: bestAtk >= req.atk && sk.defense.lv >= req.def,
+      req,
+      bestAtk,
+      def: sk.defense.lv
+    };
+  }
+
+  function enterDungeon(level) {
+    const targetLv = Math.max(1, Math.min(state.maxUnlockedLevel, level));
+    const check = meetsLevelReq(targetLv);
+    if (!check.ok) {
+      addFloatText(state.player.x, state.player.y - 34, `Treine mais! Req Nv${targetLv}: Atk ${check.req.atk} / Def ${check.req.def}`, "#f87171");
+      state.lastNotice = `Masmorra Nível ${targetLv} exige Skill Ataque ${check.req.atk} e Defesa ${check.req.def}.`;
+      return false;
+    }
+    state.selectedLevel = targetLv;
+    state.floorCache = {};
+    state.dungeon = window.DungeonGen.generateDungeon(state.selectedLevel, 1);
+    state.floorCache[1] = state.dungeon;
+    state.area = "dungeon";
+    state.runLoot = [];
+    state.runGold = 0;
+    state.dungeonKeys = 0;
+    state.projectiles = [];
+    state.effects = [];
+    state.player.x = state.dungeon.roomW / 2;
+    state.player.y = state.dungeon.roomH / 2;
+    state.player.hp = state.player.maxHp;
+    state.player.mp = state.player.maxMp;
+    state.modal = null;
+    state.lastNotice = `Masmorra Nv ${targetLv} · Andar 1/3 — Encontre a Escada para descer!`;
+    saveProgress();
+  }
+
+  function descendFloor() {
+    const d = state.dungeon;
+    if (!d || d.floor >= 3) return;
+    if (!state.floorCache) state.floorCache = {};
+    state.floorCache[d.floor] = d;
+    const nextFloor = d.floor + 1;
+    const cached = state.floorCache[nextFloor];
+    state.dungeon = cached || window.DungeonGen.generateDungeon(d.level, nextFloor);
+    state.floorCache[nextFloor] = state.dungeon;
+    state.dungeon.currentKey = "0,0";
+    const startRoom = state.dungeon.rooms.get("0,0");
+    if (startRoom) startRoom.visited = true;
+    state.projectiles = [];
+    state.effects = [];
+    state.player.x = state.dungeon.roomW / 2;
+    state.player.y = state.dungeon.roomH / 2;
+    playSfx("levelup");
+    addFloatText(state.player.x, state.player.y - 36, `ANDAR ${nextFloor}/3!`, "#34d399");
+    state.lastNotice = nextFloor === 3
+      ? `Andar 3/3 (Final) — Encontre e derrote o Boss!`
+      : `Andar ${nextFloor}/3 — Encontre a Escada para o Andar 3!`;
+  }
+
+  function ascendFloor() {
+    const d = state.dungeon;
+    if (!d || d.floor <= 1) return;
+    if (!state.floorCache) state.floorCache = {};
+    state.floorCache[d.floor] = d;
+    const prevFloor = d.floor - 1;
+    const cached = state.floorCache[prevFloor];
+    state.dungeon = cached || window.DungeonGen.generateDungeon(d.level, prevFloor);
+    state.floorCache[prevFloor] = state.dungeon;
+    // Place player safely below the descending stairs on the previous floor (avoid instant re-trigger)
+    let targetRoom = state.dungeon.rooms.get("0,0");
+    for (const r of state.dungeon.rooms.values()) {
+      if (r.type === "stairs" && r.stairs) {
+        targetRoom = r;
+        break;
+      }
+    }
+    state.dungeon.currentKey = `${targetRoom.gx},${targetRoom.gy}`;
+    targetRoom.visited = true;
+    state.projectiles = [];
+    state.effects = [];
+    if (targetRoom.stairs) {
+      state.player.x = targetRoom.stairs.x;
+      state.player.y = Math.min(state.dungeon.roomH - 48, targetRoom.stairs.y + 42);
+    } else {
+      state.player.x = state.dungeon.roomW / 2;
+      state.player.y = state.dungeon.roomH / 2;
+    }
+    playSfx("levelup");
+    addFloatText(state.player.x, state.player.y - 36, `ANDAR ${prevFloor}/3 ▲`, "#38bdf8");
+    state.lastNotice = `Voltou ao Andar ${prevFloor}/3.`;
+  }
+
+  function returnToTown(bankLoot) {
+    if (bankLoot) {
+      for (const item of state.runLoot) {
+        state.inventory.push(item);
+      }
+      state.gold += state.runGold;
+    }
+    state.runLoot = [];
+    state.runGold = 0;
+    state.area = "town";
+    state.townRoom = "plaza";
+    state.dungeon = null;
+    state.floorCache = {};
+    state.projectiles = [];
+    state.effects = [];
+    state.player.x = 270;
+    state.player.y = 250;
+    state.player.hp = state.player.maxHp;
+    state.player.mp = state.player.maxMp;
+    saveProgress();
+  }
+
+  function handleDeath() {
+    playSfx("hurt");
+    const goldLossPct = window.tune.death_gold_loss_pct;
+    const itemLossChance = window.tune.death_item_loss_chance;
+
+    const totalGoldBefore = state.gold + state.runGold;
+    const lostGold = Math.floor(totalGoldBefore * goldLossPct);
+    state.gold = Math.max(0, totalGoldBefore - lostGold);
+    state.runGold = 0;
+
+    const keptItems = [];
+    const lostItems = [];
+    for (const item of state.runLoot) {
+      if (Math.random() < itemLossChance) {
+        lostItems.push(item);
+      } else {
+        keptItems.push(item);
+        state.inventory.push(item);
+      }
+    }
+    state.runLoot = [];
+
+    if (state.idleMode && state.idleAutoLoop) {
+      // In Idle auto-loop, show brief notice and respawn in town to recover/re-enter
+      returnToTown(false);
+      state.lastNotice = `Derrotado! Perdeu ${lostGold} ouro e ${lostItems.length} item(ns). Skills mantidas.`;
+      addFloatText(state.player.x, state.player.y - 34, `-${lostGold} Ouro`, "#f87171");
+    } else {
+      state.modal = {
+        type: "deathReport",
+        lostGold,
+        lostItems,
+        keptItems
+      };
+      returnToTown(false);
+    }
+    saveProgress();
+  }
+
+  function openTreasureChest(room) {
+    if (!room.chest || room.chest.opened) return;
+    if (room.chest.lockedByKey) {
+      if ((state.dungeonKeys || 0) <= 0) {
+        if (!room.chest.warnCd || room.chest.warnCd <= 0) {
+          room.chest.warnCd = 1.5;
+          addFloatText(room.chest.x, room.chest.y - 26, "Trancado! Precisa de 1 Chave", "#fbbf24");
+        }
+        return;
+      }
+      state.dungeonKeys -= 1;
+    }
+    room.chest.opened = true;
+    const lv = state.dungeon.level;
+
+    if (room.chest.isMimic) {
+      playSfx("hurt");
+      const mimic = window.DungeonGen.makeMonster("mimic", lv, room.chest.x, room.chest.y, false);
+      room.monsters.push(mimic);
+      room.cleared = false;
+      addFloatText(room.chest.x, room.chest.y - 26, "SURPRESA: É UM MÍMICO!", "#ef4444");
+      state.lastNotice = "O Baú Surpresa era um Mímico! Derrote-o para pegar o saque!";
+    } else {
+      playSfx("unique");
+      const gold = (room.chest.lockedByKey ? 55 : 35) + lv * 22;
+      state.runGold += gold;
+      const item = window.DungeonGen.rollLootItem(lv, false);
+      state.runLoot.push(item);
+      if (room.chest.lockedByKey) state.potions = Math.min(20, state.potions + 1);
+      addFloatText(room.chest.x, room.chest.y - 26, `TESOURO! +${gold} Ouro & ${item.name}`, "#22d3ee");
+      state.lastNotice = `Baú aberto: +${gold} Ouro e ${item.name}!`;
+    }
+  }
+
+  function getDominantClass() {
+    const sk = state.player.skills;
+    if (sk.distance.lv > sk.melee.lv && sk.distance.lv >= sk.magic.lv) return "archer";
+    if (sk.magic.lv > sk.melee.lv && sk.magic.lv > sk.distance.lv) return "mage";
+    return "warrior";
+  }
+
+  function openBossChest(room) {
+    if (!room.chest || room.chest.opened) return;
+    room.chest.opened = true;
+    state.dungeon.chestOpened = true;
+    playSfx("unique");
+
+    const lv = state.dungeon.level;
+    const bonusGold = 45 + lv * 30;
+    state.runGold += bonusGold;
+    state.potions = Math.min(20, state.potions + 2);
+
+    const domCls = getDominantClass();
+    const item1 = window.DungeonGen.rollLootItem(lv, true, { dominantClass: domCls, lastUniqueSlot: state.lastUniqueSlot });
+    if (item1.rarity === "unique") state.lastUniqueSlot = item1.slot;
+    const item2 = Math.random() < 0.45
+      ? window.DungeonGen.rollLootItem(lv, true, { dominantClass: domCls, lastUniqueSlot: state.lastUniqueSlot })
+      : null;
+    if (item2 && item2.rarity === "unique") state.lastUniqueSlot = item2.slot;
+    state.runLoot.push(item1);
+    if (item2) state.runLoot.push(item2);
+
+    if (lv >= state.maxUnlockedLevel) {
+      state.maxUnlockedLevel = lv + 1;
+    }
+
+    const uniqueItem = item1.rarity === "unique" ? item1 : (item2 && item2.rarity === "unique" ? item2 : null);
+    addFloatText(room.chest.x, room.chest.y - 25, uniqueItem ? `ÚNICO: ${uniqueItem.name}!` : `${item1.name}!`, uniqueItem ? "#f59e0b" : "#60a5fa");
+    state.lastNotice = `Baú aberto! +${bonusGold} ouro, +2 poções, ${item1.name}${item2 ? " e " + item2.name : ""}.`;
+
+    if (!state.idleMode) {
+      state.modal = {
+        type: "victoryReport",
+        level: lv,
+        bonusGold,
+        items: item2 ? [item1, item2] : [item1],
+        unlockedNext: state.maxUnlockedLevel
+      };
+    }
+    saveProgress();
+  }
+
+  function performAttack(targetX, targetY) {
+    const p = state.player;
+    if (p.atkTimer > 0) return;
+
+    const cls = p.cls;
+    const dmg = getPlayerDamage();
+
+    if (targetX !== undefined && targetY !== undefined) {
+      p.flipX = targetX < p.x;
+    }
+
+    if (cls === "warrior") {
+      p.atkTimer = 0.38;
+      p.anim = Math.random() < 0.5 ? "attack1" : "attack2";
+      playSfx("hit");
+      const reach = 74;
+      const dir = p.flipX ? -1 : 1;
+      state.effects.push({ type: "slash", x: p.x + dir * 28, y: p.y - 4, flipX: p.flipX, life: 0.22 });
+
+      if (state.area === "town" && state.townRoom === "train") {
+        for (const d of state.dummies) {
+          if (Math.hypot(d.x - p.x, d.y - p.y) <= reach) {
+            d.hurtTimer = 0.18;
+            addFloatText(d.x, d.y - 28, `${dmg}`, "#f8fafc");
+            gainSkillXp("melee", 9);
+            gainSkillXp("defense", 3);
+          }
+        }
+      } else if (state.dungeon) {
+        const room = state.dungeon.rooms.get(state.dungeon.currentKey);
+        for (const m of room.monsters) {
+          if (m.dead) continue;
+          if (Math.hypot(m.x - p.x, m.y - p.y) <= reach) {
+            damageMonster(m, dmg, "melee");
+          }
+        }
+      }
+    } else if (cls === "archer") {
+      p.atkTimer = 0.30;
+      p.anim = "attack1";
+      playSfx("shoot");
+      const angle = targetX !== undefined ? Math.atan2(targetY - p.y, targetX - p.x) : (p.flipX ? Math.PI : 0);
+      state.projectiles.push({
+        from: "player",
+        kind: "arrow",
+        skill: "distance",
+        x: p.x,
+        y: p.y - 6,
+        vx: Math.cos(angle) * 430,
+        vy: Math.sin(angle) * 430,
+        angle,
+        dmg,
+        radius: 10,
+        life: 1.1
+      });
+    } else {
+      p.atkTimer = 0.44;
+      p.anim = "attack2";
+      playSfx("shoot");
+      const angle = targetX !== undefined ? Math.atan2(targetY - p.y, targetX - p.x) : (p.flipX ? Math.PI : 0);
+      state.projectiles.push({
+        from: "player",
+        kind: "orb",
+        skill: "magic",
+        x: p.x,
+        y: p.y - 8,
+        vx: Math.cos(angle) * 340,
+        vy: Math.sin(angle) * 340,
+        angle,
+        dmg,
+        radius: 16,
+        aoe: 56,
+        life: 1.3
+      });
+    }
+  }
+
+  function getEnchantBonus(stat) {
+    const eq = state.player.equipped;
+    const activeKeys = [state.player.cls, ...ARMOR_SLOTS];
+    let total = 0;
+    for (const k of activeKeys) {
+      const it = eq[k];
+      if (it && it.enchant && it.enchant.stat === stat) total += it.enchant.val;
+    }
+    return total;
+  }
+
+  function damageMonster(m, dmg, skillKey, extraCrit) {
+    if (m.dead) return;
+    m.aggro = true;
+    const bonuses = getCombatBonuses();
+    const critChance = bonuses.critChance + (extraCrit || 0);
+    const isCrit = critChance > 0 && Math.random() < critChance;
+    const finalDmg = isCrit ? Math.round(dmg * 1.75) : dmg;
+    m.hp -= finalDmg;
+    m.hurtTimer = 0.16;
+    addFloatText(m.x, m.y - 30, isCrit ? `CRÍTICO ${finalDmg}!` : `${finalDmg}`, isCrit ? "#f97316" : "#fde047");
+    gainSkillXp(skillKey, m.isBoss ? 14 : 8);
+
+    // Degrade active weapon durability slightly on hit
+    if (Math.random() < 0.45) degradeItem(state.player.equipped[state.player.cls]);
+
+    // Melee skill grants Double Hit chance!
+    if (!m.dead && m.hp > 0 && Math.random() < bonuses.doubleHitChance) {
+      const dblDmg = Math.max(1, Math.round(finalDmg * 0.65));
+      m.hp -= dblDmg;
+      addFloatText(m.x + 12, m.y - 44, `DUPLO ${dblDmg}!`, "#a78bfa");
+    }
+
+    const ls = getEnchantBonus("lifesteal");
+    if (ls > 0 && state.player.hp < state.player.maxHp) {
+      const heal = Math.max(1, Math.round(finalDmg * ls));
+      state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
+    }
+    const manaHit = getEnchantBonus("manaOnHit");
+    if (manaHit > 0 && state.player.mp < state.player.maxMp) {
+      state.player.mp = Math.min(state.player.maxMp, state.player.mp + manaHit);
+    }
+
+    if (m.hp <= 0 && !m.dead) {
+      m.dead = true;
+      m.deathTimer = 0.65;
+      m.anim = "death";
+      gainBaseXp(m.xp);
+      const room = state.dungeon.rooms.get(state.dungeon.currentKey);
+      const goldMult = 1 + getEnchantBonus("goldBonus");
+      room.drops.push({ type: "gold", amount: Math.round(m.gold * goldMult), x: m.x, y: m.y });
+      if (Math.random() < (m.isBoss ? 1.0 : 0.11)) {
+        const item = window.DungeonGen.rollLootItem(state.dungeon.level, false);
+        room.drops.push({ type: "item", item, x: m.x + 14, y: m.y + 8 });
+      }
+      if (m.isBoss) {
+        state.dungeon.bossDefeated = true;
+        if (m.isMilestoneBoss) {
+          state.milestoneBossKills = (state.milestoneBossKills || 0) + 1;
+          const domCls = getDominantClass();
+          const forceEnchant = state.milestoneBossKills % 10 === 0;
+          const reward = window.DungeonGen.rollUniqueEnchantedItem(
+            state.dungeon.level,
+            domCls,
+            state.lastUniqueSlot,
+            forceEnchant
+          );
+          state.lastUniqueSlot = reward.slot;
+          room.drops.push({ type: "item", item: reward, x: m.x - 16, y: m.y + 12 });
+          addFloatText(
+            m.x,
+            m.y - 64,
+            forceEnchant ? "MARCO 10x: ÚNICO + ENCANTADO 100%!" : `DROP ÚNICO: ${reward.name}!`,
+            "#fde047"
+          );
+          saveProgress();
+        }
+        // Unlock chest room
+        for (const r of state.dungeon.rooms.values()) {
+          if (r.type === "chest") r.lockedByBoss = false;
+        }
+        addFloatText(m.x, m.y - 46, "BOSS DERROTADO! SALA DO BAÚ LIBERADA!", "#f59e0b");
+        state.lastNotice = "Boss derrotado! Entre na Sala do Baú (amarela no minimapa).";
+        playSfx("levelup");
+      }
+    }
+  }
+
+  function findNearestTarget() {
+    const p = state.player;
+    if (state.area === "town") {
+      if (state.townRoom !== "train") return null;
+      let best = null, bestD = Infinity;
+      for (const d of state.dummies) {
+        const dist = Math.hypot(d.x - p.x, d.y - p.y);
+        if (dist < bestD) { bestD = dist; best = d; }
+      }
+      return best;
+    }
+    if (!state.dungeon) return null;
+    const room = state.dungeon.rooms.get(state.dungeon.currentKey);
+    let best = null, bestD = Infinity;
+    for (const m of room.monsters) {
+      if (m.dead) continue;
+      const dist = Math.hypot(m.x - p.x, m.y - p.y);
+      if (dist < bestD) { bestD = dist; best = m; }
+    }
+    return best;
+  }
+
+  function canOpenRoomChest(r) {
+    return !!(r.chest && !r.chest.opened && (!r.chest.lockedByKey || (state.dungeonKeys || 0) > 0));
+  }
+
+  function hasPendingRoomWork(r) {
+    if (!r || r.lockedByBoss) return false;
+    if (!r.visited) return true;
+    if (!r.cleared || (r.monsters && r.monsters.some(m => !m.dead))) return true;
+    if (r.drops && r.drops.length > 0) return true;
+    if (r.type === "treasure" && canOpenRoomChest(r)) return true;
+    return false;
+  }
+
+  function isFloorSweepComplete(d) {
+    if (!d) return false;
+    for (const r of d.rooms.values()) {
+      if (hasPendingRoomWork(r)) return false;
+    }
+    return true;
+  }
+
+  function findRoomDirectionByGoal(targetGoal) {
+    const d = state.dungeon;
+    if (!d) return null;
+    const cur = d.rooms.get(d.currentKey);
+    const queue = [[cur.gx, cur.gy, null]];
+    const seen = new Set([d.currentKey]);
+    const dirs = [
+      { dx: 0, dy: -1, name: "n" },
+      { dx: 0, dy: 1, name: "s" },
+      { dx: 1, dy: 0, name: "e" },
+      { dx: -1, dy: 0, name: "w" }
+    ];
+
+    while (queue.length > 0) {
+      const [gx, gy, firstDir] = queue.shift();
+      const r = d.rooms.get(`${gx},${gy}`);
+      if (r && `${gx},${gy}` !== d.currentKey && targetGoal(r)) {
+        return firstDir;
+      }
+      if (!r) continue;
+      for (const dir of dirs) {
+        if (!r.doors[dir.name]) continue;
+        const nk = `${gx + dir.dx},${gy + dir.dy}`;
+        if (seen.has(nk)) continue;
+        const nr = d.rooms.get(nk);
+        if (!nr || nr.lockedByBoss) continue;
+        seen.add(nk);
+        queue.push([gx + dir.dx, gy + dir.dy, firstDir || dir.name]);
+      }
+    }
+    return null;
+  }
+
+  function findNextRoomDirection() {
+    const d = state.dungeon;
+    if (!d) return null;
+
+    // 1. Sweep all non-stairs / non-boss rooms first (unvisited, uncleared, pending drops, openable treasure).
+    const regularDir = findRoomDirectionByGoal(
+      (r) => r.type !== "stairs" && r.type !== "boss" && hasPendingRoomWork(r)
+    );
+    if (regularDir) return regularDir;
+
+    // 2. If boss was defeated and all regular rooms are swept, head to the unopened post-boss chest.
+    if (d.bossDefeated) {
+      return findRoomDirectionByGoal(
+        (r) => (r.type === "chest" || r.type === "boss") && r.chest && !r.chest.opened
+      );
+    }
+
+    // 3. Any remaining room with pending work (e.g. unvisited/uncleared stairs or boss room).
+    const remainingDir = findRoomDirectionByGoal((r) => hasPendingRoomWork(r));
+    if (remainingDir) return remainingDir;
+
+    // 4. Floors 1-2 fully swept: now head to the stairs room to descend.
+    if (d.floor < d.maxFloors) {
+      return findRoomDirectionByGoal((r) => r.type === "stairs" && r.cleared && r.stairs);
+    }
+
+    // 5. Floor 3 fully swept: head to the boss room.
+    return findRoomDirectionByGoal((r) => r.type === "boss");
+  }
+
+  function runIdleAI(dt) {
+    const p = state.player;
+    // Heal if below threshold
+    if (p.hp < p.maxHp * window.tune.idle_heal_threshold && state.potions > 0) {
+      usePotion();
+    }
+    if (p.mp < p.maxMp * 0.25 && state.mpPotions > 0) {
+      useMpPotion();
+    }
+
+    if (state.area === "town") {
+      const walkTo = (tx, ty) => {
+        const dx = tx - p.x, dy = ty - p.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 14) {
+          p.vx = (dx / dist) * getPlayerSpeed();
+          p.vy = (dy / dist) * getPlayerSpeed();
+          return false;
+        }
+        p.vx = 0; p.vy = 0;
+        return true;
+      };
+
+      const routeTownTo = (targetRoom) => {
+        if (state.townRoom === targetRoom) return true;
+        if (state.townRoom === "train") { walkTo(516, 190); return false; }
+        if (state.townRoom === "market") { walkTo(270, 356); return false; }
+        if (state.townRoom === "forge") { walkTo(24, 190); return false; }
+        // In plaza -> pick exit door
+        if (targetRoom === "train") walkTo(24, 190);
+        else if (targetRoom === "market") walkTo(270, 24);
+        else if (targetRoom === "forge") walkTo(516, 190);
+        return false;
+      };
+
+      if (state.idleTask === "train") {
+        if (!routeTownTo("train")) return;
+        if (state.trainTarget === "defense") {
+          const defDummy = state.dummies[1];
+          if (Math.hypot(defDummy.x - p.x, defDummy.y - p.y) > 34) walkTo(defDummy.x, defDummy.y);
+          else { p.vx = 0; p.vy = 0; p.flipX = defDummy.x < p.x; }
+        } else {
+          const clsMap = { melee: "warrior", distance: "archer", magic: "mage" };
+          const wantCls = clsMap[state.trainTarget] || "warrior";
+          if (p.cls !== wantCls) switchClass(wantCls);
+          const atkDummy = state.dummies[0];
+          const pref = p.cls === "warrior" ? 50 : 130;
+          if (Math.hypot(atkDummy.x - p.x, atkDummy.y - p.y) > pref) walkTo(atkDummy.x, atkDummy.y);
+          else { p.vx = 0; p.vy = 0; performAttack(atkDummy.x, atkDummy.y); }
+        }
+        return;
+      }
+
+      // Check minimum training requirement before entering selectedLevel in Idle
+      const reqCheck = meetsLevelReq(state.selectedLevel);
+      if (!reqCheck.ok) {
+        if (!routeTownTo("train")) return;
+        if (reqCheck.def < reqCheck.req.def) {
+          const defDummy = state.dummies[1];
+          if (Math.hypot(defDummy.x - p.x, defDummy.y - p.y) > 34) walkTo(defDummy.x, defDummy.y);
+          else { p.vx = 0; p.vy = 0; }
+        } else {
+          const atkDummy = state.dummies[0];
+          const pref = p.cls === "warrior" ? 50 : 130;
+          if (Math.hypot(atkDummy.x - p.x, atkDummy.y - p.y) > pref) walkTo(atkDummy.x, atkDummy.y);
+          else { p.vx = 0; p.vy = 0; performAttack(atkDummy.x, atkDummy.y); }
+        }
+        return;
+      }
+
+      // Auto-repair low durability gear at Blacksmith in Idle
+      const needsRep = state.gold >= 15 && Object.values(state.player.equipped).some(it => it && typeof it.dur === "number" && it.dur < it.maxDur * 0.25);
+      if (needsRep) {
+        if (!routeTownTo("forge")) return;
+        if (walkTo(270, 195)) window.game.repairAll();
+        return;
+      }
+
+      // Buy potions if low and has gold
+      if ((state.potions < 5 || state.mpPotions < 5) && state.gold >= 15) {
+        if (!routeTownTo("market")) return;
+        if (walkTo(155, 185)) {
+          state.gold -= 15;
+          if (state.potions < 5) state.potions += 1;
+          else state.mpPotions += 1;
+        }
+        return;
+      }
+
+      // Walk to plaza & portal and enter selectedLevel
+      if (!routeTownTo("plaza")) return;
+      if (walkTo(state.townPortal.x, state.townPortal.y)) {
+        enterDungeon(state.selectedLevel);
+      }
+      return;
+    }
+
+    const d = state.dungeon;
+    const room = d.rooms.get(d.currentKey);
+    if (room && room.type === "boss" && d.level % 10 === 0) {
+      state.idleMode = false;
+      state.lastNotice = `Chefe de Marco (Nv ${d.level}) exige controle manual!`;
+      return;
+    }
+
+    // Pick up drops first if room clear or close
+    if (room.drops.length > 0) {
+      const drop = room.drops[0];
+      const dx = drop.x - p.x;
+      const dy = drop.y - p.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 14) {
+        const spd = getPlayerSpeed();
+        p.vx = (dx / dist) * spd;
+        p.vy = (dy / dist) * spd;
+        return;
+      }
+    }
+
+    // Combat
+    const target = findNearestTarget();
+    if (target) {
+      const spd = getPlayerSpeed();
+      // Idle AI dodges incoming monster attack windups!
+      if (target.windupTimer > 0 && target.windupTimer < 0.28 && p.dashCd <= 0) {
+        const ang = Math.atan2(p.y - target.y, p.x - target.x);
+        p.vx = Math.cos(ang) * spd;
+        p.vy = Math.sin(ang) * spd;
+        triggerDash();
+      }
+      const dx = target.x - p.x;
+      const dy = target.y - p.y;
+      const dist = Math.hypot(dx, dy);
+      const preferredRange = p.cls === "warrior" ? 50 : 175;
+      if (dist > preferredRange) {
+        p.vx = (dx / dist) * spd;
+        p.vy = (dy / dist) * spd;
+      } else if (p.cls !== "warrior" && dist < 85) {
+        // Kite backwards
+        p.vx = -(dx / dist) * spd * 0.8;
+        p.vy = -(dy / dist) * spd * 0.8;
+      } else {
+        p.vx = 0; p.vy = 0;
+      }
+      if (dist <= (p.cls === "warrior" ? 70 : 250)) {
+        const roomMonsters = room.monsters.filter(m => !m.dead);
+        const cds = p.skillCooldowns[p.cls];
+        let castIdx = -1;
+        if (cds[4] <= 0 && p.mp >= 30 && (roomMonsters.length >= 2 || roomMonsters.some(m => m.isBoss))) castIdx = 4;
+        else if (cds[1] <= 0 && p.mp >= 20 && (roomMonsters.length >= 2 || roomMonsters.some(m => m.isBoss))) castIdx = 1;
+        else if (cds[3] <= 0 && p.mp >= 15 && p.hp < p.maxHp * 0.75) castIdx = 3;
+        else if (cds[2] <= 0 && p.mp >= 16) castIdx = 2;
+        else if (cds[0] <= 0) castIdx = 0;
+
+        if (castIdx !== -1 && useClassSkill(castIdx, target.x, target.y)) { /* cast skill */ }
+        else performAttack(target.x, target.y);
+      }
+      return;
+    }
+
+    // Room cleared! If stairs room on floors 1-2 -> walk into stairs ONLY when floor is fully swept
+    const floorSwept = isFloorSweepComplete(d);
+    if (room.type === "stairs" && room.cleared && room.stairs && floorSwept) {
+      const dx = room.stairs.x - p.x;
+      const dy = room.stairs.y - p.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 16) {
+        p.vx = (dx / dist) * getPlayerSpeed();
+        p.vy = (dy / dist) * getPlayerSpeed();
+      }
+      return;
+    }
+
+    // Room cleared! If chest, boss fallback chest, or treasure room and unopened -> open chest
+    if ((room.type === "chest" || room.type === "treasure" || (room.type === "boss" && d.bossDefeated)) && room.chest && !room.chest.opened && (!room.chest.lockedByKey || (state.dungeonKeys || 0) > 0)) {
+      const dx = room.chest.x - p.x;
+      const dy = room.chest.y - p.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 28) {
+        p.vx = (dx / dist) * getPlayerSpeed();
+        p.vy = (dy / dist) * getPlayerSpeed();
+      } else {
+        if (room.type === "treasure") openTreasureChest(room);
+        else openBossChest(room);
+      }
+      return;
+    }
+
+    // If chest already opened in Idle -> loop to next or current level!
+    if (d.chestOpened) {
+      returnToTown(true);
+      if (state.idleAutoLoop) {
+        // Auto-select highest unlocked or stay on selected
+        state.selectedLevel = state.maxUnlockedLevel;
+        state.lastNotice = `Masmorra concluída no Idle! Avançando para o Nível ${state.selectedLevel}.`;
+      }
+      return;
+    }
+
+    // Navigate to next door via BFS
+    const nextDir = findNextRoomDirection();
+    if (nextDir) {
+      const doorTargets = {
+        n: { x: d.roomW / 2, y: 28 },
+        s: { x: d.roomW / 2, y: d.roomH - 28 },
+        w: { x: 28, y: d.roomH / 2 },
+        e: { x: d.roomW - 28, y: d.roomH / 2 }
+      };
+      const t = doorTargets[nextDir];
+      let dx = t.x - p.x;
+      let dy = t.y - p.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 8) {
+        // Steer around stairs when passing through before floor sweep is complete
+        if (room.type === "stairs" && room.stairs && !floorSwept) {
+          const sx = p.x - room.stairs.x;
+          const sy = p.y - room.stairs.y;
+          const sDist = Math.hypot(sx, sy);
+          if (sDist < 54) {
+            const perpX = -dy / dist;
+            const perpY = dx / dist;
+            const side = (sx * perpX + sy * perpY) >= 0 ? 1 : -1;
+            const push = (54 - sDist) / 54;
+            dx = (dx / dist) + perpX * side * (1.2 + push);
+            dy = (dy / dist) + perpY * side * (1.2 + push);
+            const nd = Math.hypot(dx, dy) || 1;
+            const spd = getPlayerSpeed();
+            p.vx = (dx / nd) * spd;
+            p.vy = (dy / nd) * spd;
+            return;
+          }
+        }
+        const spd = getPlayerSpeed();
+        p.vx = (dx / dist) * spd;
+        p.vy = (dy / dist) * spd;
+      }
+    } else {
+      p.vx = 0; p.vy = 0;
+    }
+  }
+
+  function stepSimulation(rawDt) {
+    if (state.scene !== "play" || state.paused || state.modal) return;
+
+    const mult = (state.idleMode && state.area === "dungeon") ? state.idleSpeed : 1;
+    const steps = mult;
+    const dt = rawDt;
+
+    for (let s = 0; s < steps; s++) {
+      stepOnce(dt);
+    }
+  }
+
+  function stepOnce(dt) {
+    simTime += dt;
+    const p = state.player;
+
+    // Passive MP regeneration (faster in town, steady in dungeon)
+    const mpRegen = state.area === "town" ? 12 : 2.8;
+    if (p.mp < p.maxMp) p.mp = Math.min(p.maxMp, p.mp + mpRegen * dt);
+
+    if (p.atkTimer > 0) p.atkTimer = Math.max(0, p.atkTimer - dt);
+    if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
+    if (p.hurtTimer > 0) p.hurtTimer = Math.max(0, p.hurtTimer - dt);
+    for (const clsKey of ["warrior", "archer", "mage"]) {
+      for (let i = 0; i < 5; i++) {
+        if (p.skillCooldowns[clsKey][i] > 0) p.skillCooldowns[clsKey][i] = Math.max(0, p.skillCooldowns[clsKey][i] - dt);
+      }
+    }
+    if (p.buffs.shieldStance > 0) p.buffs.shieldStance = Math.max(0, p.buffs.shieldStance - dt);
+    if (p.buffs.fury > 0) p.buffs.fury = Math.max(0, p.buffs.fury - dt);
+    if (p.buffs.evasion > 0) p.buffs.evasion = Math.max(0, p.buffs.evasion - dt);
+
+    if (p.dashTimer > 0) {
+      p.dashTimer = Math.max(0, p.dashTimer - dt);
+      p.vx = p.dashDx * window.tune.dash_speed;
+      p.vy = p.dashDy * window.tune.dash_speed;
+    } else if (state.idleMode) {
+      runIdleAI(dt);
+    } else {
+      let mx = touchMove.x, my = touchMove.y;
+      if (keysDown.has("KeyW") || keysDown.has("ArrowUp")) my -= 1;
+      if (keysDown.has("KeyS") || keysDown.has("ArrowDown")) my += 1;
+      if (keysDown.has("KeyA") || keysDown.has("ArrowLeft")) mx -= 1;
+      if (keysDown.has("KeyD") || keysDown.has("ArrowRight")) mx += 1;
+      if (mx !== 0 || my !== 0) {
+        const len = Math.hypot(mx, my);
+        const spd = getPlayerSpeed();
+        p.vx = (mx / len) * spd;
+        p.vy = (my / len) * spd;
+        if (mx < 0) p.flipX = true;
+        if (mx > 0) p.flipX = false;
+      } else {
+        p.vx = 0; p.vy = 0;
+      }
+
+      if (keysDown.has("Space") || touchAttack) {
+        const t = findNearestTarget();
+        if (t) performAttack(t.x, t.y);
+        else performAttack();
+      }
+    }
+
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+
+    if (p.vx < -5) p.flipX = true;
+    if (p.vx > 5) p.flipX = false;
+
+    if (p.hurtTimer > 0) p.anim = "hurt";
+    else if (p.atkTimer > 0.14) { /* keep attack anim */ }
+    else if (Math.hypot(p.vx, p.vy) > 10) p.anim = "walk";
+    else p.anim = "idle";
+
+    // Bounds & Room transitions
+    const roomW = state.area === "town" ? 540 : state.dungeon.roomW;
+    const roomH = state.area === "town" ? 380 : state.dungeon.roomH;
+    const margin = 38;
+
+    if (state.area === "town") {
+      // Town room door transitions (same smooth room-to-room feel as dungeon!)
+      const midX = roomW / 2, midY = roomH / 2;
+      let movedRoom = false;
+      if (state.townRoom === "plaza") {
+        if (p.x < 36 && Math.abs(p.y - midY) < 38) { state.townRoom = "train"; p.x = roomW - 54; p.y = midY; movedRoom = true; }
+        else if (p.y < 36 && Math.abs(p.x - midX) < 38) { state.townRoom = "market"; p.x = midX; p.y = roomH - 54; movedRoom = true; }
+        else if (p.x > roomW - 36 && Math.abs(p.y - midY) < 38) { state.townRoom = "forge"; p.x = 54; p.y = midY; movedRoom = true; }
+      } else if (state.townRoom === "train") {
+        if (p.x > roomW - 36 && Math.abs(p.y - midY) < 38) { state.townRoom = "plaza"; p.x = 54; p.y = midY; movedRoom = true; }
+      } else if (state.townRoom === "market") {
+        if (p.y > roomH - 36 && Math.abs(p.x - midX) < 38) { state.townRoom = "plaza"; p.x = midX; p.y = 54; movedRoom = true; }
+      } else if (state.townRoom === "forge") {
+        if (p.x < 36 && Math.abs(p.y - midY) < 38) { state.townRoom = "plaza"; p.x = roomW - 54; p.y = midY; movedRoom = true; }
+      }
+
+      if (!movedRoom) {
+        p.x = Math.max(margin, Math.min(roomW - margin, p.x));
+        p.y = Math.max(margin, Math.min(roomH - margin, p.y));
+      }
+
+      if (state.townRoom === "train") {
+        for (const d of state.dummies) {
+          if (d.hurtTimer > 0) d.hurtTimer = Math.max(0, d.hurtTimer - dt);
+          if (d.kind === "def") {
+            if (d.atkTimer > 0) d.atkTimer -= dt;
+            if (Math.hypot(p.x - d.x, p.y - d.y) < 64 && d.atkTimer <= 0) {
+              d.atkTimer = 0.9;
+              p.anim = "block";
+              gainSkillXp("defense", 8);
+              addFloatText(p.x, p.y - 26, "BLOQUEIO +DEF", "#60a5fa");
+              playSfx("hit");
+            }
+          }
+        }
+      }
+
+      // Auto-heal in town
+      if (p.hp < p.maxHp) {
+        p.hp = Math.min(p.maxHp, p.hp + 28 * dt);
+      }
+
+      // Portal interaction (manual, in plaza)
+      if (state.townRoom === "plaza" && !state.idleMode && Math.hypot(p.x - state.townPortal.x, p.y - state.townPortal.y) < 26) {
+        state.modal = { type: "levelSelect" };
+        p.y += 42;
+      }
+    } else if (state.dungeon) {
+      const d = state.dungeon;
+      const room = d.rooms.get(d.currentKey);
+      const aliveMonsters = room.monsters.filter(m => !m.dead).length;
+      if (aliveMonsters === 0) room.cleared = true;
+
+      // Check door transitions if room cleared
+      let transitioned = false;
+      if (room.cleared) {
+        const midX = roomW / 2, midY = roomH / 2;
+        if (room.doors.n && p.y < 36 && Math.abs(p.x - midX) < 36) {
+          transitionRoom(0, -1, midX, roomH - 52); transitioned = true;
+        } else if (room.doors.s && p.y > roomH - 36 && Math.abs(p.x - midX) < 36) {
+          transitionRoom(0, 1, midX, 52); transitioned = true;
+        } else if (room.doors.w && p.x < 36 && Math.abs(p.y - midY) < 36) {
+          transitionRoom(-1, 0, roomW - 52, midY); transitioned = true;
+        } else if (room.doors.e && p.x > roomW - 36 && Math.abs(p.y - midY) < 36) {
+          transitionRoom(1, 0, 52, midY); transitioned = true;
+        }
+      }
+
+      if (!transitioned) {
+        p.x = Math.max(margin, Math.min(roomW - margin, p.x));
+        p.y = Math.max(margin, Math.min(roomH - margin, p.y));
+      }
+
+      // Chest interaction in chest, boss fallback chest, or surprise treasure room
+      if (room.chest && room.chest.warnCd > 0) room.chest.warnCd -= dt;
+      if ((room.type === "chest" || room.type === "treasure" || (room.type === "boss" && state.dungeon.bossDefeated)) && room.chest && !room.chest.opened) {
+        if (Math.hypot(p.x - room.chest.x, p.y - room.chest.y) < 36) {
+          if (room.type === "treasure") openTreasureChest(room);
+          else openBossChest(room);
+        }
+      }
+
+      // Stairs interaction (floors 1 & 2 -> descend to next floor; idle mode waits for full sweep)
+      if (room.type === "stairs" && room.cleared && room.stairs) {
+        const canDescend = !state.idleMode || isFloorSweepComplete(d);
+        if (canDescend && Math.hypot(p.x - room.stairs.x, p.y - room.stairs.y) < 28) {
+          descendFloor();
+          return;
+        }
+      }
+
+      // Stairs up interaction (floors 2 & 3 -> ascend to previous floor, manual only)
+      if (!state.idleMode && room.stairsUp && d.floor > 1) {
+        if (Math.hypot(p.x - room.stairsUp.x, p.y - room.stairsUp.y) < 28) {
+          ascendFloor();
+          return;
+        }
+      }
+
+      // Spike traps
+      if (room.traps) {
+        for (const tr of room.traps) {
+          if (tr.hurtCd > 0) tr.hurtCd -= dt;
+          const active = Math.sin(simTime * 2.2 + tr.phase) > 0.25;
+          if (active && tr.hurtCd <= 0 && p.dashTimer <= 0 && Math.hypot(p.x - tr.x, p.y - tr.y) < 18) {
+            tr.hurtCd = 1.1;
+            const trapDmg = Math.max(4, Math.round(p.maxHp * 0.08));
+            p.hp -= trapDmg;
+            p.hurtTimer = 0.16;
+            addFloatText(p.x, p.y - 26, `ARMADILHA! -${trapDmg}`, "#f87171");
+            playSfx("hurt");
+            if (p.hp <= 0) { p.hp = 0; handleDeath(); return; }
+          }
+        }
+      }
+
+      // Pick up drops
+      for (let i = room.drops.length - 1; i >= 0; i--) {
+        const dr = room.drops[i];
+        if (Math.hypot(dr.x - p.x, dr.y - p.y) < 34) {
+          if (dr.type === "gold") {
+            state.runGold += dr.amount;
+            addFloatText(p.x, p.y - 24, `+${dr.amount} Ouro`, "#fbbf24");
+          } else if (dr.type === "key") {
+            state.dungeonKeys = (state.dungeonKeys || 0) + 1;
+            addFloatText(p.x, p.y - 24, `+1 Chave`, "#fde047");
+          } else if (dr.type === "item") {
+            state.runLoot.push(dr.item);
+            addFloatText(p.x, p.y - 30, dr.item.name, dr.item.rarity === "unique" ? "#f59e0b" : "#93c5fd");
+          }
+          playSfx("coin");
+          room.drops.splice(i, 1);
+        }
+      }
+
+      // Update monsters
+      for (let i = room.monsters.length - 1; i >= 0; i--) {
+        const m = room.monsters[i];
+        if (m.dead) {
+          m.deathTimer -= dt;
+          if (m.deathTimer <= 0) room.monsters.splice(i, 1);
+          continue;
+        }
+        if (m.hurtTimer > 0) m.hurtTimer = Math.max(0, m.hurtTimer - dt);
+        if (m.atkTimer > 0) m.atkTimer -= dt;
+        if (m.stunTimer > 0) {
+          m.stunTimer -= dt;
+          m.anim = "hurt";
+          continue;
+        }
+
+        const dx = p.x - m.x;
+        const dy = p.y - m.y;
+        const dist = Math.hypot(dx, dy);
+        m.flipX = dx < 0;
+
+        if (!m.aggro) {
+          if (dist <= (m.aggroRange || 150)) {
+            m.aggro = true;
+            addFloatText(m.x, m.y - 34, "!", "#f87171");
+          } else {
+            m.anim = m.hurtTimer > 0 ? "hurt" : "idle";
+            continue;
+          }
+        }
+
+        if (m.windupTimer > 0) {
+          // Monster is winding up its attack animation from frame 0 (player can walk away, kite, or Dash to dodge!)
+          m.windupTimer -= dt;
+          m.animTimer += dt;
+          m.anim = "attack";
+          if (m.windupTimer <= 0) {
+            if (m.isMilestoneBoss && m.atkPattern === "ranged") {
+              const ang = Math.atan2(p.y - m.y, p.x - m.x);
+              for (const off of [-0.26, 0, 0.26]) {
+                const a = ang + off;
+                state.projectiles.push({
+                  from: "monster",
+                  kind: "boss_orb",
+                  x: m.x,
+                  y: m.y - 8,
+                  vx: Math.cos(a) * 260,
+                  vy: Math.sin(a) * 260,
+                  angle: a,
+                  dmg: m.dmg,
+                  life: 2.0
+                });
+              }
+              addFloatText(m.x, m.y - 44, "RAJADA SOMBRIA!", "#c084fc");
+              playSfx("shoot");
+            } else {
+              const hitDist = Math.hypot(p.x - m.x, p.y - m.y);
+              const bonuses = getCombatBonuses();
+              const reach = m.isMilestoneBoss ? 110 : (m.range + 12);
+              if (m.isMilestoneBoss) {
+                state.effects.push({ type: "aoe", vfx: "melee_whirlwind-cyclone-slash", scale: 1.5, x: m.x, y: m.y, radius: 105, life: 0.35, maxLife: 0.35 });
+              }
+              if (p.dashTimer > 0 || hitDist > reach) {
+                addFloatText(p.x, p.y - 28, "DESVIOU!", "#38bdf8");
+              } else if (Math.random() < bonuses.missChance) {
+                addFloatText(p.x, p.y - 28, "MISS!", "#38bdf8");
+              } else {
+                let reduced = Math.max(1, m.dmg - getPlayerDefense());
+                const blocked = Math.random() < bonuses.blockChance;
+                if (blocked) {
+                  reduced = Math.max(1, Math.round(reduced * 0.4));
+                  p.anim = "block";
+                }
+                p.hp -= reduced;
+                p.hurtTimer = blocked ? 0.08 : 0.16;
+                addFloatText(p.x, p.y - 28, blocked ? `BLOQUEOU! -${reduced}` : `-${reduced}`, blocked ? "#60a5fa" : "#f87171");
+                gainSkillXp("defense", blocked ? 8 : 5);
+                playSfx(blocked ? "hit" : "hurt");
+
+                // Degrade 1 random equipped armor slot durability
+                const armKey = ARMOR_SLOTS[Math.floor(Math.random() * ARMOR_SLOTS.length)];
+                if (Math.random() < 0.6) degradeItem(state.player.equipped[armKey]);
+
+                const thorns = getEnchantBonus("thorns");
+                if (thorns > 0 && !m.dead) {
+                  damageMonster(m, thorns, "defense");
+                }
+                if (p.hp <= 0) {
+                  p.hp = 0;
+                  handleDeath();
+                  return;
+                }
+              }
+            }
+          }
+        } else if (m.isMilestoneBoss && dist > 105) {
+          if (m.atkTimer <= 0) {
+            m.atkTimer = m.atkCd * 1.25;
+            m.atkPattern = "ranged";
+            m.windupTimer = 0.62;
+            m.animTimer = 0;
+            m.anim = "attack";
+          } else {
+            m.x += (dx / dist) * m.speed * dt;
+            m.y += (dy / dist) * m.speed * dt;
+            m.anim = m.hurtTimer > 0 ? "hurt" : "walk";
+          }
+        } else if (dist > m.range) {
+          m.x += (dx / dist) * m.speed * dt;
+          m.y += (dy / dist) * m.speed * dt;
+          m.anim = m.hurtTimer > 0 ? "hurt" : "walk";
+        } else {
+          if (m.atkTimer <= 0) {
+            m.atkTimer = m.atkCd;
+            m.atkPattern = "aoe";
+            m.windupTimer = m.isBoss ? 0.68 : 0.52;
+            m.animTimer = 0;
+            m.anim = "attack";
+          } else {
+            m.anim = m.hurtTimer > 0 ? "hurt" : "idle";
+          }
+        }
+      }
+    }
+
+    // Update projectiles
+    for (let i = state.projectiles.length - 1; i >= 0; i--) {
+      const pr = state.projectiles[i];
+      pr.x += pr.vx * dt;
+      pr.y += pr.vy * dt;
+      pr.life -= dt;
+      let hit = false;
+
+      if (state.area === "town" && state.townRoom === "train") {
+        for (const d of state.dummies) {
+          if (Math.hypot(d.x - pr.x, d.y - pr.y) < 28) {
+            d.hurtTimer = 0.16;
+            addFloatText(d.x, d.y - 28, `${pr.dmg}`, "#f8fafc");
+            gainSkillXp(pr.skill, 9);
+            gainSkillXp("defense", 3);
+            hit = true;
+            break;
+          }
+        }
+      } else if (state.dungeon) {
+        if (pr.from === "monster") {
+          if (Math.hypot(p.x - pr.x, p.y - pr.y) < 18) {
+            const bonuses = getCombatBonuses();
+            if (p.dashTimer > 0) {
+              addFloatText(p.x, p.y - 28, "DESVIOU!", "#38bdf8");
+            } else if (Math.random() < bonuses.missChance) {
+              addFloatText(p.x, p.y - 28, "MISS!", "#38bdf8");
+            } else {
+              let reduced = Math.max(1, pr.dmg - getPlayerDefense());
+              const blocked = Math.random() < bonuses.blockChance;
+              if (blocked) reduced = Math.max(1, Math.round(reduced * 0.4));
+              p.hp -= reduced;
+              p.hurtTimer = blocked ? 0.08 : 0.16;
+              addFloatText(p.x, p.y - 28, blocked ? `BLOQUEOU! -${reduced}` : `-${reduced}`, blocked ? "#60a5fa" : "#f87171");
+              playSfx(blocked ? "hit" : "hurt");
+              if (p.hp <= 0) { p.hp = 0; handleDeath(); return; }
+            }
+            hit = true;
+          }
+        } else {
+          const room = state.dungeon.rooms.get(state.dungeon.currentKey);
+          for (const m of room.monsters) {
+            if (m.dead) continue;
+            if (Math.hypot(m.x - pr.x, m.y - pr.y) < (m.isBoss ? 38 : 26)) {
+              if (pr.aoe) {
+                state.effects.push({ type: "aoe", x: pr.x, y: pr.y, radius: pr.aoe, life: 0.25 });
+                for (const m2 of room.monsters) {
+                  if (!m2.dead && Math.hypot(m2.x - pr.x, m2.y - pr.y) <= pr.aoe) {
+                    damageMonster(m2, pr.dmg, pr.skill, pr.extraCrit);
+                  }
+                }
+              } else {
+                damageMonster(m, pr.dmg, pr.skill, pr.extraCrit);
+              }
+              hit = true;
+              break;
+            }
+          }
+        }
+      }
+
+      if (hit || pr.life <= 0 || pr.x < 16 || pr.x > roomW - 16 || pr.y < 16 || pr.y > roomH - 16) {
+        state.projectiles.splice(i, 1);
+      }
+    }
+
+    // Update effects & floating text
+    for (let i = state.effects.length - 1; i >= 0; i--) {
+      state.effects[i].life -= dt;
+      if (state.effects[i].life <= 0) state.effects.splice(i, 1);
+    }
+    for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = state.floatingTexts[i];
+      ft.y += ft.vy * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) state.floatingTexts.splice(i, 1);
+    }
+  }
+
+  function transitionRoom(dx, dy, newX, newY) {
+    const d = state.dungeon;
+    const cur = d.rooms.get(d.currentKey);
+    const nk = `${cur.gx + dx},${cur.gy + dy}`;
+    const next = d.rooms.get(nk);
+    if (!next) return;
+    if (next.lockedByBoss) {
+      addFloatText(state.player.x, state.player.y - 30, "Derrote o Boss primeiro!", "#f87171");
+      return;
+    }
+    d.currentKey = nk;
+    next.visited = true;
+    state.player.x = newX;
+    state.player.y = newY;
+    state.projectiles = [];
+    if (next.type === "boss" && d.level % 10 === 0 && state.idleMode) {
+      state.idleMode = false;
+      state.lastNotice = `Chefe de Marco (Nv ${d.level}) exige controle manual! Modo Idle desativado.`;
+      addFloatText(state.player.x, state.player.y - 36, "MODO MANUAL EXIGIDO!", "#f59e0b");
+    }
+  }
+
+  // Rendering
+  function render() {
+    ctx.clearRect(0, 0, VIEW_W, VIEW_H);
+
+    if (state.scene === "figures") {
+      renderFiguresScene();
+      return;
+    }
+
+    const roomW = state.area === "town" ? 540 : state.dungeon ? state.dungeon.roomW : 540;
+    const roomH = state.area === "town" ? 380 : state.dungeon ? state.dungeon.roomH : 380;
+    const offsetX = Math.floor((VIEW_W - roomW) / 2);
+    const offsetY = Math.floor((VIEW_H - roomH) / 2);
+
+    ctx.fillStyle = "#0b0e14";
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    ctx.save();
+    ctx.translate(offsetX, offsetY);
+
+    if (state.area === "town") {
+      renderTown(roomW, roomH);
+    } else if (state.dungeon) {
+      renderDungeonRoom(roomW, roomH);
+    }
+
+    // Draw player (unified 0x72 class sprite: Knight / Elf / Wizard)
+    const p = state.player;
+    const tint = p.hurtTimer > 0 ? "brightness(2) saturate(2)" : null;
+    const heroEntity = p.cls === "archer" ? "hero_archer" : p.cls === "mage" ? "hero_mage" : "hero_warrior";
+    window.GameAssets.drawSprite(ctx, heroEntity, p.anim, simTime, p.x, p.y, 1.15, p.flipX, tint);
+
+    // Draw weapon badge in hand using items_sheet.png
+    const wep = p.equipped[p.cls];
+    if (wep) {
+      const handX = p.x + (p.flipX ? -22 : 10);
+      window.GameAssets.drawItemIcon(ctx, wep.col, wep.row, handX, p.y - 16, 18, wep.sheet, wep.iconSrc);
+    }
+
+    // Projectiles
+    for (const pr of state.projectiles) {
+      if (pr.kind === "arrow") {
+        window.GameAssets.drawArrow(ctx, pr.x, pr.y, pr.angle);
+      } else if (pr.kind === "boss_orb") {
+        ctx.fillStyle = "#c026d3";
+        ctx.beginPath(); ctx.arc(pr.x, pr.y, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#f5d0fe";
+        ctx.beginPath(); ctx.arc(pr.x, pr.y, 4, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillStyle = "#38bdf8";
+        ctx.beginPath();
+        ctx.arc(pr.x, pr.y, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#e0f2fe";
+        ctx.beginPath();
+        ctx.arc(pr.x, pr.y, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Effects
+    for (const ef of state.effects) {
+      if (ef.vfx) {
+        const prog = ef.maxLife ? 1 - (ef.life / ef.maxLife) : 0.5;
+        if (window.GameAssets.drawVfx(ctx, ef.vfx, prog, ef.x, ef.y, ef.scale || 1.2, ef.flipX)) continue;
+      }
+      if (ef.type === "slash") {
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        const start = ef.flipX ? Math.PI * 0.65 : -Math.PI * 0.35;
+        ctx.arc(ef.x, ef.y, 26, start, start + Math.PI * 0.7);
+        ctx.stroke();
+      } else if (ef.type === "aoe") {
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.75)";
+        ctx.fillStyle = "rgba(56, 189, 248, 0.18)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, ef.radius * (1 - ef.life * 1.5), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // Floating texts
+    ctx.font = "bold 20px monospace";
+    ctx.textAlign = "center";
+    for (const ft of state.floatingTexts) {
+      ctx.fillStyle = "rgba(0,0,0,0.75)";
+      ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+    }
+
+    ctx.restore();
+
+    // Minimap in dungeon OR town
+    if (state.area === "dungeon" && state.dungeon) {
+      renderMinimap();
+      if (state.dungeon.level === 1) {
+        const curRoom = state.dungeon.rooms.get(state.dungeon.currentKey);
+        renderTutorialBanner(getTutorialHint(state.dungeon, curRoom));
+      }
+    } else if (state.area === "town") {
+      renderTownMinimap();
+    }
+  }
+
+  function getTutorialHint(d, room) {
+    if (!d || d.level !== 1 || !room) return null;
+    if (d.floor === 3 || room.type === "boss") {
+      return "BOSS (ANDAR 3/3): Derrote o chefe para liberar o baú de recompensa!";
+    }
+    if (room.type === "treasure" && room.chest) {
+      if (room.chest.lockedByKey) {
+        return "BAÚ TRANCADO: Requer 1 Chave Dourada para abrir.";
+      }
+      return "BAÚ SURPRESA: Cuidado! 50% de chance de ser um Mímico.";
+    }
+    if (room.drops && room.drops.some((dr) => dr.type === "key")) {
+      return "CHAVE DOURADA: Pegue a chave para abrir baús trancados.";
+    }
+    if (room.type === "stairs" && room.stairs) {
+      return "ESCADA ▼: Desça ao próximo andar (no modo Auto, ele varre tudo antes).";
+    }
+    if (room.traps && room.traps.length > 0) {
+      return "ARMADILHAS: Espere os espinhos recolherem para atravessar sem levar dano!";
+    }
+    if (d.floor === 2 && room.stairsUp) {
+      return "ESCADA ▲: Você pode subir de volta ao andar anterior manualmente.";
+    }
+    if (d.floor === 1 && room.type === "start") {
+      return "TUTORIAL 1/3: Aproxime-se dos monstros (eles só atacam no campo de visão). Use WASD/joystick.";
+    }
+    return null;
+  }
+
+  function renderTutorialBanner(hint) {
+    if (!hint) return;
+    ctx.save();
+    const safeLeft = 12;
+    const safeRight = 602; // minimap starts at x = 615
+    const safeWidth = safeRight - safeLeft;
+    const padX = 12;
+    const maxTextW = safeWidth - padX * 2;
+    let fontSize = 16;
+    ctx.font = `bold ${fontSize}px monospace`;
+    const wrapLines = (text) => {
+      const words = text.split(" ");
+      const out = [];
+      let cur = "";
+      for (const w of words) {
+        const test = cur ? cur + " " + w : w;
+        if (ctx.measureText(test).width <= maxTextW || !cur) {
+          cur = test;
+        } else {
+          out.push(cur);
+          cur = w;
+        }
+      }
+      if (cur) out.push(cur);
+      return out;
+    };
+    let lines = wrapLines(hint);
+    if (lines.length > 2) {
+      fontSize = 14;
+      ctx.font = `bold ${fontSize}px monospace`;
+      lines = wrapLines(hint);
+    }
+    const maxLineW = Math.max(...lines.map((l) => ctx.measureText(l).width));
+    const bw = Math.min(safeWidth, Math.ceil(maxLineW + padX * 2));
+    const lineH = fontSize + 5;
+    const bh = lines.length * lineH + 12;
+    const bx = Math.round(safeLeft + (safeWidth - bw) / 2);
+    const by = 12;
+    ctx.fillStyle = "rgba(20, 16, 28, 0.84)";
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.strokeStyle = "#f59e0b";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(bx, by, bw, bh);
+    ctx.fillStyle = "#fef3c7";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const textCenterX = bx + bw / 2;
+    lines.forEach((line, i) => {
+      ctx.fillText(line, textCenterX, by + 6 + lineH * i + lineH / 2 + 0.5);
+    });
+    ctx.restore();
+  }
+
+  function renderTownMinimap() {
+    const rooms = [
+      { id: "plaza", gx: 0, gy: 0, col: "#7c3aed", label: "Praça" },
+      { id: "train", gx: -1, gy: 0, col: "#ca8a04", label: "Treino" },
+      { id: "market", gx: 0, gy: -1, col: "#059669", label: "Lojas" },
+      { id: "forge", gx: 1, gy: 0, col: "#dc2626", label: "Forja" }
+    ];
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.fillRect(VIEW_W - 155, 12, 143, 88);
+    ctx.strokeStyle = "#334155";
+    ctx.strokeRect(VIEW_W - 155, 12, 143, 88);
+    ctx.font = "11px monospace";
+    ctx.textAlign = "center";
+    const cx = VIEW_W - 92, cy = 62;
+    for (const r of rooms) {
+      const rx = cx + r.gx * 34;
+      const ry = cy + r.gy * 26;
+      ctx.fillStyle = r.col;
+      ctx.fillRect(rx - 14, ry - 9, 28, 18);
+      if (state.townRoom === r.id) {
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(rx - 14, ry - 9, 28, 18);
+      }
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillText(r.label, rx, ry + 3);
+    }
+    ctx.restore();
+  }
+
+  function renderTown(w, h) {
+    const T = window.TileMap.TILE;
+    const cols = Math.ceil(w / T);
+    const rows = Math.ceil(h / T);
+    const tr = state.townRoom;
+
+    // 1. Unified Raven Forest outdoor tilemap across all 4 Town rooms
+    for (let gy = 0; gy < rows; gy++) {
+      for (let gx = 0; gx < cols; gx++) {
+        const px = gx * T;
+        const py = gy * T;
+        const v = Math.floor(window.TileMap.hash(gx, gy) * 4);
+
+        if (tr === "train") {
+          const isArena = (gx >= 3 && gx <= cols - 4 && gy >= 3 && gy <= rows - 3);
+          const isEastPath = (gx >= cols - 4 && Math.abs(gy - 5) <= 1);
+          ctx.drawImage((isArena || isEastPath) ? window.TileMap.getDirtTile(v) : window.TileMap.getGrassTile(v), px, py);
+        } else if (tr === "market") {
+          const isMarketYard = (gx >= 3 && gx <= cols - 4 && gy >= 4 && gy <= rows - 3);
+          const isSouthPath = (Math.abs(gx - 8) <= 1 && gy >= rows - 4);
+          if (isSouthPath) {
+            ctx.drawImage(window.TileMap.getDirtTile(v), px, py);
+          } else if (isMarketYard) {
+            ctx.drawImage(window.TileMap.getCobbleTile(v), px, py);
+          } else {
+            ctx.drawImage(window.TileMap.getGrassTile(v), px, py);
+          }
+        } else if (tr === "forge") {
+          const isForgeYard = (gx >= 5 && gx <= cols - 5 && gy >= 4 && gy <= rows - 3);
+          const isWestPath = (gx <= 5 && Math.abs(gy - 5) <= 1);
+          if (isWestPath) {
+            ctx.drawImage(window.TileMap.getDirtTile(v), px, py);
+          } else if (isForgeYard) {
+            ctx.drawImage(window.TileMap.getCobbleTile(v), px, py);
+          } else {
+            ctx.drawImage(window.TileMap.getGrassTile(v), px, py);
+          }
+        } else {
+          // Plaza: organic Raven Forest dirt paths + rich green forest grass
+          const distPortal = Math.hypot(gx - 8, gy - 5);
+          const isRoad = (Math.abs(gx - 8) <= 1 && gy <= 7) || (Math.abs(gy - 5) <= 1) || (distPortal < 2.2);
+          ctx.drawImage(isRoad ? window.TileMap.getDirtTile(v) : window.TileMap.getGrassTile(v), px, py);
+        }
+      }
+    }
+
+    // Clean rustic road marker between Town areas (lightweight, no heavy box)
+    const drawTownDoor = (dx, dy, dw, dh, lbl, lx, ly) => {
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      const horiz = dw > dh;
+
+      // Subtle wooden stepping planks
+      ctx.fillStyle = "rgba(18, 24, 20, 0.28)";
+      ctx.fillRect(Math.round(dx - 1), Math.round(dy - 1), Math.round(dw + 2), Math.round(dh + 2));
+      ctx.fillStyle = "#6b4226";
+      ctx.fillRect(Math.round(dx), Math.round(dy), Math.round(dw), Math.round(dh));
+      ctx.fillStyle = "#8c5a37";
+      ctx.fillRect(Math.round(dx + 2), Math.round(dy + 2), Math.round(dw - 4), Math.round(dh - 4));
+
+      ctx.fillStyle = "#472a16";
+      if (horiz) {
+        for (let sx = dx + 12; sx < dx + dw - 6; sx += 12) {
+          ctx.fillRect(Math.round(sx), Math.round(dy + 2), 2, Math.round(dh - 4));
+        }
+      } else {
+        for (let sy = dy + 12; sy < dy + dh - 6; sy += 12) {
+          ctx.fillRect(Math.round(dx + 2), Math.round(sy), Math.round(dw - 4), 2);
+        }
+      }
+
+      // Clean floating label with crisp drop shadow (no heavy plaque)
+      ctx.font = "bold 17px monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "rgba(15, 12, 10, 0.85)";
+      ctx.fillText(lbl, Math.round(lx) + 1, Math.round(ly) + 1);
+      ctx.fillStyle = "#fef3c7";
+      ctx.fillText(lbl, Math.round(lx), Math.round(ly));
+      ctx.restore();
+    };
+
+    const drawAreaTitle = (title) => {
+      ctx.save();
+      ctx.font = "bold 18px monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "rgba(15, 12, 10, 0.85)";
+      ctx.fillText(title, w / 2 + 1, 40);
+      ctx.fillStyle = "#fef08a";
+      ctx.fillText(title, w / 2, 39);
+      ctx.restore();
+    };
+
+    if (tr === "plaza") {
+      // Decorative forest pond in lower-right (clean, minimal)
+      window.TileMap.drawWater(ctx, 376, 252, 122, 86, simTime);
+      window.TileMap.drawBridge(ctx, 360, 268, 2);
+      window.TileMap.drawReeds(ctx, 486, 330, true);
+
+      // Perimeter wooden fences
+      window.TileMap.drawFence(ctx, 42, 6, 7);
+      window.TileMap.drawFence(ctx, 310, 6, 7);
+      window.TileMap.drawFence(ctx, 42, h - 28, 16);
+
+      drawTownDoor(0, h / 2 - 28, 24, 56, "← Treino", 54, h / 2);
+      drawTownDoor(w / 2 - 28, 0, 56, 24, "↑ Lojas", w / 2, 38);
+      drawTownDoor(w - 24, h / 2 - 28, 24, 56, "Forja →", w - 54, h / 2);
+
+      // 4 corner trees for breathing room
+      window.TileMap.drawTree(ctx, 64, 86, "green");
+      window.TileMap.drawTree(ctx, 476, 86, "autumn");
+      window.TileMap.drawTree(ctx, 56, 326, "dry1");
+      window.TileMap.drawTree(ctx, 496, 340, "green");
+
+      // Camp corner (tent + campfire only)
+      window.TileMap.drawTent(ctx, 118, 276, false);
+      window.TileMap.drawCampfire(ctx, 198, 304, simTime);
+
+      // Minimal natural accents
+      window.TileMap.drawRock(ctx, 74, 134, true);
+      window.TileMap.drawFlower(ctx, 164, 122, "sunflower");
+      window.TileMap.drawFlower(ctx, 374, 128, "pink");
+
+      // Dungeon Portal in center-top of Plaza
+      const px = state.townPortal.x, py = state.townPortal.y;
+      if (!window.GameAssets.drawPortal(ctx, px, py, simTime)) {
+        ctx.fillStyle = "#4b5563";
+        ctx.beginPath(); ctx.arc(px, py, 34, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#9ca3af"; ctx.lineWidth = 2; ctx.stroke();
+        const pulse = 22 + Math.sin(simTime * 4) * 3;
+        ctx.fillStyle = "rgba(139, 92, 246, 0.40)";
+        ctx.beginPath(); ctx.arc(px, py, pulse + 8, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#7c3aed";
+        ctx.beginPath(); ctx.arc(px, py, pulse, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#ddd6fe"; ctx.lineWidth = 2; ctx.stroke();
+      }
+      ctx.fillStyle = "#f5f3ff";
+      ctx.font = "bold 18px monospace"; ctx.textAlign = "center";
+      ctx.fillText(`PORTAL MASMORRA`, px, py - 46);
+      ctx.fillStyle = "#c4b5fd";
+      ctx.font = "11px monospace";
+      ctx.fillText(`Nível ${state.selectedLevel}`, px, py + 42);
+    } else if (tr === "train") {
+      // Clean outdoor training yard
+      window.TileMap.drawFence(ctx, 38, 6, 16);
+      window.TileMap.drawFence(ctx, 38, h - 28, 16);
+
+      // 4 corner trees
+      window.TileMap.drawTree(ctx, 56, 84, "green");
+      window.TileMap.drawTree(ctx, 484, 84, "autumn");
+      window.TileMap.drawTree(ctx, 56, 324, "autumn");
+      window.TileMap.drawTree(ctx, 484, 324, "green");
+
+      // Subtle banners flanking the Training Master (260, 105) + 2 supply crates
+      window.TileMap.drawDungeonBanner(ctx, 206, 68, 0, simTime);
+      window.TileMap.drawDungeonBanner(ctx, 314, 68, 1, simTime);
+      window.TileMap.drawCrate(ctx, 118, 304);
+      window.TileMap.drawCrate(ctx, 140, 312);
+
+      drawTownDoor(w - 24, h / 2 - 28, 24, 56, "Praça →", w - 54, h / 2);
+      drawAreaTitle("CAMPO DE TREINAMENTO");
+
+      for (const d of state.dummies) {
+        ctx.save();
+        if (d.hurtTimer > 0) ctx.translate((Math.random() - 0.5) * 4, 0);
+        ctx.fillStyle = "rgba(0,0,0,0.35)";
+        ctx.beginPath(); ctx.ellipse(d.x, d.y + 14, 16, 6, 0, 0, Math.PI * 2); ctx.fill();
+        const dummySrc = d.kind === "def" ? "assets/dummy_v2/dummy_def.png" : "assets/dummy_v2/dummy_atk.png";
+        window.GameAssets.drawItemIcon(ctx, 0, 0, d.x - 20, d.y - 34, 42, null, dummySrc);
+        ctx.restore();
+        ctx.font = "bold 17px monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "rgba(15, 12, 10, 0.85)";
+        ctx.fillText(d.name, d.x + 1, d.y + 29);
+        ctx.fillStyle = d.kind === "def" ? "#93c5fd" : "#fef3c7";
+        ctx.fillText(d.name, d.x, d.y + 28);
+      }
+    } else if (tr === "market") {
+      // Clean village market square
+      window.TileMap.drawFence(ctx, 38, 6, 16);
+      window.TileMap.drawFence(ctx, 38, h - 28, 7);
+      window.TileMap.drawFence(ctx, 310, h - 28, 7);
+
+      // 2 village houses behind the stalls
+      window.TileMap.drawHouse(ctx, 155, 78, false);
+      window.TileMap.drawHouse(ctx, 385, 78, true);
+
+      // 2 trees at lower corners + 2 crates beside stalls + 2 flowers
+      window.TileMap.drawTree(ctx, 56, 322, "green");
+      window.TileMap.drawTree(ctx, 484, 322, "autumn");
+      window.TileMap.drawCrate(ctx, 98, 152);
+      window.TileMap.drawCrate(ctx, 442, 152);
+      window.TileMap.drawFlower(ctx, 134, 304, "sunflower");
+      window.TileMap.drawFlower(ctx, 406, 304, "pink");
+
+      drawTownDoor(w / 2 - 28, h - 24, 56, 24, "↓ Praça", w / 2, h - 38);
+      drawAreaTitle("MERCADO DA CIDADE");
+
+      window.TileMap.drawStall(ctx, 155, 130, "Loja de Poções (B)", "#b91c1c");
+      window.GameAssets.drawItemIcon(ctx, 0, 25, 144, 120, 22);
+
+      window.TileMap.drawStall(ctx, 385, 130, "Venda de Itens (V)", "#1d4ed8");
+      window.GameAssets.drawItemIcon(ctx, 3, 0, 374, 120, 22);
+    } else if (tr === "forge") {
+      // Clean blacksmith clearing
+      window.TileMap.drawFence(ctx, 38, 6, 16);
+      window.TileMap.drawFence(ctx, 38, h - 28, 16);
+
+      // Blacksmith cottage in the back
+      window.TileMap.drawHouse(ctx, 270, 74, false);
+
+      // 4 corner trees
+      window.TileMap.drawTree(ctx, 58, 86, "green");
+      window.TileMap.drawTree(ctx, 482, 86, "autumn");
+      window.TileMap.drawTree(ctx, 58, 324, "dry1");
+      window.TileMap.drawTree(ctx, 482, 324, "green");
+
+      // Minimal workshop props: 2 crates + 1 rock
+      window.TileMap.drawCrate(ctx, 356, 178);
+      window.TileMap.drawCrate(ctx, 374, 192);
+      window.TileMap.drawRock(ctx, 132, 298, false);
+
+      // Forge fire + anvil (clear focal point)
+      window.TileMap.drawCampfire(ctx, 192, 198, simTime);
+      window.TileMap.drawAnvil(ctx, 270, 195);
+
+      drawTownDoor(0, h / 2 - 28, 24, 56, "← Praça", 54, h / 2);
+      drawAreaTitle("FORJA DO FERREIRO");
+    }
+
+    // Draw ONLY NPCs belonging to the current Town Room + nearest speech bubble
+    let nearestNpc = null;
+    let nearestDist = 76;
+    for (const npc of state.npcs) {
+      if (npc.room !== tr) continue;
+      window.GameAssets.drawSprite(ctx, npc.sprite, "idle", simTime, npc.x, npc.y, npc.scale, npc.x > state.player.x, null);
+      ctx.font = "bold 15px monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(15, 12, 10, 0.85)";
+      ctx.fillText(npc.name, npc.x + 1, npc.y + 23);
+      ctx.fillStyle = "#fde68a";
+      ctx.fillText(npc.name, npc.x, npc.y + 22);
+
+      const d = Math.hypot(state.player.x - npc.x, state.player.y - npc.y);
+      if (d < nearestDist) {
+        nearestDist = d;
+        nearestNpc = npc;
+      }
+    }
+    if (nearestNpc) {
+      ctx.save();
+      const padX = 10;
+      const padY = 6;
+      const maxBoxW = Math.min(360, w - 20);
+      const maxTextW = maxBoxW - padX * 2;
+      const fontSize = 15;
+      const lineH = 14;
+      ctx.font = `${fontSize}px monospace`;
+
+      const words = nearestNpc.tip.split(" ");
+      const lines = [];
+      let cur = "";
+      for (const word of words) {
+        const test = cur ? cur + " " + word : word;
+        if (ctx.measureText(test).width <= maxTextW || !cur) {
+          cur = test;
+        } else {
+          lines.push(cur);
+          cur = word;
+        }
+      }
+      if (cur) lines.push(cur);
+
+      const maxLineW = Math.max(...lines.map((l) => ctx.measureText(l).width));
+      const bw = Math.min(maxBoxW, Math.ceil(maxLineW + padX * 2));
+      const bh = lines.length * lineH + padY * 2;
+      const bx = Math.max(10, Math.min(w - bw - 10, Math.round(nearestNpc.x - bw / 2)));
+      let by = Math.round(nearestNpc.y - 34 - bh);
+      if (by < 10) by = Math.round(nearestNpc.y + 30);
+      by = Math.max(10, Math.min(h - bh - 10, by));
+
+      ctx.fillStyle = "rgba(15, 23, 42, 0.94)";
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeStyle = "#fbbf24";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(bx, by, bw, bh);
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const textCenterX = bx + bw / 2;
+      lines.forEach((line, i) => {
+        ctx.fillText(line, textCenterX, by + padY + lineH * i + lineH / 2);
+      });
+      ctx.restore();
+    }
+  }
+
+  function renderDungeonRoom(w, h) {
+    const d = state.dungeon;
+    const room = d.rooms.get(d.currentKey);
+    const T = window.TileMap.TILE;
+    const cols = Math.ceil(w / T);
+    const rows = Math.ceil(h / T);
+    const theme = room.type === "boss" ? "boss" : room.type === "chest" ? "chest" : "normal";
+
+    // 1. Dungeon stone slab floor & directional 2.5D brick walls (pixel-poem Dungeon_Tileset)
+    for (let gy = 0; gy < rows; gy++) {
+      for (let gx = 0; gx < cols; gx++) {
+        const px = gx * T;
+        const py = gy * T;
+        const v = Math.floor(window.TileMap.hash(gx + room.gx * 17, gy + room.gy * 31) * 16);
+        const isTop = gy === 0;
+        const isBot = gy === rows - 1;
+        const isLeft = gx === 0;
+        const isRight = gx === cols - 1;
+        if (isTop || isBot || isLeft || isRight) {
+          let pos = "t";
+          if (isTop && isLeft) pos = "tl";
+          else if (isTop && isRight) pos = "tr";
+          else if (isBot && isLeft) pos = "bl";
+          else if (isBot && isRight) pos = "br";
+          else if (isTop) pos = "t";
+          else if (isBot) pos = "b";
+          else if (isLeft) pos = "l";
+          else if (isRight) pos = "r";
+          ctx.drawImage(window.TileMap.getDungeonWallTile(pos, theme, v), px, py);
+        } else if (gy === 1 && gx > 0 && gx < cols - 1) {
+          // Front brick wall depth row (pixel-poem 2.5D dungeon style)
+          ctx.drawImage(window.TileMap.getDungeonWallTile("front", theme, v), px, py);
+        } else {
+          ctx.drawImage(window.TileMap.getDungeonFloorTile(v, theme), px, py);
+        }
+      }
+    }
+
+    // Cast shadow from top & left walls onto floor (2.5D Dungeon depth)
+    ctx.fillStyle = "rgba(0, 0, 0, 0.36)";
+    ctx.fillRect(T, T * 2, w - T * 2, 12);
+    ctx.fillRect(T, T * 2, 10, h - T * 3);
+
+    // Deterministic atmospheric dungeon props (cobwebs, skulls, bones, rubble, candlesticks)
+    const roomSeed = room.gx * 73 + room.gy * 137;
+    if (window.TileMap.hash(roomSeed, 1) > 0.3) window.TileMap.drawDungeonProp(ctx, "cobweb", T + 2, T * 2 + 2, simTime);
+    if (window.TileMap.hash(roomSeed, 2) > 0.35) window.TileMap.drawDungeonProp(ctx, "skull", 84, h - 56, simTime);
+    if (window.TileMap.hash(roomSeed, 3) > 0.3) window.TileMap.drawDungeonProp(ctx, "bones", w - 84, h - 56, simTime);
+    if (window.TileMap.hash(roomSeed, 4) > 0.3) window.TileMap.drawDungeonProp(ctx, "rubble", w - 76, 92, simTime);
+    window.TileMap.drawDungeonProp(ctx, "shackle", w / 2 - 105, 42, simTime);
+    window.TileMap.drawDungeonProp(ctx, "shackle", w / 2 + 105, 42, simTime);
+    if (room.type === "boss" || room.type === "chest" || room.type === "treasure") {
+      window.TileMap.drawDungeonProp(ctx, "candle", w / 2 - 70, 74, simTime);
+      window.TileMap.drawDungeonProp(ctx, "candle", w / 2 + 70, 74, simTime);
+    }
+
+    // Corner stone pillars
+    window.TileMap.drawDungeonPillar(ctx, 46, 52);
+    window.TileMap.drawDungeonPillar(ctx, w - 46, 52);
+    window.TileMap.drawDungeonPillar(ctx, 46, h - 42);
+    window.TileMap.drawDungeonPillar(ctx, w - 46, h - 42);
+
+    // Atmospheric vignette & Moonlighter warm floating motes
+    const vig = ctx.createRadialGradient(w / 2, h / 2, w * 0.22, w / 2, h / 2, w * 0.65);
+    vig.addColorStop(0, "rgba(0,0,0,0)");
+    vig.addColorStop(1, "rgba(0,0,0,0.45)");
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+
+    for (let i = 0; i < 10; i++) {
+      const mx = ((i * 97 + simTime * (8 + (i % 3) * 4)) % (w - 80)) + 40;
+      const my = ((i * 61 + Math.sin(simTime * 1.4 + i) * 18) % (h - 80)) + 40;
+      ctx.fillStyle = room.type === "boss" ? "rgba(251, 146, 60, 0.38)" : "rgba(125, 211, 252, 0.32)";
+      ctx.fillRect(Math.round(mx), Math.round(my), 2, 2);
+    }
+
+    // Animated wall torches & banners
+    window.TileMap.drawTorch(ctx, 110, 22, simTime);
+    window.TileMap.drawTorch(ctx, w - 110, 22, simTime);
+    const bannerIdx = room.type === "boss" ? 0 : room.type === "chest" ? 2 : 1;
+    window.TileMap.drawDungeonBanner(ctx, 155, 14, bannerIdx, simTime);
+    window.TileMap.drawDungeonBanner(ctx, w - 155, 14, bannerIdx, simTime);
+
+    // Doors (iron-bound wooden gates when locked, open stone arch when cleared)
+    const locked = !room.cleared;
+    if (room.doors.n) window.TileMap.drawDungeonDoor(ctx, w / 2 - 28, 0, 56, 30, locked, true);
+    if (room.doors.s) window.TileMap.drawDungeonDoor(ctx, w / 2 - 28, h - 30, 56, 30, locked, true);
+    if (room.doors.w) window.TileMap.drawDungeonDoor(ctx, 0, h / 2 - 28, 30, 56, locked, false);
+    if (room.doors.e) window.TileMap.drawDungeonDoor(ctx, w - 30, h / 2 - 28, 30, 56, locked, false);
+
+    // Spike traps
+    if (room.traps) {
+      for (const tr of room.traps) {
+        const active = Math.sin(simTime * 2.2 + tr.phase) > 0.25;
+        window.TileMap.drawTrap(ctx, tr.x, tr.y, active);
+      }
+    }
+
+    // Stairs to next floor (floors 1 & 2)
+    if (room.type === "stairs" && room.stairs) {
+      window.TileMap.drawStairs(ctx, room.stairs.x, room.stairs.y);
+      ctx.fillStyle = room.cleared ? "#34d399" : "#94a3b8";
+      ctx.font = "bold 17px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(room.cleared ? `DESCER ANDAR ${d.floor + 1}` : "DERROTE OS GUARDAS", room.stairs.x, room.stairs.y - 22);
+    }
+
+    // Stairs to previous floor (floors 2 & 3)
+    if (room.stairsUp && d.floor > 1) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.7)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(room.stairsUp.x, room.stairsUp.y, 20, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      window.TileMap.drawStairs(ctx, room.stairsUp.x, room.stairsUp.y);
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "bold 17px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(`▲ ANDAR ${d.floor - 1}`, room.stairsUp.x, room.stairsUp.y - 24);
+    }
+
+    // Chest in chest room, boss fallback chest, or surprise treasure room
+    if ((room.type === "chest" || room.type === "treasure" || (room.type === "boss" && state.dungeon.bossDefeated)) && room.chest && !(room.type === "treasure" && room.chest.opened && room.chest.isMimic)) {
+      const ch = room.chest;
+      window.TileMap.drawDungeonChest(ctx, ch.x, ch.y, ch.opened, room.type === "treasure", simTime);
+      ctx.fillStyle = room.type === "treasure" ? (ch.lockedByKey ? "#fbbf24" : "#67e8f9") : "#fde047";
+      ctx.font = "bold 18px monospace";
+      ctx.textAlign = "center";
+      const lbl = ch.opened
+        ? "BAÚ ABERTO"
+        : ch.lockedByKey
+        ? "BAÚ TRANCADO (1 CHAVE)"
+        : room.type === "treasure"
+        ? "BAÚ SURPRESA (MÍMICO 50%?)"
+        : "BAÚ DO BOSS (ÚNICO?)";
+      ctx.fillText(lbl, ch.x, ch.y - 24);
+    }
+
+    // Drops
+    for (const dr of room.drops) {
+      if (dr.type === "gold") {
+        window.GameAssets.drawItemIcon(ctx, 7, 32, dr.x - 10, dr.y - 10, 20);
+      } else if (dr.type === "key") {
+        window.TileMap.drawKey(ctx, dr.x, dr.y, simTime);
+      } else if (dr.type === "item") {
+        if (dr.item.rarity === "unique") {
+          ctx.fillStyle = "rgba(245, 158, 11, 0.35)";
+          ctx.beginPath(); ctx.arc(dr.x, dr.y, 16, 0, Math.PI * 2); ctx.fill();
+        }
+        window.GameAssets.drawItemIcon(ctx, dr.item.col, dr.item.row, dr.x - 12, dr.y - 12, 24, dr.item.sheet, dr.item.iconSrc);
+      }
+    }
+
+    // Monsters (with ground shadow + attack telegraph circle for dodging!)
+    for (const m of room.monsters) {
+      if (!m.dead) {
+        if (m.windupTimer > 0) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(239, 68, 68, 0.85)";
+          ctx.fillStyle = "rgba(239, 68, 68, 0.18)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(m.x, m.y, m.range + 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.fillStyle = "rgba(0,0,0,0.42)";
+        ctx.beginPath();
+        ctx.ellipse(m.x, m.y + 12, m.isBoss ? 22 : 14, m.isBoss ? 8 : 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const tint = m.hurtTimer > 0 ? "brightness(2.2)" : null;
+      const lungeX = m.windupTimer > 0 && m.windupTimer < 0.16 ? (m.flipX ? -6 : 6) : 0;
+      const animClock = m.anim === "attack" ? m.animTimer : simTime;
+      window.GameAssets.drawSprite(ctx, m.sprite, m.anim, animClock, m.x + lungeX, m.y, m.scale, m.flipX, tint);
+      if (!m.dead) {
+        const bw = m.isBoss ? 72 : 40;
+        const pct = Math.max(0, m.hp / m.maxHp);
+        ctx.fillStyle = "#111827";
+        ctx.fillRect(m.x - bw / 2, m.y - (m.isBoss ? 54 : 38), bw, 6);
+        ctx.fillStyle = m.isBoss ? "#f59e0b" : "#ef4444";
+        ctx.fillRect(m.x - bw / 2, m.y - (m.isBoss ? 54 : 38), bw * pct, 6);
+        if (m.isBoss) {
+          ctx.fillStyle = "#fde047";
+          ctx.font = "bold 17px monospace";
+          ctx.textAlign = "center";
+          ctx.fillText(m.name, m.x, m.y - 60);
+        }
+      }
+    }
+  }
+
+  function renderMinimap() {
+    const d = state.dungeon;
+    const baseX = VIEW_W - 110;
+    const baseY = 66;
+    const cell = 14;
+    const cur = d.rooms.get(d.currentKey);
+
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.fillRect(VIEW_W - 185, 12, 173, 115);
+    ctx.strokeStyle = "#334155";
+    ctx.strokeRect(VIEW_W - 185, 12, 173, 115);
+
+    for (const r of d.rooms.values()) {
+      const rx = baseX + (r.gx - cur.gx) * (cell + 3);
+      const ry = baseY + (r.gy - cur.gy) * (cell + 3);
+      if (rx < VIEW_W - 180 || rx > VIEW_W - 22 || ry < 18 || ry > 112) continue;
+
+      if (r.type === "boss") ctx.fillStyle = "#dc2626";
+      else if (r.type === "stairs") ctx.fillStyle = "#10b981";
+      else if (r.type === "chest") ctx.fillStyle = r.lockedByBoss ? "#78350f" : "#eab308";
+      else if (r.type === "treasure") ctx.fillStyle = "#06b6d4";
+      else if (r.visited) ctx.fillStyle = "#3b82f6";
+      else ctx.fillStyle = "#334155";
+
+      ctx.fillRect(rx, ry, cell, cell);
+      if (`${r.gx},${r.gy}` === d.currentKey) {
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(rx, ry, cell, cell);
+      }
+    }
+    ctx.restore();
+  }
+
+  function renderFiguresScene() {
+    ctx.fillStyle = "#111827";
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "bold 27px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("Dungeon Decent — Unidades & Monstros", VIEW_W / 2, 48);
+
+    const units = [
+      { label: "Guerreiro", entity: "hero_warrior", scale: 1.4, tint: null, item: [0, 0] },
+      { label: "Arqueiro", entity: "hero_archer", scale: 1.4, tint: null, item: [0, 4] },
+      { label: "Mago", entity: "hero_mage", scale: 1.4, tint: null, item: [15, 24] },
+      { label: "Slime", entity: "slime", scale: 1.35, tint: null, item: null },
+      { label: "Skeleton", entity: "skeleton", scale: 1.45, tint: null, item: null },
+      { label: "Orc", entity: "orc", scale: 1.35, tint: null, item: null },
+      { label: "Blood", entity: "blood_monster", scale: 1.3, tint: null, item: null },
+      { label: "Skel Mage", entity: "skeleton_mage", scale: 1.5, tint: null, item: null },
+      { label: "Demon Boss", entity: "demon", scale: 1.65, tint: null, item: null }
+    ];
+
+    const spacing = VIEW_W / (units.length + 1);
+    units.forEach((u, idx) => {
+      const ux = spacing * (idx + 1);
+      const uy = 280;
+      window.GameAssets.drawSprite(ctx, u.entity, "idle", simTime, ux, uy, u.scale, false, u.tint);
+      if (u.item) {
+        window.GameAssets.drawItemIcon(ctx, u.item[0], u.item[1], ux + 14, uy - 22, 22);
+      }
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "bold 18px monospace";
+      ctx.fillText(u.label, ux, uy + 58);
+    });
+  }
+
+  // Input listeners
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "Enter" && state.scene === "title") {
+      startGame();
+      return;
+    }
+    if (e.code === "Escape") {
+      if (state.modal) {
+        state.modal = null;
+        return;
+      }
+      if (state.scene === "play") {
+        state.paused = !state.paused;
+        return;
+      }
+    }
+    if (state.scene !== "play" || state.paused || state.modal) return;
+
+    keysDown.add(e.code);
+    if (e.code === "Digit1") switchClass("warrior");
+    if (e.code === "Digit2") switchClass("archer");
+    if (e.code === "Digit3") switchClass("mage");
+    if (e.code === "KeyQ") {
+      const order = ["warrior", "archer", "mage"];
+      switchClass(order[(order.indexOf(state.player.cls) + 1) % 3]);
+    }
+    if (e.code === "KeyE") usePotion();
+    if (e.code === "KeyT") useMpPotion();
+    if (e.code === "KeyV" && state.area === "town") state.modal = { type: "shop" };
+    if (e.code === "KeyR" && state.area === "town") state.modal = { type: "blacksmith" };
+    if (e.code === "KeyZ") useClassSkill(0);
+    if (e.code === "KeyX") useClassSkill(1);
+    if (e.code === "KeyC") useClassSkill(2);
+    if (e.code === "KeyF") useClassSkill(3);
+    if (e.code === "KeyG") useClassSkill(4);
+    if (e.code === "KeyB" && state.area === "town" && state.gold >= 15) {
+      state.gold -= 15;
+      state.potions += 1;
+      addFloatText(state.player.x, state.player.y - 24, "+1 Poção", "#4ade80");
+      playSfx("coin");
+      saveProgress();
+    }
+    if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
+      triggerDash();
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keysDown.delete(e.code);
+  });
+
+  canvas.addEventListener("mousedown", (e) => {
+    if (state.scene !== "play" || state.paused || state.modal) return;
+    const rect = canvas.getBoundingClientRect();
+    const cx = (e.clientX - rect.left) * (VIEW_W / rect.width);
+    const cy = (e.clientY - rect.top) * (VIEW_H / rect.height);
+    const roomW = state.area === "town" ? 540 : state.dungeon.roomW;
+    const roomH = state.area === "town" ? 380 : state.dungeon.roomH;
+    const ox = Math.floor((VIEW_W - roomW) / 2);
+    const oy = Math.floor((VIEW_H - roomH) / 2);
+
+    if (e.button === 2) {
+      triggerDash();
+    } else {
+      performAttack(cx - ox, cy - oy);
+    }
+  });
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  function useClassSkill(idx, targetX, targetY) {
+    const p = state.player;
+    const cls = p.cls;
+    const skList = CLASS_SKILLS[cls];
+    const sk = skList && skList[idx];
+    if (!sk) return false;
+    if (p.skillCooldowns[cls][idx] > 0) return false;
+
+    const bonuses = getCombatBonuses();
+    let cost = sk.mp;
+    if (cost > 0 && Math.random() < bonuses.manaSaveChance) {
+      cost = 0;
+      addFloatText(p.x, p.y - 46, "SEM CUSTO DE MANA!", "#c084fc");
+    }
+    if (p.mp < cost) return false;
+    p.mp -= cost;
+    p.skillCooldowns[cls][idx] = +(sk.cd * (1 - bonuses.cdrPct)).toFixed(2);
+    p.atkTimer = 0.25;
+
+    const dmg = getPlayerDamage();
+    const skillKey = cls === "warrior" ? "melee" : cls === "archer" ? "distance" : "magic";
+    const t = findNearestTarget();
+    const tx = targetX !== undefined ? targetX : (t ? t.x : p.x + (p.flipX ? -80 : 80));
+    const ty = targetY !== undefined ? targetY : (t ? t.y : p.y);
+    const angle = Math.atan2(ty - p.y, tx - p.x);
+
+    const hitInArea = (cx, cy, rad, mult, stunSec, extraCrit) => {
+      if (state.area === "town" && state.townRoom === "train") {
+        for (const d of state.dummies) {
+          if (Math.hypot(d.x - cx, d.y - cy) <= rad) {
+            d.hurtTimer = 0.2;
+            addFloatText(d.x, d.y - 28, `${Math.round(dmg * mult)}`, "#f8fafc");
+            gainSkillXp(skillKey, 12);
+          }
+        }
+      } else if (state.dungeon) {
+        const room = state.dungeon.rooms.get(state.dungeon.currentKey);
+        for (const m of room.monsters) {
+          if (!m.dead && Math.hypot(m.x - cx, m.y - cy) <= rad) {
+            if (stunSec) m.stunTimer = Math.max(m.stunTimer || 0, stunSec);
+            damageMonster(m, Math.round(dmg * mult), skillKey, extraCrit);
+          }
+        }
+      }
+    };
+
+    if (cls === "warrior") {
+      if (idx === 0) {
+        p.anim = "attack1"; playSfx("hit");
+        state.effects.push({ type: "slash", vfx: "melee_heavy-cleave", scale: 1.15, x: p.x + (p.flipX ? -28 : 28), y: p.y, flipX: p.flipX, life: 0.35, maxLife: 0.35 });
+        hitInArea(p.x + (p.flipX ? -28 : 28), p.y, 75, 1.5, 0, 0);
+      } else if (idx === 1) {
+        p.anim = "attack2"; playSfx("hit");
+        state.effects.push({ type: "aoe", vfx: "melee_whirlwind-cyclone-slash", scale: 1.4, x: p.x, y: p.y, radius: 95, life: 0.38, maxLife: 0.38 });
+        addFloatText(p.x, p.y - 34, "SPIN ATTACK!", "#facc15");
+        hitInArea(p.x, p.y, 95, 1.6, 0, 0);
+      } else if (idx === 2) {
+        p.anim = "attack1"; playSfx("hit");
+        p.x += Math.cos(angle) * 42; p.y += Math.sin(angle) * 42;
+        state.effects.push({ type: "aoe", vfx: "melee_shield-bash", scale: 1.35, x: p.x + Math.cos(angle) * 20, y: p.y + Math.sin(angle) * 20, flipX: p.flipX, radius: 80, life: 0.36, maxLife: 0.36 });
+        addFloatText(p.x, p.y - 34, "INVESTIDA!", "#fb923c");
+        hitInArea(p.x, p.y, 80, 1.4, 0.9, 0);
+      } else if (idx === 3) {
+        p.anim = "block"; playSfx("levelup");
+        p.buffs.shieldStance = 5.0;
+        state.effects.push({ type: "aoe", vfx: "holy_shield-bubble", scale: 1.05, x: p.x, y: p.y + 8, radius: 50, life: 0.5, maxLife: 0.5 });
+        addFloatText(p.x, p.y - 34, "POSTURA DE ESCUDO!", "#60a5fa");
+      } else {
+        p.anim = "attack2"; playSfx("levelup");
+        p.buffs.fury = 6.0;
+        state.effects.push({ type: "aoe", vfx: "status_berserk", scale: 1.25, x: p.x, y: p.y + 6, radius: 55, life: 0.5, maxLife: 0.5 });
+        addFloatText(p.x, p.y - 34, "FÚRIA DE GUERRA!", "#ef4444");
+      }
+    } else if (cls === "archer") {
+      if (idx === 0) {
+        p.anim = "attack1"; playSfx("shoot");
+        state.effects.push({ type: "slash", vfx: "projectiles_arrow-impact", scale: 1.1, x: p.x + Math.cos(angle) * 24, y: p.y + Math.sin(angle) * 24, flipX: p.flipX, life: 0.25, maxLife: 0.25 });
+        state.projectiles.push({ from: "player", kind: "arrow", skill: "distance", x: p.x, y: p.y - 6, vx: Math.cos(angle) * 500, vy: Math.sin(angle) * 500, angle, dmg: Math.round(dmg * 1.35), extraCrit: 0.25, radius: 10, life: 1.1 });
+      } else if (idx === 1) {
+        p.anim = "attack1"; playSfx("shoot");
+        state.effects.push({ type: "slash", vfx: "wind_wind-slash-wave", scale: 1.25, x: p.x + Math.cos(angle) * 26, y: p.y + Math.sin(angle) * 26, flipX: p.flipX, life: 0.34, maxLife: 0.34 });
+        addFloatText(p.x, p.y - 34, "MULTI-SHOT!", "#4ade80");
+        for (const off of [-0.28, 0, 0.28]) {
+          const a = angle + off;
+          state.projectiles.push({ from: "player", kind: "arrow", skill: "distance", x: p.x, y: p.y - 6, vx: Math.cos(a) * 450, vy: Math.sin(a) * 450, angle: a, dmg: Math.round(dmg * 1.15), radius: 10, life: 1.1 });
+        }
+      } else if (idx === 2) {
+        p.anim = "attack1"; playSfx("shoot");
+        state.effects.push({ type: "aoe", vfx: "wind_sonic-boom", scale: 1.15, x: tx, y: ty, flipX: p.flipX, radius: 85, life: 0.38, maxLife: 0.38 });
+        addFloatText(p.x, p.y - 34, "FLECHA PERFURANTE!", "#22d3ee");
+        hitInArea(tx, ty, 85, 1.45, 0, 0.1);
+      } else if (idx === 3) {
+        playSfx("shoot");
+        state.effects.push({ type: "aoe", vfx: "movement_dodge-roll-whoosh", scale: 1.1, x: p.x, y: p.y + 6, flipX: p.flipX, radius: 45, life: 0.32, maxLife: 0.32 });
+        p.x -= Math.cos(angle) * 52; p.y -= Math.sin(angle) * 52;
+        p.buffs.evasion = 4.0;
+        addFloatText(p.x, p.y - 34, "SALTO EVASIVO!", "#38bdf8");
+      } else {
+        p.anim = "attack2"; playSfx("shoot");
+        state.effects.push({ type: "aoe", vfx: "arcane_arcane-rain", scale: 1.35, x: tx, y: ty, radius: 105, life: 0.52, maxLife: 0.52 });
+        addFloatText(tx, ty - 28, "CHUVA DE FLECHAS!", "#facc15");
+        hitInArea(tx, ty, 105, 1.8, 0, 0.15);
+      }
+    } else {
+      if (idx === 0) {
+        p.anim = "attack2"; playSfx("shoot");
+        state.effects.push({ type: "slash", vfx: "projectiles_arcane-bolt-impact", scale: 1.0, x: p.x + Math.cos(angle) * 22, y: p.y + Math.sin(angle) * 22, life: 0.28, maxLife: 0.28 });
+        state.projectiles.push({ from: "player", kind: "orb", skill: "magic", x: p.x, y: p.y - 8, vx: Math.cos(angle) * 400, vy: Math.sin(angle) * 400, angle, dmg: Math.round(dmg * 1.35), radius: 14, aoe: 45, life: 1.2 });
+      } else if (idx === 1) {
+        p.anim = "attack2"; playSfx("shoot");
+        state.effects.push({ type: "aoe", vfx: "explosions_arcane-burst", scale: 1.6, x: p.x, y: p.y, radius: 115, life: 0.42, maxLife: 0.42 });
+        addFloatText(p.x, p.y - 34, "ENERGY BLAST!", "#38bdf8");
+        hitInArea(p.x, p.y, 115, 1.75, 0, 0);
+      } else if (idx === 2) {
+        p.anim = "attack2"; playSfx("shoot");
+        state.effects.push({ type: "aoe", vfx: "ice_frost-nova", scale: 1.35, x: p.x, y: p.y, radius: 110, life: 0.45, maxLife: 0.45 });
+        addFloatText(p.x, p.y - 34, "PRISÃO GÉLIDA!", "#67e8f9");
+        hitInArea(p.x, p.y, 110, 1.15, 1.6, 0);
+      } else if (idx === 3) {
+        playSfx("levelup");
+        const heal = Math.round(p.maxHp * 0.22);
+        p.hp = Math.min(p.maxHp, p.hp + heal);
+        state.effects.push({ type: "aoe", vfx: "arcane_mana-shield", scale: 1.1, x: p.x, y: p.y + 6, radius: 55, life: 0.5, maxLife: 0.5 });
+        addFloatText(p.x, p.y - 34, `ESCUDO MANA +${heal} HP`, "#a855f7");
+      } else {
+        p.anim = "attack2"; playSfx("unique");
+        state.effects.push({ type: "aoe", vfx: "fire_meteor-strike", scale: 1.6, x: tx, y: ty, radius: 120, life: 0.55, maxLife: 0.55 });
+        addFloatText(tx, ty - 34, "METEORO!", "#f97316");
+        hitInArea(tx, ty, 120, 2.4, 0.5, 0.1);
+      }
+    }
+    return true;
+  }
+
+  function performSpecial(targetX, targetY) {
+    return useClassSkill(1, targetX, targetY);
+  }
+
+  function triggerDash() {
+    const p = state.player;
+    if (p.dashCd > 0 || p.dashTimer > 0) return;
+    p.dashTimer = window.tune.dash_duration;
+    p.dashCd = window.tune.dash_cooldown;
+    const len = Math.hypot(p.vx, p.vy);
+    if (len > 5) {
+      p.dashDx = p.vx / len;
+      p.dashDy = p.vy / len;
+    } else {
+      p.dashDx = p.flipX ? -1 : 1;
+      p.dashDy = 0;
+    }
+  }
+
+  function startGame() {
+    state.scene = "play";
+    state.paused = false;
+    loadProgress();
+    const titleEl = document.getElementById("titleScreen");
+    if (titleEl) titleEl.style.display = "none";
+  }
+
+  // Expose window.game hooks for testability & UI
+  window.game = {
+    get scene() { return state.scene; },
+    set scene(v) { state.scene = v; },
+    state,
+    startGame,
+    enterDungeon,
+    meetsLevelReq,
+    returnToTown,
+    switchClass,
+    usePotion,
+    useMpPotion,
+    performSpecial,
+    useClassSkill,
+    CLASS_SKILLS,
+    getCombatBonuses,
+    getDamage: getPlayerDamage,
+    getDefense: getPlayerDefense,
+    getPlayerDamage,
+    getPlayerDefense,
+    getPlayerAttrs,
+    allocateAttr,
+    canEquipItem,
+    getRepairCost(item) {
+      if (!item || typeof item.dur !== "number") return 0;
+      const missing = Math.max(0, (item.maxDur || 100) - item.dur);
+      return missing === 0 ? 0 : Math.max(1, Math.ceil(missing / 3));
+    },
+    repairSlot(slotKey) {
+      const it = state.player.equipped[slotKey];
+      const cost = this.getRepairCost(it);
+      if (cost <= 0 || state.gold < cost) return false;
+      state.gold -= cost;
+      it.dur = it.maxDur || 100;
+      playSfx("coin");
+      addFloatText(state.player.x, state.player.y - 28, `${it.name} Reparado!`, "#4ade80");
+      saveProgress();
+      return true;
+    },
+    repairAll() {
+      let totalCost = 0;
+      let count = 0;
+      for (const k of Object.keys(state.player.equipped)) {
+        const it = state.player.equipped[k];
+        const c = this.getRepairCost(it);
+        if (c > 0 && state.gold >= totalCost + c) {
+          totalCost += c;
+          it.dur = it.maxDur || 100;
+          count++;
+        }
+      }
+      if (count > 0) {
+        state.gold -= totalCost;
+        playSfx("levelup");
+        addFloatText(state.player.x, state.player.y - 32, `Reparou ${count} item(ns) (-${totalCost} Ouro)`, "#4ade80");
+        saveProgress();
+      }
+      return { count, totalCost };
+    },
+    openBlacksmith() {
+      state.modal = { type: "blacksmith" };
+    },
+    toggleIdle() {
+      if (state.idleMode && state.idleTask === "dungeon") {
+        state.idleMode = false;
+        state.lastNotice = "Modo Manual ATIVADO!";
+      } else {
+        state.idleTask = "dungeon";
+        state.idleMode = true;
+        state.lastNotice = "Modo Idle Masmorra ATIVADO!";
+      }
+    },
+    setTrainTarget(sk) {
+      state.trainTarget = sk;
+      if (state.idleMode && state.idleTask === "train") {
+        const clsMap = { melee: "warrior", distance: "archer", magic: "mage" };
+        if (clsMap[sk]) switchClass(clsMap[sk]);
+      }
+    },
+    toggleIdleTrain() {
+      if (state.idleMode && state.idleTask === "train") {
+        state.idleMode = false;
+        state.lastNotice = "Treino Automático DESATIVADO!";
+      } else {
+        if (state.area === "dungeon") returnToTown(false);
+        state.idleTask = "train";
+        state.idleMode = true;
+        const clsMap = { melee: "warrior", distance: "archer", magic: "mage" };
+        if (clsMap[state.trainTarget]) switchClass(clsMap[state.trainTarget]);
+        state.lastNotice = `Treino Automático (${state.trainTarget}) ATIVADO!`;
+      }
+    },
+    setIdleSpeed(spd) {
+      if (spd > 1 && !(state.area === "dungeon" && state.idleMode)) return;
+      state.idleSpeed = spd;
+    },
+    getEquipmentStats,
+    toggleMute() {
+      muted = !muted;
+      if (window.GameMusic) window.GameMusic.setSfxMuted(muted);
+      return muted;
+    },
+    getSellPrice(item) {
+      const mult = item.rarity === "unique" ? 14 : item.rarity === "rare" ? 8 : item.rarity === "uncommon" ? 5 : 3;
+      const base = item.rarity === "unique" ? 180 : item.rarity === "rare" ? 60 : item.rarity === "uncommon" ? 25 : 10;
+      return base + ((item.atk || 0) + (item.def || 0)) * mult;
+    },
+    sellItem(invIdx) {
+      const item = state.inventory[invIdx];
+      if (!item) return 0;
+      const price = this.getSellPrice(item);
+      state.inventory.splice(invIdx, 1);
+      state.gold += price;
+      addFloatText(state.player.x, state.player.y - 26, `+${price} Ouro`, "#fbbf24");
+      playSfx("coin");
+      saveProgress();
+      return price;
+    },
+    sellByRarity(maxTier) {
+      // maxTier: 'common' or 'non_unique'
+      const keep = [];
+      let total = 0;
+      let count = 0;
+      for (const item of state.inventory) {
+        const shouldSell = maxTier === "common" ? item.rarity === "common" : item.rarity !== "unique";
+        if (shouldSell) {
+          total += this.getSellPrice(item);
+          count++;
+        } else {
+          keep.push(item);
+        }
+      }
+      if (count > 0) {
+        state.inventory = keep;
+        state.gold += total;
+        addFloatText(state.player.x, state.player.y - 28, `Vendeu ${count}: +${total} Ouro!`, "#fbbf24");
+        playSfx("coin");
+        saveProgress();
+      }
+      return { count, total };
+    },
+    buyPotion() {
+      if (state.gold < 15) return false;
+      state.gold -= 15;
+      state.potions += 1;
+      addFloatText(state.player.x, state.player.y - 24, "+1 Poção HP", "#ef4444");
+      playSfx("coin");
+      saveProgress();
+      return true;
+    },
+    buyMpPotion() {
+      if (state.gold < 15) return false;
+      state.gold -= 15;
+      state.mpPotions += 1;
+      addFloatText(state.player.x, state.player.y - 24, "+1 Poção MP", "#c084fc");
+      playSfx("coin");
+      saveProgress();
+      return true;
+    },
+    openShop() {
+      state.modal = { type: "shop" };
+    },
+    equipItem(invIdx) {
+      const item = state.inventory[invIdx];
+      if (!item) return;
+      if (!canEquipItem(item)) {
+        addFloatText(state.player.x, state.player.y - 32, `Requer ${item.reqAttr.val} ${item.reqAttr.label}!`, "#ef4444");
+        state.lastNotice = `Item Único ${item.name} requer ${item.reqAttr.val} de ${item.reqAttr.label}!`;
+        return;
+      }
+      const slot = item.slot === "weapon" ? item.weaponClass : item.slot;
+      const old = state.player.equipped[slot];
+      state.player.equipped[slot] = item;
+      state.inventory.splice(invIdx, 1);
+      if (old) state.inventory.push(old);
+      recalcMaxHp();
+      saveProgress();
+    },
+    equipBest() {
+      const score = (it) => (it.atk || 0) * 1.2 + (it.def || 0) + (it.spd || 0) * 0.25;
+      let swaps = 0;
+      const slots = Object.keys(state.player.equipped);
+      for (const slot of slots) {
+        let bestIdx = -1;
+        let bestScore = state.player.equipped[slot] ? score(state.player.equipped[slot]) : -1;
+        for (let i = 0; i < state.inventory.length; i++) {
+          const it = state.inventory[i];
+          if (!canEquipItem(it)) continue;
+          const itSlot = it.slot === "weapon" ? it.weaponClass : it.slot;
+          if (itSlot !== slot) continue;
+          const sc = score(it);
+          if (sc > bestScore) {
+            bestScore = sc;
+            bestIdx = i;
+          }
+        }
+        if (bestIdx !== -1) {
+          const old = state.player.equipped[slot];
+          state.player.equipped[slot] = state.inventory[bestIdx];
+          state.inventory.splice(bestIdx, 1);
+          if (old) state.inventory.push(old);
+          swaps++;
+        }
+      }
+      recalcMaxHp();
+      saveProgress();
+      addFloatText(state.player.x, state.player.y - 32, swaps > 0 ? `${swaps} Melhor(es) Equipado(s)!` : "Já está com os melhores!", "#4ade80");
+      if (swaps > 0) playSfx("levelup");
+      return swaps;
+    },
+    triggerDash,
+    getPlayerSpeed,
+    setTouchMove(x, y) { touchMove.x = x; touchMove.y = y; },
+    setTouchAttack(v) { touchAttack = !!v; },
+    press(key) {
+      if (key === "Enter" && state.scene === "title") startGame();
+      else if (key === "Space") performAttack();
+      else keysDown.add(key);
+    },
+    hold(key, ms) {
+      keysDown.add(key);
+      keyTimers[key] = ms / 1000;
+    },
+    step(dt) {
+      for (const k of Object.keys(keyTimers)) {
+        keyTimers[k] -= dt;
+        if (keyTimers[k] <= 0) {
+          keysDown.delete(k);
+          delete keyTimers[k];
+        }
+      }
+      stepSimulation(dt);
+      render();
+    }
+  };
+
+  function syncEnvironmentMusic() {
+    if (!window.GameMusic) return;
+    if (state.scene !== "play") return;
+    let env = "plaza";
+    if (state.area === "town") {
+      env = state.townRoom || "plaza";
+    } else if (state.dungeon) {
+      const room = state.dungeon.rooms.get(state.dungeon.currentKey);
+      if (room && room.type === "boss" && !state.dungeon.bossDefeated) {
+        env = "boss";
+      } else if (room && (room.type === "chest" || (room.type === "boss" && state.dungeon.bossDefeated))) {
+        env = "chest";
+      } else {
+        env = "dungeon";
+      }
+    }
+    window.GameMusic.setEnvironment(env);
+  }
+
+  // Unlock Web Audio soundtrack on first user gesture
+  const unlockMusicOnce = () => {
+    if (window.GameMusic) {
+      window.GameMusic.unlock();
+      syncEnvironmentMusic();
+    }
+  };
+  window.addEventListener("pointerdown", unlockMusicOnce, { passive: true });
+  window.addEventListener("keydown", unlockMusicOnce, { passive: true });
+
+  let lastTs = performance.now();
+  function loop(ts) {
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    syncEnvironmentMusic();
+    window.game.step(dt);
+    if (window.updateHUD) window.updateHUD();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();

@@ -1,0 +1,138 @@
+﻿{
+    "holy_shield-bubble":  {
+                               "fh":  88,
+                               "cols":  8,
+                               "pivotY":  84,
+                               "fw":  72,
+                               "count":  16,
+                               "rows":  2
+                           },
+    "ambient_portal-idle":  {
+                                "fh":  80,
+                                "cols":  8,
+                                "pivotY":  76,
+                                "fw":  64,
+                                "count":  24,
+                                "rows":  3
+                            },
+    "ice_frost-nova":  {
+                           "fh":  76,
+                           "cols":  8,
+                           "pivotY":  50,
+                           "fw":  120,
+                           "count":  18,
+                           "rows":  3
+                       },
+    "melee_heavy-cleave":  {
+                               "fh":  80,
+                               "cols":  8,
+                               "pivotY":  46,
+                               "fw":  96,
+                               "count":  14,
+                               "rows":  2
+                           },
+    "status_berserk":  {
+                           "fh":  64,
+                           "cols":  8,
+                           "pivotY":  61,
+                           "fw":  56,
+                           "count":  16,
+                           "rows":  2
+                       },
+    "wind_sonic-boom":  {
+                            "fh":  96,
+                            "cols":  8,
+                            "pivotY":  48,
+                            "fw":  128,
+                            "count":  16,
+                            "rows":  2
+                        },
+    "explosions_arcane-burst":  {
+                                    "fh":  72,
+                                    "cols":  8,
+                                    "pivotY":  38,
+                                    "fw":  72,
+                                    "count":  20,
+                                    "rows":  3
+                                },
+    "melee_shield-bash":  {
+                              "fh":  52,
+                              "cols":  8,
+                              "pivotY":  28,
+                              "fw":  72,
+                              "count":  16,
+                              "rows":  2
+                          },
+    "melee_whirlwind-cyclone-slash":  {
+                                          "fh":  64,
+                                          "cols":  8,
+                                          "pivotY":  34,
+                                          "fw":  96,
+                                          "count":  12,
+                                          "rows":  2
+                                      },
+    "fire_meteor-strike":  {
+                               "fh":  96,
+                               "cols":  8,
+                               "pivotY":  82,
+                               "fw":  96,
+                               "count":  26,
+                               "rows":  4
+                           },
+    "arcane_mana-shield":  {
+                               "fh":  76,
+                               "cols":  8,
+                               "pivotY":  66,
+                               "fw":  80,
+                               "count":  20,
+                               "rows":  3
+                           },
+    "arcane_arcane-rain":  {
+                               "fh":  118,
+                               "cols":  8,
+                               "pivotY":  94,
+                               "fw":  128,
+                               "count":  24,
+                               "rows":  3
+                           },
+    "arcane_portal-summon":  {
+                                 "fh":  128,
+                                 "cols":  8,
+                                 "pivotY":  108,
+                                 "fw":  108,
+                                 "count":  22,
+                                 "rows":  3
+                             },
+    "wind_wind-slash-wave":  {
+                                 "fh":  64,
+                                 "cols":  8,
+                                 "pivotY":  32,
+                                 "fw":  84,
+                                 "count":  14,
+                                 "rows":  2
+                             },
+    "projectiles_arcane-bolt-impact":  {
+                                           "fh":  64,
+                                           "cols":  8,
+                                           "pivotY":  32,
+                                           "fw":  66,
+                                           "count":  15,
+                                           "rows":  2
+                                       },
+    "projectiles_arrow-impact":  {
+                                     "fh":  32,
+                                     "cols":  8,
+                                     "pivotY":  17,
+                                     "fw":  64,
+                                     "count":  17,
+                                     "rows":  3
+                                 },
+    "movement_dodge-roll-whoosh":  {
+                                       "fh":  58,
+                                       "cols":  8,
+                                       "pivotY":  46,
+                                       "fw":  78,
+                                       "count":  10,
+                                       "rows":  2
+                                   }
+}

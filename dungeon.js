@@ -1,0 +1,728 @@
+// Procedural Dungeon Generator & Loot Tables
+(function () {
+  const ROOM_W = 540;
+  const ROOM_H = 380;
+
+  const ITEM_POOL = {
+    sword: [
+      { name: "Espada de Ferro", col: 0, row: 0, atk: 4, def: 0, rarity: "common" },
+      { name: "Lâmina de Aço", col: 1, row: 0, atk: 7, def: 1, rarity: "uncommon" },
+      { name: "Espada Rubi", col: 3, row: 0, atk: 12, def: 2, rarity: "rare" },
+      { name: "Lâmina do Demônio", col: 16, row: 0, atk: 22, def: 5, rarity: "unique" }
+    ],
+    bow: [
+      { name: "Arco de Caça", iconSrc: "assets/bows_v2/bow_0.png", col: 0, row: 4, atk: 4, def: 0, rarity: "common" },
+      { name: "Arco Composto", iconSrc: "assets/bows_v2/bow_1.png", col: 1, row: 4, atk: 8, def: 0, rarity: "uncommon" },
+      { name: "Arco Élfico", iconSrc: "assets/bows_v2/bow_2.png", col: 2, row: 4, atk: 13, def: 1, rarity: "rare" },
+      { name: "Arco Eclipse", iconSrc: "assets/bows_v2/bow_3.png", col: 3, row: 4, atk: 24, def: 3, rarity: "unique" }
+    ],
+    staff: [
+      { name: "Cajado de Carvalho", col: 15, row: 24, atk: 5, def: 0, rarity: "common" },
+      { name: "Cajado Arcano", col: 16, row: 24, atk: 9, def: 1, rarity: "uncommon" },
+      { name: "Cetro Flamejante", col: 18, row: 24, atk: 15, def: 2, rarity: "rare" },
+      { name: "Cajado do Abismo", col: 20, row: 24, atk: 26, def: 4, rarity: "unique" }
+    ],
+    armor: [
+      { name: "Peitoral de Couro", sheet: "equip", col: 6, row: 4, atk: 0, def: 3, rarity: "common" },
+      { name: "Cota de Malha", sheet: "equip", col: 4, row: 5, atk: 1, def: 6, rarity: "uncommon" },
+      { name: "Armadura Real", sheet: "equip", col: 10, row: 5, atk: 2, def: 10, rarity: "rare" },
+      { name: "Égide Sangrenta", sheet: "equip", col: 1, row: 7, atk: 5, def: 18, rarity: "unique" }
+    ],
+    helmet: [
+      { name: "Elmo de Ferro", sheet: "equip", col: 0, row: 0, atk: 0, def: 2, rarity: "common" },
+      { name: "Elmo de Aço", sheet: "equip", col: 3, row: 0, atk: 0, def: 4, rarity: "uncommon" },
+      { name: "Elmo do Cavaleiro", sheet: "equip", col: 7, row: 0, atk: 1, def: 7, rarity: "rare" },
+      { name: "Coroa Demoníaca", sheet: "equip", col: 8, row: 1, atk: 4, def: 13, rarity: "unique" }
+    ],
+    legs: [
+      { name: "Calças de Couro", col: 2, row: 7, atk: 0, def: 2, rarity: "common" },
+      { name: "Perneiras de Aço", col: 3, row: 7, atk: 0, def: 5, rarity: "uncommon" },
+      { name: "Grevas Reais", col: 4, row: 7, atk: 1, def: 8, rarity: "rare" },
+      { name: "Grevas do Abismo", col: 5, row: 7, atk: 3, def: 14, rarity: "unique" }
+    ],
+    boots: [
+      { name: "Botas de Couro", sheet: "equip", col: 8, row: 2, atk: 0, def: 1, spd: 8, rarity: "common" },
+      { name: "Botas Reforçadas", sheet: "equip", col: 9, row: 2, atk: 0, def: 3, spd: 14, rarity: "uncommon" },
+      { name: "Botas Rúnicas", sheet: "equip", col: 11, row: 2, atk: 1, def: 5, spd: 22, rarity: "rare" },
+      { name: "Botas das Sombras", sheet: "equip", col: 2, row: 3, atk: 3, def: 9, spd: 34, rarity: "unique" }
+    ],
+    shield: [
+      { name: "Escudo de Madeira", col: 16, row: 5, atk: 0, def: 2, rarity: "common" },
+      { name: "Escudo de Aço", col: 17, row: 5, atk: 0, def: 5, rarity: "uncommon" },
+      { name: "Escudo Rubi", col: 18, row: 5, atk: 1, def: 9, rarity: "rare" },
+      { name: "Baluarte Único", col: 19, row: 5, atk: 4, def: 16, rarity: "unique" }
+    ],
+    gloves: [
+      { name: "Luvas de Couro", sheet: "gloves", col: 0, row: 0, atk: 1, def: 1, rarity: "common" },
+      { name: "Manoplas de Ferro", sheet: "gloves", col: 1, row: 0, atk: 2, def: 3, rarity: "uncommon" },
+      { name: "Luvas Rúnicas", sheet: "gloves", col: 2, row: 0, atk: 4, def: 5, rarity: "rare" },
+      { name: "Garras do Abismo", sheet: "gloves", col: 3, row: 0, atk: 8, def: 9, rarity: "unique" }
+    ],
+    ring: [
+      { name: "Anel de Bronze", sheet: "equip", col: 4, row: 3, atk: 1, def: 1, rarity: "common" },
+      { name: "Anel de Prata", sheet: "equip", col: 5, row: 3, atk: 3, def: 2, rarity: "uncommon" },
+      { name: "Anel de Safira", sheet: "equip", col: 6, row: 3, atk: 6, def: 4, rarity: "rare" },
+      { name: "Anel do Soberano", sheet: "equip", col: 7, row: 3, atk: 12, def: 8, rarity: "unique" }
+    ],
+    necklace: [
+      { name: "Amuleto Simples", sheet: "equip", col: 4, row: 1, atk: 1, def: 1, rarity: "common" },
+      { name: "Colar Rúnico", sheet: "equip", col: 5, row: 1, atk: 3, def: 3, rarity: "uncommon" },
+      { name: "Amuleto Real", sheet: "equip", col: 6, row: 1, atk: 5, def: 5, rarity: "rare" },
+      { name: "Coração Demoníaco", sheet: "equip", col: 7, row: 1, atk: 10, def: 10, rarity: "unique" }
+    ]
+  };
+
+  const ENCHANT_POOL = [
+    { id: "lifesteal", name: "Sanguinário", desc: "+8% Roubo de Vida", stat: "lifesteal", val: 0.08 },
+    { id: "crit", name: "Crítico", desc: "+12% Chance Crítico (1.75x)", stat: "crit", val: 0.12 },
+    { id: "mana", name: "Arcano", desc: "+3 Mana por golpe", stat: "manaOnHit", val: 3 },
+    { id: "thorns", name: "Espinhoso", desc: "Reflete 5 de dano", stat: "thorns", val: 5 },
+    { id: "greed", name: "Ganância", desc: "+25% Ouro nos drops", stat: "goldBonus", val: 0.25 }
+  ];
+
+  function getUniqueChance(level) {
+    const base = window.tune.base_unique_chance;
+    const perLv = window.tune.unique_chance_per_level;
+    return Math.min(0.65, base + (level - 1) * perLv);
+  }
+
+  const ARSENAL_DIR = "assets/rpg_arsenal/Icons_no_background/";
+  const UNIQUE_ARSENAL_ICONS = {
+    sword: `${ARSENAL_DIR}swords/rpg_icons49.png`,
+    bow: "assets/bows_v2/bow_3.png",
+    staff: `${ARSENAL_DIR}staffs/rpg_icons79.png`,
+    ring: `${ARSENAL_DIR}rings_and_necklaces/rpg_icons13.png`,
+    necklace: `${ARSENAL_DIR}rings_and_necklaces/rpg_icons17.png`
+  };
+
+  function buildItemFromTemplate(cat, level, tier, forceEnchant) {
+    const pool = ITEM_POOL[cat];
+    const template = pool[tier];
+    const isWeapon = cat === "sword" || cat === "bow" || cat === "staff";
+    const levelBonus = Math.floor((level - 1) * (tier === 3 ? 3 : 1.5));
+
+    const enchantChance = forceEnchant ? 1.0 : (tier === 3 ? 0.65 : Math.min(0.45, 0.08 + level * 0.03 + tier * 0.06));
+    const enchant = Math.random() < enchantChance
+      ? ENCHANT_POOL[Math.floor(Math.random() * ENCHANT_POOL.length)]
+      : null;
+
+    const maxDur = tier === 3 ? 220 : tier === 2 ? 170 : tier === 1 ? 130 : 100;
+    const iconSrc = (tier === 3 && UNIQUE_ARSENAL_ICONS[cat]) ? UNIQUE_ARSENAL_ICONS[cat] : (template.iconSrc || null);
+    let reqAttr = null;
+    if (tier === 3) {
+      if (cat === "sword") reqAttr = { attr: "str", label: "FOR", val: 12 + level * 2 };
+      else if (cat === "bow") reqAttr = { attr: "dex", label: "DES", val: 12 + level * 2 };
+      else if (cat === "staff") reqAttr = { attr: "int", label: "INT", val: 12 + level * 2 };
+      else if (cat === "boots" || cat === "gloves") reqAttr = { attr: "dex", label: "DES", val: 10 + level * 2 };
+      else if (cat === "ring") reqAttr = { attr: "luck", label: "SOR", val: 10 + level * 2 };
+      else if (cat === "necklace") reqAttr = { attr: "wis", label: "SAB", val: 10 + level * 2 };
+      else reqAttr = { attr: "con", label: "CON", val: 10 + level * 2 };
+    }
+    return {
+      id: "item_" + Date.now() + "_" + Math.floor(Math.random() * 9999),
+      slot: isWeapon ? "weapon" : cat,
+      weaponClass: cat === "sword" ? "warrior" : cat === "bow" ? "archer" : cat === "staff" ? "mage" : null,
+      name: template.name + (level > 1 && tier >= 2 ? ` +${level - 1}` : "") + (enchant ? ` [${enchant.name}]` : ""),
+      col: template.col,
+      row: template.row,
+      sheet: template.sheet || "items",
+      iconSrc,
+      reqAttr,
+      atk: template.atk + (isWeapon ? levelBonus : Math.floor(levelBonus * 0.3)),
+      def: template.def + (!isWeapon ? levelBonus : Math.floor(levelBonus * 0.2)),
+      spd: template.spd || 0,
+      dur: maxDur,
+      maxDur,
+      enchant: enchant ? { ...enchant } : null,
+      rarity: template.rarity,
+      level: level
+    };
+  }
+
+  function rollLootItem(level, fromBossChest, opts = {}) {
+    // Mobs comuns e baus normais nunca dropam itens unicos;
+    // Bau Pos-Boss usa getUniqueChance(level) (harmonizado com o drop garantido do Boss de marco a cada 10 niveis)
+    if (fromBossChest && Math.random() < getUniqueChance(level)) {
+      return rollUniqueEnchantedItem(
+        level,
+        opts.dominantClass || "warrior",
+        opts.lastUniqueSlot || null,
+        false
+      );
+    }
+    const categories = ["sword", "bow", "staff", "armor", "helmet", "boots", "shield", "legs", "gloves", "ring", "necklace"];
+    const cat = categories[Math.floor(Math.random() * categories.length)];
+    const r = Math.random();
+    let tier = 0;
+    if (r < Math.min(0.40, 0.12 + level * 0.04)) {
+      tier = 2; // Rare
+    } else if (r < 0.58) {
+      tier = 1; // Uncommon
+    } else {
+      tier = 0; // Common
+    }
+    return buildItemFromTemplate(cat, level, tier, false);
+  }
+
+  function rollUniqueEnchantedItem(level, dominantClass = "warrior", lastUniqueSlot = null, forceEnchant = true) {
+    const slotGroups = ["weapon", "helmet", "armor", "legs", "boots", "shield", "gloves", "ring", "necklace"]
+      .filter((s) => s !== lastUniqueSlot);
+    const chosenSlot = slotGroups[Math.floor(Math.random() * slotGroups.length)];
+
+    let cat = chosenSlot;
+    if (chosenSlot === "weapon") {
+      const domCat = dominantClass === "archer" ? "bow" : dominantClass === "mage" ? "staff" : "sword";
+      const others = ["sword", "bow", "staff"].filter((c) => c !== domCat);
+      // +50% de chance a mais de dropar arma compativel com a classe mais jogada (75% vs 12.5%/12.5%)
+      cat = Math.random() < 0.75 ? domCat : others[Math.floor(Math.random() * others.length)];
+    }
+    return buildItemFromTemplate(cat, level, 3, forceEnchant);
+  }
+
+  function makeMonster(kind, level, x, y, isBoss) {
+    const hpScale = Math.pow(window.tune.monster_hp_scale, level - 1);
+    const dmgScale = Math.pow(window.tune.monster_dmg_scale, level - 1);
+
+    const defs = {
+      slime: {
+        name: "Slime",
+        sprite: "slime",
+        hp: 42,
+        dmg: 8,
+        speed: 68,
+        range: 38,
+        atkCd: 1.25,
+        xp: 16,
+        gold: 9,
+        scale: 1.25
+      },
+      skeleton: {
+        name: "Skeleton",
+        sprite: "skeleton",
+        hp: 60,
+        dmg: 12,
+        speed: 88,
+        range: 42,
+        atkCd: 1.15,
+        xp: 22,
+        gold: 14,
+        scale: 1.45
+      },
+      orc: {
+        name: "Orc Guerreiro",
+        sprite: "orc",
+        hp: 86,
+        dmg: 15,
+        speed: 80,
+        range: 44,
+        atkCd: 1.15,
+        xp: 30,
+        gold: 18,
+        scale: 1.35
+      },
+      blood_monster: {
+        name: "Blood Monster",
+        sprite: "blood_monster",
+        hp: 104,
+        dmg: 18,
+        speed: 96,
+        range: 46,
+        atkCd: 1.05,
+        xp: 36,
+        gold: 22,
+        scale: 1.25
+      },
+      mimic: {
+        name: "Baú Mímico",
+        sprite: "blood_monster",
+        hp: 145,
+        dmg: 22,
+        speed: 102,
+        range: 48,
+        atkCd: 0.95,
+        xp: 65,
+        gold: 65,
+        scale: 1.38
+      },
+      skeleton_mage: {
+        name: "Skeleton Mage",
+        sprite: "skeleton_mage",
+        hp: 95,
+        dmg: 22,
+        speed: 84,
+        range: 56,
+        atkCd: 1.0,
+        xp: 42,
+        gold: 26,
+        scale: 1.5
+      },
+      demon: {
+        name: isBoss ? (level % 10 === 0 ? "Guardião Abissal (Boss Único)" : "Demon Lord (Boss)") : "Demon",
+        sprite: "demon",
+        hp: isBoss ? (level % 10 === 0 ? 580 : 290) : 145,
+        dmg: isBoss ? (level % 10 === 0 ? 28 : 29) : 22,
+        speed: isBoss ? (level % 10 === 0 ? 78 : 86) : 88,
+        range: isBoss ? (level % 10 === 0 ? 85 : 68) : 52,
+        atkCd: isBoss ? 1.05 : 1.05,
+        xp: isBoss ? (level % 10 === 0 ? 260 : 120) : 52,
+        gold: isBoss ? (level % 10 === 0 ? 200 : 95) : 36,
+        scale: isBoss ? (level % 10 === 0 ? 2.35 : 1.75) : 1.35
+      }
+    };
+
+    const isMilestoneBoss = !!(isBoss && level % 10 === 0);
+    const d = defs[kind];
+    const maxHp = Math.round(d.hp * hpScale);
+    return {
+      id: "m_" + Math.random().toString(36).slice(2, 9),
+      kind,
+      name: d.name,
+      sprite: d.sprite,
+      isBoss: !!isBoss,
+      isMilestoneBoss,
+      aggro: false,
+      aggroRange: isBoss ? 220 : 150,
+      x,
+      y,
+      hp: maxHp,
+      maxHp,
+      dmg: Math.round(d.dmg * dmgScale),
+      speed: d.speed + Math.min(35, (level - 1) * 3),
+      range: d.range,
+      atkCd: d.atkCd,
+      atkTimer: 0.4 + Math.random() * 0.5,
+      anim: "idle",
+      animTimer: 0,
+      hurtTimer: 0,
+      dead: false,
+      deathTimer: 0,
+      flipX: false,
+      xp: Math.round(d.xp * (1 + (level - 1) * 0.25)),
+      gold: Math.round(d.gold * (1 + (level - 1) * 0.30)),
+      scale: d.scale
+    };
+  }
+
+  function generateTutorialDungeon(floor) {
+    const rooms = new Map();
+    const key = (gx, gy) => `${gx},${gy}`;
+    const makeRoom = (gx, gy, type, opts = {}) => ({
+      gx,
+      gy,
+      type,
+      cleared: opts.cleared ?? false,
+      visited: opts.visited ?? false,
+      lockedByBoss: opts.lockedByBoss ?? false,
+      doors: opts.doors || { n: false, s: false, e: false, w: false },
+      monsters: opts.monsters || [],
+      drops: opts.drops || [],
+      traps: opts.traps || [],
+      chest: opts.chest || null,
+      stairs: opts.stairs || null,
+      stairsUp: opts.stairsUp || null
+    });
+
+    if (floor === 1) {
+      // Sala inicial limpa (0,0)
+      rooms.set(key(0, 0), makeRoom(0, 0, "start", {
+        cleared: true,
+        visited: true,
+        doors: { n: false, s: false, e: true, w: false }
+      }));
+
+      // Sala de combate fácil (1,0) com chave dourada garantida no chão
+      rooms.set(key(1, 0), makeRoom(1, 0, "combat", {
+        doors: { n: false, s: false, e: true, w: true },
+        monsters: [
+          makeMonster("slime", 1, ROOM_W / 2 + 40, ROOM_H / 2 - 40, false),
+          makeMonster("slime", 1, ROOM_W / 2 + 95, ROOM_H / 2 + 35, false)
+        ],
+        drops: [
+          { type: "key", x: ROOM_W / 2 + 65, y: ROOM_H / 2 + 30 }
+        ]
+      }));
+
+      // Sala de armadilhas de espinhos (2,0) + monstro leve
+      rooms.set(key(2, 0), makeRoom(2, 0, "combat", {
+        doors: { n: false, s: false, e: true, w: true },
+        monsters: [
+          makeMonster("slime", 1, ROOM_W - 135, ROOM_H / 2, false)
+        ],
+        traps: [
+          { x: ROOM_W / 2 - 70, y: ROOM_H / 2 - 55, phase: 0, hurtCd: 0 },
+          { x: ROOM_W / 2 - 70, y: ROOM_H / 2 + 55, phase: 0, hurtCd: 0 },
+          { x: ROOM_W / 2 + 10, y: ROOM_H / 2, phase: 1.4, hurtCd: 0 }
+        ]
+      }));
+
+      // Sala com escada de descida (3,0)
+      rooms.set(key(3, 0), makeRoom(3, 0, "stairs", {
+        doors: { n: false, s: false, e: false, w: true },
+        monsters: [
+          makeMonster("slime", 1, ROOM_W / 2 + 80, ROOM_H / 2 - 55, false),
+          makeMonster("skeleton", 1, ROOM_W / 2 + 80, ROOM_H / 2 + 55, false)
+        ],
+        stairs: { x: ROOM_W / 2, y: ROOM_H / 2 - 10 }
+      }));
+    } else if (floor === 2) {
+      // Sala inicial (0,0) com escada de subida para o Andar 1
+      rooms.set(key(0, 0), makeRoom(0, 0, "start", {
+        cleared: true,
+        visited: true,
+        doors: { n: true, s: true, e: true, w: false },
+        stairsUp: { x: ROOM_W / 2 - 78, y: ROOM_H / 2 - 48 }
+      }));
+
+      // Sala de tesouro trancado por chave (0,-1)
+      rooms.set(key(0, -1), makeRoom(0, -1, "treasure", {
+        cleared: true,
+        doors: { n: false, s: true, e: false, w: false },
+        chest: {
+          opened: false,
+          lockedByKey: true,
+          isMimic: false,
+          x: ROOM_W / 2,
+          y: ROOM_H / 2 - 10
+        },
+        drops: [
+          { type: "gold", amount: 20, x: ROOM_W / 2 - 44, y: ROOM_H / 2 + 38 },
+          { type: "gold", amount: 20, x: ROOM_W / 2, y: ROOM_H / 2 + 38 },
+          { type: "gold", amount: 20, x: ROOM_W / 2 + 44, y: ROOM_H / 2 + 38 }
+        ]
+      }));
+
+      // Sala de baú surpresa / Mímico (0,1)
+      rooms.set(key(0, 1), makeRoom(0, 1, "treasure", {
+        cleared: true,
+        doors: { n: true, s: false, e: false, w: false },
+        chest: {
+          opened: false,
+          lockedByKey: false,
+          isMimic: Math.random() < 0.5,
+          x: ROOM_W / 2,
+          y: ROOM_H / 2 - 10
+        },
+        drops: [
+          { type: "gold", amount: 20, x: ROOM_W / 2 - 44, y: ROOM_H / 2 + 38 },
+          { type: "gold", amount: 20, x: ROOM_W / 2, y: ROOM_H / 2 + 38 },
+          { type: "gold", amount: 20, x: ROOM_W / 2 + 44, y: ROOM_H / 2 + 38 }
+        ]
+      }));
+
+      // Sala de combate (1,0) com chave extra garantida e armadilhas
+      rooms.set(key(1, 0), makeRoom(1, 0, "combat", {
+        doors: { n: false, s: false, e: true, w: true },
+        monsters: [
+          makeMonster("slime", 1.4, ROOM_W / 2 + 60, ROOM_H / 2 - 50, false),
+          makeMonster("skeleton", 1.4, ROOM_W / 2 + 60, ROOM_H / 2 + 50, false)
+        ],
+        drops: [
+          { type: "key", x: ROOM_W / 2 - 40, y: ROOM_H / 2 + 40 }
+        ],
+        traps: [
+          { x: ROOM_W / 2 - 60, y: ROOM_H / 2 - 40, phase: 0, hurtCd: 0 },
+          { x: ROOM_W / 2 + 120, y: ROOM_H / 2, phase: 1.4, hurtCd: 0 }
+        ]
+      }));
+
+      // Sala com escada de descida para o Andar 3 (2,0)
+      rooms.set(key(2, 0), makeRoom(2, 0, "stairs", {
+        doors: { n: false, s: false, e: false, w: true },
+        monsters: [
+          makeMonster("skeleton", 1.4, ROOM_W / 2 + 80, ROOM_H / 2 - 45, false),
+          makeMonster("skeleton", 1.4, ROOM_W / 2 + 80, ROOM_H / 2 + 45, false)
+        ],
+        stairs: { x: ROOM_W / 2, y: ROOM_H / 2 - 10 }
+      }));
+    } else {
+      // Andar 3/3: Escada de subida + Boss + Baú pós-boss
+      rooms.set(key(0, 0), makeRoom(0, 0, "start", {
+        cleared: true,
+        visited: true,
+        doors: { n: false, s: false, e: true, w: false },
+        stairsUp: { x: ROOM_W / 2 - 78, y: ROOM_H / 2 - 48 }
+      }));
+
+      rooms.set(key(1, 0), makeRoom(1, 0, "boss", {
+        doors: { n: false, s: false, e: true, w: true },
+        monsters: [
+          makeMonster("demon", 1, ROOM_W / 2, ROOM_H / 2 - 20, true),
+          makeMonster("skeleton", 1, ROOM_W / 2 - 110, ROOM_H / 2 + 25, false),
+          makeMonster("skeleton", 1, ROOM_W / 2 + 110, ROOM_H / 2 + 25, false)
+        ]
+      }));
+
+      rooms.set(key(2, 0), makeRoom(2, 0, "chest", {
+        cleared: true,
+        lockedByBoss: true,
+        doors: { n: false, s: false, e: false, w: true },
+        chest: {
+          opened: false,
+          x: ROOM_W / 2,
+          y: ROOM_H / 2 - 10
+        }
+      }));
+    }
+
+    return {
+      level: 1,
+      floor,
+      maxFloors: 3,
+      roomW: ROOM_W,
+      roomH: ROOM_H,
+      rooms,
+      currentKey: key(0, 0),
+      bossDefeated: false,
+      chestOpened: false,
+      seed: 100 + floor
+    };
+  }
+
+  function generateDungeon(level, floor = 1) {
+    if (level === 1) {
+      return generateTutorialDungeon(floor);
+    }
+    const targetRooms = window.tune.dungeon_rooms_base + Math.min(4, Math.floor((level - 1) / 2));
+    const rooms = new Map();
+    const key = (gx, gy) => `${gx},${gy}`;
+
+    // Start room at 0,0
+    rooms.set(key(0, 0), {
+      gx: 0, gy: 0,
+      type: "start",
+      cleared: true,
+      visited: true,
+      doors: { n: false, s: false, e: false, w: false },
+      monsters: [],
+      drops: [],
+      traps: [],
+      chest: null,
+      stairs: null,
+      stairsUp: floor > 1 ? { x: ROOM_W / 2 - 78, y: ROOM_H / 2 - 48 } : null
+    });
+
+    const coords = [[0, 0]];
+    const dirs = [
+      { dx: 0, dy: -1, d: "n", opp: "s" },
+      { dx: 0, dy: 1, d: "s", opp: "n" },
+      { dx: 1, dy: 0, d: "e", opp: "w" },
+      { dx: -1, dy: 0, d: "w", opp: "e" }
+    ];
+
+    // Random walk + branching for procedural layout
+    let safety = 0;
+    while (rooms.size < targetRooms && safety < 200) {
+      safety++;
+      const [bx, by] = coords[Math.floor(Math.random() * coords.length)];
+      const dir = dirs[Math.floor(Math.random() * dirs.length)];
+      const nx = bx + dir.dx;
+      const ny = by + dir.dy;
+      const nk = key(nx, ny);
+      if (!rooms.has(nk)) {
+        rooms.set(nk, {
+          gx: nx, gy: ny,
+          type: "combat",
+          cleared: false,
+          visited: false,
+          doors: { n: false, s: false, e: false, w: false },
+          monsters: [],
+          drops: [],
+          traps: [],
+          chest: null,
+          stairs: null,
+          stairsUp: null
+        });
+        coords.push([nx, ny]);
+      }
+    }
+
+    // Link adjacent doors
+    for (const r of rooms.values()) {
+      for (const dir of dirs) {
+        const neighbor = rooms.get(key(r.gx + dir.dx, r.gy + dir.dy));
+        if (neighbor) {
+          r.doors[dir.d] = true;
+        }
+      }
+    }
+
+    // Farthest room from 0,0: Stairs on floors 1-2, Final Boss on floor 3
+    let farRoom = null;
+    let maxDist = -1;
+    for (const r of rooms.values()) {
+      if (r.gx === 0 && r.gy === 0) continue;
+      const dist = Math.abs(r.gx) + Math.abs(r.gy);
+      if (dist > maxDist) {
+        maxDist = dist;
+        farRoom = r;
+      }
+    }
+    if (floor < 3) {
+      farRoom.type = "stairs";
+      farRoom.stairs = { x: ROOM_W / 2, y: ROOM_H / 2 - 10 };
+    } else {
+      farRoom.type = "boss";
+    }
+
+    // Pick 1 Surprise/Locked Treasure Room
+    const candidates = Array.from(rooms.values()).filter(r => r.type === "combat");
+    if (candidates.length > 0) {
+      const tr = candidates[Math.floor(Math.random() * candidates.length)];
+      tr.type = "treasure";
+      tr.cleared = true;
+      const isLockedKey = Math.random() < 0.6;
+      tr.chest = {
+        opened: false,
+        lockedByKey: isLockedKey,
+        isMimic: isLockedKey ? false : Math.random() < 0.5,
+        x: ROOM_W / 2,
+        y: ROOM_H / 2 - 10
+      };
+      for (let g = 0; g < 3; g++) {
+        tr.drops.push({
+          type: "gold",
+          amount: 12 + level * 8,
+          x: ROOM_W / 2 + (g - 1) * 44,
+          y: ROOM_H / 2 + 38
+        });
+      }
+    }
+
+    // Place 1-2 Golden Keys in combat rooms on each floor
+    const keyRooms = Array.from(rooms.values()).filter(r => r.type === "combat");
+    if (keyRooms.length > 0) {
+      const kr = keyRooms[Math.floor(Math.random() * keyRooms.length)];
+      kr.drops.push({ type: "key", x: ROOM_W / 2 + 65, y: ROOM_H / 2 + 40 });
+    }
+
+    // Add Boss Chest room only on Floor 3 (guaranteed: try farRoom neighbors, then nearest room with free neighbor, then fallback chest inside farRoom)
+    if (floor === 3) {
+      let anchorRoom = null;
+      let chestCoords = null;
+      let chestDir = null;
+
+      const candidateAnchors = [farRoom, ...Array.from(rooms.values())
+        .filter((r) => r !== farRoom)
+        .sort((a, b) => {
+          const da = Math.abs(a.gx - farRoom.gx) + Math.abs(a.gy - farRoom.gy);
+          const db = Math.abs(b.gx - farRoom.gx) + Math.abs(b.gy - farRoom.gy);
+          return da - db;
+        })];
+
+      for (const anchor of candidateAnchors) {
+        for (const dir of dirs) {
+          const cx = anchor.gx + dir.dx;
+          const cy = anchor.gy + dir.dy;
+          if (!rooms.has(key(cx, cy))) {
+            anchorRoom = anchor;
+            chestCoords = [cx, cy];
+            chestDir = dir;
+            break;
+          }
+        }
+        if (chestCoords) break;
+      }
+
+      if (chestCoords && anchorRoom) {
+        const [cx, cy] = chestCoords;
+        const chestRoom = {
+          gx: cx, gy: cy,
+          type: "chest",
+          cleared: true,
+          visited: false,
+          lockedByBoss: true,
+          doors: { n: false, s: false, e: false, w: false },
+          monsters: [],
+          drops: [],
+          traps: [],
+          chest: {
+            opened: false,
+            x: ROOM_W / 2,
+            y: ROOM_H / 2 - 10
+          },
+          stairs: null,
+          stairsUp: null
+        };
+        anchorRoom.doors[chestDir.d] = true;
+        chestRoom.doors[chestDir.opp] = true;
+        rooms.set(key(cx, cy), chestRoom);
+      } else {
+        // Fallback garantido: instancia o baú pós-boss na própria sala do Boss
+        farRoom.chest = {
+          opened: false,
+          x: ROOM_W / 2,
+          y: ROOM_H / 2 - 10
+        };
+      }
+    }
+
+    const effLevel = level + (floor - 1) * 0.4;
+    // Populate monsters & spike traps
+    for (const r of rooms.values()) {
+      if (r.type === "combat" || r.type === "stairs") {
+        const dist = Math.abs(r.gx) + Math.abs(r.gy);
+        const count = (r.type === "stairs" ? 3 : 4) + Math.min(5, Math.floor(level / 2) + (dist > 1 ? 1 : 0));
+        for (let i = 0; i < count; i++) {
+          const mx = 110 + Math.random() * (ROOM_W - 220);
+          const my = 105 + Math.random() * (ROOM_H - 200);
+          let kind = "slime";
+          const roll = Math.random();
+          if (level === 1 && floor === 1) {
+            kind = dist >= 2 && roll < 0.45 ? "skeleton" : "slime";
+          } else if (level <= 2) {
+            kind = roll < 0.3 ? "skeleton" : roll < 0.7 ? "orc" : "blood_monster";
+          } else {
+            kind = roll < 0.25 ? "orc" : roll < 0.55 ? "blood_monster" : roll < 0.85 ? "skeleton_mage" : "demon";
+          }
+          r.monsters.push(makeMonster(kind, effLevel, mx, my, false));
+        }
+        // Spike traps
+        const trapCount = r.type === "stairs" ? 2 : (Math.random() < 0.7 ? 2 : 0);
+        for (let t = 0; t < trapCount; t++) {
+          r.traps.push({
+            x: 135 + t * 230 + (Math.random() - 0.5) * 40,
+            y: 150 + (Math.random() - 0.5) * 80,
+            phase: t * 1.4,
+            hurtCd: 0
+          });
+        }
+      } else if (r.type === "boss") {
+        r.monsters.push(makeMonster("demon", level, ROOM_W / 2, ROOM_H / 2 - 20, true));
+        r.monsters.push(makeMonster("blood_monster", level, ROOM_W / 2 - 110, ROOM_H / 2 + 20, false));
+        r.monsters.push(makeMonster("blood_monster", level, ROOM_W / 2 + 110, ROOM_H / 2 + 20, false));
+      }
+    }
+
+    return {
+      level,
+      floor,
+      maxFloors: 3,
+      roomW: ROOM_W,
+      roomH: ROOM_H,
+      rooms,
+      currentKey: key(0, 0),
+      bossDefeated: false,
+      chestOpened: false,
+      seed: Math.floor(Math.random() * 999999)
+    };
+  }
+
+  function getLevelReq(level) {
+    if (level <= 1) return { atk: 1, def: 1 };
+    return {
+      atk: 1 + (level - 1) * 4,
+      def: 1 + (level - 1) * 3
+    };
+  }
+
+  window.DungeonGen = {
+    ROOM_W,
+    ROOM_H,
+    generateDungeon,
+    makeMonster,
+    rollLootItem,
+    rollUniqueEnchantedItem,
+    getUniqueChance,
+    getLevelReq
+  };
+})();
