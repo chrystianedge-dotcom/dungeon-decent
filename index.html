@@ -645,6 +645,9 @@
       <button class="qm-btn" data-drawer="drawerConfig" title="Configurações">
         <span>⚙ Config</span>
       </button>
+      <button class="qm-btn" id="btnFullscreen" title="Tela Cheia">
+        <span>⛶ Tela Cheia</span>
+      </button>
     </div>
 
     <div class="skill-hotbar" id="skillBar"></div>
@@ -779,9 +782,8 @@
             <h3>Exibição & Áudio</h3>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
               <button id="btnTouchToggle">Touch</button>
-              <button id="btnFullscreen">Tela Cheia</button>
               <button id="btnMusic">Música: ON</button>
-              <button id="btnMute">Som: ON</button>
+              <button id="btnMute" style="grid-column:1 / -1;">Som: ON</button>
             </div>
           </div>
           <div class="panel">
