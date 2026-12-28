@@ -821,6 +821,147 @@
     ctx.restore();
   }
 
+  // Helper for crisp pixel-art crystals / glowing pools used in themed dungeon biomes
+  function drawCrystal(ctx, x, y, mainCol, hiCol, glowRgb, timeSec = 0) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    const pulse = 0.22 + 0.08 * Math.sin(timeSec * 3.5 + x * 0.1);
+    const grad = ctx.createRadialGradient(x, y - 8, 2, x, y - 8, 26);
+    grad.addColorStop(0, `rgba(${glowRgb}, ${pulse})`);
+    grad.addColorStop(1, `rgba(${glowRgb}, 0)`);
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.arc(x, y - 8, 26, 0, Math.PI * 2); ctx.fill();
+    if (window.RenderFX) window.RenderFX.drawSoftShadow(ctx, x, y + 6, 13, 4.5, 0.38, 3, 2);
+    // Main shard + side shards (pixel-art stepped polygons)
+    ctx.fillStyle = mainCol;
+    ctx.fillRect(Math.round(x - 4), Math.round(y - 18), 8, 22);
+    ctx.fillRect(Math.round(x - 2), Math.round(y - 23), 4, 5);
+    ctx.fillRect(Math.round(x - 9), Math.round(y - 9), 5, 12);
+    ctx.fillRect(Math.round(x + 4), Math.round(y - 11), 5, 14);
+    ctx.fillStyle = hiCol;
+    ctx.fillRect(Math.round(x - 3), Math.round(y - 19), 2, 14);
+    ctx.fillRect(Math.round(x - 8), Math.round(y - 8), 2, 7);
+    ctx.fillRect(Math.round(x + 5), Math.round(y - 10), 2, 8);
+    ctx.restore();
+  }
+
+  function drawHazardPool(ctx, x, y, rx, ry, fillCol, edgeCol, bubbleCol, timeSec = 0) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = edgeCol;
+    ctx.beginPath(); ctx.ellipse(x, y, rx + 3, ry + 2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = fillCol;
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    // Gentle animated bubbles/ripples
+    const b1 = Math.sin(timeSec * 3 + x) * 3;
+    const b2 = Math.cos(timeSec * 2.4 + y) * 3;
+    ctx.fillStyle = bubbleCol;
+    ctx.fillRect(Math.round(x - rx * 0.35 + b1), Math.round(y - ry * 0.15), 4, 3);
+    ctx.fillRect(Math.round(x + rx * 0.22), Math.round(y + ry * 0.18 + b2 * 0.5), 3, 3);
+    ctx.restore();
+  }
+
+  function drawBiomeDecor(ctx, biomeId, w, h, roomSeed, timeSec = 0) {
+    const id = biomeId || "crypt";
+    const h1 = hash(roomSeed, 11);
+    const h2 = hash(roomSeed, 17);
+
+    if (id === "forest") {
+      // Bosque Sombrio: árvores nos 4 cantos, pedras com musgo, arbustos, toco e tronco
+      drawTree(ctx, 64, 96, h1 > 0.5 ? "green" : "dry1");
+      drawTree(ctx, w - 64, 96, h2 > 0.5 ? "dry2" : "green");
+      drawTree(ctx, 62, h - 42, "dry1");
+      drawTree(ctx, w - 62, h - 42, "green");
+      drawRock(ctx, 112, 92, true);
+      drawBush(ctx, w - 116, 94, 0);
+      drawStump(ctx, 114, h - 56);
+      if (h1 > 0.35) drawBush(ctx, w - 116, h - 54, 1);
+      if (h2 > 0.45) drawFlower(ctx, 138, 102, "purple");
+    } else if (id === "flooded") {
+      // Catacumbas Submersas: poças d'água, juncos, pedras molhadas e pilares
+      drawWater(ctx, 44, 72, 74, 52, timeSec);
+      drawWater(ctx, w - 118, h - 98, 74, 52, timeSec);
+      drawReeds(ctx, 52, 118, false);
+      drawReeds(ctx, w - 54, h - 54, false);
+      drawDungeonPillar(ctx, w - 52, 78);
+      drawDungeonPillar(ctx, 52, h - 50);
+      drawRock(ctx, 126, 94, true);
+      drawRock(ctx, w - 130, h - 56, true);
+    } else if (id === "magma") {
+      // Forja Magmática: poças de lava brilhantes, fogueiras e pedras vulcânicas
+      drawHazardPool(ctx, 74, 98, 28, 16, "rgba(234, 88, 12, 0.72)", "rgba(124, 45, 18, 0.85)", "#fde047", timeSec);
+      drawHazardPool(ctx, w - 76, h - 62, 30, 17, "rgba(234, 88, 12, 0.72)", "rgba(124, 45, 18, 0.85)", "#fde047", timeSec + 1.2);
+      drawCampfire(ctx, w - 64, 92, timeSec);
+      drawCampfire(ctx, 64, h - 56, timeSec + 0.7);
+      drawRock(ctx, 122, 92, false);
+      drawRock(ctx, w - 124, h - 56, false);
+    } else if (id === "frost") {
+      // Caverna Glacial: cristais de gelo brilhantes, poças congeladas e árvores secas
+      drawCrystal(ctx, 64, 96, "#38bdf8", "#e0f2fe", "125, 211, 252", timeSec);
+      drawCrystal(ctx, w - 64, 96, "#0ea5e9", "#bae6fd", "125, 211, 252", timeSec + 1.1);
+      drawCrystal(ctx, 64, h - 54, "#0284c7", "#e0f2fe", "125, 211, 252", timeSec + 2.2);
+      drawCrystal(ctx, w - 64, h - 54, "#38bdf8", "#e0f2fe", "125, 211, 252", timeSec + 0.5);
+      drawHazardPool(ctx, 114, h - 60, 26, 14, "rgba(147, 197, 253, 0.45)", "rgba(186, 230, 253, 0.65)", "#ffffff", timeSec);
+      if (h1 > 0.4) drawTree(ctx, w - 112, 96, "dry2");
+      drawRock(ctx, 112, 92, false);
+    } else if (id === "ruins") {
+      // Ruínas Áridas: árvores secas, pedras de arenito, pilares quebrados e caixotes antigos
+      drawDungeonPillar(ctx, 50, 74);
+      drawDungeonPillar(ctx, w - 50, 74);
+      drawTree(ctx, 66, h - 46, "dry2");
+      drawTree(ctx, w - 66, h - 46, "dry1");
+      drawRock(ctx, 108, 92, false);
+      drawRock(ctx, w - 110, 92, false);
+      drawCrate(ctx, 108, h - 58);
+      drawCrate(ctx, w - 108, h - 58);
+    } else if (id === "swamp") {
+      // Pântano Venenoso: poças tóxicas borbulhantes, juncos, arbustos, pedras com musgo e árvores secas
+      drawHazardPool(ctx, 76, 98, 28, 16, "rgba(101, 163, 13, 0.70)", "rgba(54, 83, 20, 0.85)", "#bef264", timeSec);
+      drawHazardPool(ctx, w - 78, h - 62, 30, 17, "rgba(101, 163, 13, 0.70)", "rgba(54, 83, 20, 0.85)", "#bef264", timeSec + 1.5);
+      drawTree(ctx, w - 64, 96, "dry1");
+      drawTree(ctx, 64, h - 46, "dry2");
+      drawReeds(ctx, 108, 102, true);
+      drawReeds(ctx, w - 114, h - 52, false);
+      drawBush(ctx, 118, h - 56, 0);
+      drawRock(ctx, w - 118, 92, true);
+    } else if (id === "arcane") {
+      // Santuário Arcano: cristais arcanos brilhantes e castiçais
+      drawCrystal(ctx, 62, 96, "#a855f7", "#f3e8ff", "192, 132, 252", timeSec);
+      drawCrystal(ctx, w - 62, 96, "#8b5cf6", "#ede9fe", "167, 139, 250", timeSec + 1.3);
+      drawCrystal(ctx, 62, h - 54, "#7c3aed", "#f3e8ff", "192, 132, 252", timeSec + 2.1);
+      drawCrystal(ctx, w - 62, h - 54, "#a855f7", "#ede9fe", "167, 139, 250", timeSec + 0.6);
+      drawDungeonProp(ctx, "candle", 104, 82, timeSec);
+      drawDungeonProp(ctx, "candle", w - 104, 82, timeSec);
+    } else if (id === "ash") {
+      // Bastião das Cinzas: árvores queimadas/secas, fogueiras e pedras carbonizadas
+      drawTree(ctx, 62, 96, "dry1");
+      drawTree(ctx, w - 62, 96, "dry2");
+      drawCampfire(ctx, 64, h - 56, timeSec);
+      drawCampfire(ctx, w - 64, h - 56, timeSec + 1.0);
+      drawRock(ctx, 114, 92, false);
+      drawRock(ctx, w - 114, h - 56, false);
+      drawDungeonProp(ctx, "rubble", 112, h - 56, timeSec);
+    } else if (id === "citadel") {
+      // Cidadela do Marco: pilares majestosos, cristais rubi e castiçais reais
+      drawDungeonPillar(ctx, 48, 66);
+      drawDungeonPillar(ctx, w - 48, 66);
+      drawDungeonPillar(ctx, 48, h - 46);
+      drawDungeonPillar(ctx, w - 48, h - 46);
+      drawCrystal(ctx, 90, 92, "#e11d48", "#ffe4e6", "244, 63, 94", timeSec);
+      drawCrystal(ctx, w - 90, 92, "#e11d48", "#ffe4e6", "244, 63, 94", timeSec + 1.2);
+      drawDungeonProp(ctx, "candle", 90, h - 56, timeSec);
+      drawDungeonProp(ctx, "candle", w - 90, h - 56, timeSec);
+    } else {
+      // Cripta de Pedra (padrão): pilares clássicos + caixotes/escombros
+      drawDungeonPillar(ctx, 48, 66);
+      drawDungeonPillar(ctx, w - 48, 66);
+      drawDungeonPillar(ctx, 48, h - 46);
+      drawDungeonPillar(ctx, w - 48, h - 46);
+      if (h1 > 0.45) drawCrate(ctx, 92, 92);
+      if (h2 > 0.45) drawRock(ctx, w - 92, h - 56, false);
+    }
+  }
+
   window.TileMap = {
     TILE,
     hash,
@@ -856,6 +997,7 @@
     drawDungeonChest,
     drawTrap,
     drawStairs,
-    drawKey
+    drawKey,
+    drawBiomeDecor
   };
 })();

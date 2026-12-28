@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Dungeon Decent — Pixel Roguelite & Idle RPG</title>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
@@ -36,11 +36,41 @@
     }
 
     :fullscreen .stage-wrap,
-    :-webkit-full-screen .stage-wrap {
-      width: min(100vw, calc(100vh * (800 / 540)));
-      max-height: 100vh;
-      border-radius: 0;
-      border-width: 1px;
+    :-webkit-full-screen .stage-wrap,
+    .stage-wrap:fullscreen,
+    .stage-wrap:-webkit-full-screen,
+    body.fs-active .stage-wrap {
+      position: fixed;
+      inset: 0;
+      width: 100vw !important;
+      height: 100vh !important;
+      height: 100dvh !important;
+      max-width: 100vw !important;
+      max-height: 100vh !important;
+      max-height: 100dvh !important;
+      aspect-ratio: auto !important;
+      border-radius: 0 !important;
+      border: none !important;
+      z-index: 999;
+    }
+
+    body.fs-active .hud-top-card,
+    :fullscreen .hud-top-card,
+    :-webkit-full-screen .hud-top-card {
+      top: max(8px, env(safe-area-inset-top));
+      left: max(8px, env(safe-area-inset-left));
+    }
+    body.fs-active .vjoy-zone,
+    :fullscreen .vjoy-zone,
+    :-webkit-full-screen .vjoy-zone {
+      left: max(14px, calc(env(safe-area-inset-left) + 10px));
+      bottom: max(14px, calc(env(safe-area-inset-bottom) + 10px));
+    }
+    body.fs-active .radial-pad,
+    :fullscreen .radial-pad,
+    :-webkit-full-screen .radial-pad {
+      right: max(12px, calc(env(safe-area-inset-right) + 8px));
+      bottom: max(12px, calc(env(safe-area-inset-bottom) + 8px));
     }
 
     canvas {
@@ -588,15 +618,48 @@
       margin: 10px 0;
     }
 
-    @media (max-width: 820px), (pointer: coarse) {
+    @media (max-width: 900px), (max-height: 540px), (pointer: coarse) {
       .mobile-overlay { display: block; }
       .skill-hotbar { display: none !important; }
-      .qm-btn { min-width: 64px; padding: 3px 6px; }
+      .qm-btn { min-width: 58px; padding: 4px 6px; font-size: 10px; }
       .qm-key { display: none; }
+    }
+    /* Mobile Landscape (e.g. 844x390 fullscreen): place quick menu in a sleek top-center bar so it never overlaps radial skills */
+    @media (max-height: 540px) and (orientation: landscape) {
+      .quick-menu-bar {
+        top: max(6px, env(safe-area-inset-top));
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+        flex-direction: row;
+        flex-wrap: nowrap;
+        gap: 4px;
+      }
+      .qm-btn { min-width: auto; padding: 4px 7px; white-space: nowrap; }
+      .npc-interact-btn { top: 40px; }
+      .hud-top-card { width: clamp(165px, 24%, 220px); padding: 4px 6px; }
+    }
+    /* Mobile Portrait (e.g. 390x844 upright fullscreen): place quick menu in a clean row above thumb controls */
+    @media (max-width: 640px) and (orientation: portrait) {
+      .drawer-split { grid-template-columns: 1fr; }
+      .hud-top-card { width: clamp(165px, 48%, 225px); }
+      .quick-menu-bar {
+        top: auto;
+        bottom: max(182px, calc(env(safe-area-inset-bottom) + 176px));
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+        flex-direction: row;
+        flex-wrap: wrap;
+        justify-content: center;
+        width: 96%;
+        gap: 4px;
+      }
+      .qm-btn { min-width: auto; padding: 5px 8px; }
+      .npc-interact-btn { top: auto; bottom: max(224px, calc(env(safe-area-inset-bottom) + 218px)); }
     }
     @media (max-width: 620px) {
       .drawer-split { grid-template-columns: 1fr; }
-      .hud-top-card { width: clamp(170px, 44%, 230px); }
     }
   </style>
 </head>
@@ -1092,15 +1155,62 @@
         const m = window.game.toggleMute();
         this.textContent = m ? "Som: OFF" : "Som: ON";
       };
-      document.getElementById("btnFullscreen").onclick = function () {
-        if (!document.fullscreenElement) {
-          document.documentElement.requestFullscreen?.().catch(() => {});
-          this.textContent = "Sair Tela Cheia";
+      const fsBtn = document.getElementById("btnFullscreen");
+      const syncFullscreenState = () => {
+        const nativeFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+        const active = nativeFs || document.body.classList.contains("fs-active");
+        if (fsBtn) {
+          fsBtn.innerHTML = active ? "<span>✕ Sair</span>" : "<span>⛶ Tela Cheia</span>";
+          fsBtn.classList.toggle("open", active);
+        }
+        window.dispatchEvent(new Event("resize"));
+      };
+
+      fsBtn.onclick = async function () {
+        const nativeFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+        const pseudoFs = document.body.classList.contains("fs-active");
+        if (!nativeFs && !pseudoFs) {
+          document.body.classList.add("fs-active");
+          const el = document.documentElement;
+          const req = el.requestFullscreen || el.webkitRequestFullscreen;
+          if (req) {
+            try {
+              await req.call(el);
+            } catch (_) {
+              // Keep body.fs-active fallback active (critical for iOS iPhone Safari!)
+            }
+          }
+          // On mobile/touch devices, attempt automatic landscape orientation lock when entering fullscreen
+          if (window.matchMedia("(pointer: coarse), (max-width: 920px)").matches) {
+            try {
+              await screen.orientation?.lock?.("landscape");
+            } catch (_) {}
+          }
+          syncFullscreenState();
         } else {
-          document.exitFullscreen?.().catch(() => {});
-          this.textContent = "Tela Cheia";
+          document.body.classList.remove("fs-active");
+          if (nativeFs) {
+            const exit = document.exitFullscreen || document.webkitExitFullscreen;
+            try { await exit?.call(document); } catch (_) {}
+          }
+          try { screen.orientation?.unlock?.(); } catch (_) {}
+          syncFullscreenState();
         }
       };
+
+      document.addEventListener("fullscreenchange", () => {
+        if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+          document.body.classList.remove("fs-active");
+          try { screen.orientation?.unlock?.(); } catch (_) {}
+        }
+        syncFullscreenState();
+      });
+      document.addEventListener("webkitfullscreenchange", () => {
+        if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+          document.body.classList.remove("fs-active");
+        }
+        syncFullscreenState();
+      });
 
       const _hudCache = { skill: "", skillbar: "", radial: "", equip: "", charstats: "", inv: "", modal: "" };
       function setHtmlIfChanged(key, el, html) {
@@ -1294,8 +1404,8 @@
             const gs = Array.isArray(it.gems) ? it.gems.filter(Boolean) : [];
             if (gs.length === 0) return "";
             const names = gs.map(g => (window.GemSystem.getElementInfo(g) || {}).name || g).join(", ");
-            const cbObj = window.GemSystem.isUniqueItem(it) ? window.GemSystem.resolveCombo(it.gems) : null;
-            return cbObj ? ` | Gemas: [${names}] · Combo: ${cbObj.name} (${cbObj.desc})` : ` | Gemas: [${names}]`;
+            const cbObj = window.GemSystem.isUniqueItem(it) ? window.GemSystem.resolveCombo(it.gems, it) : null;
+            return cbObj ? ` | Gemas: [${names}] · ${cbObj.groupBadge} ${cbObj.groupLabel} (${cbObj.name}): ${cbObj.desc}` : ` | Gemas: [${names}]`;
           })();
           const durPct = typeof it.dur === "number" ? Math.round((it.dur / (it.maxDur || 100)) * 100) : 100;
           const durColor = durPct > 50 ? "#22c55e" : durPct > 20 ? "#eab308" : "#ef4444";
@@ -1353,6 +1463,11 @@
         if (p.buffs.shieldStance > 0) conds.push(`Escudo (${p.buffs.shieldStance.toFixed(0)}s)`);
         if (p.buffs.fury > 0) conds.push(`Fúria (${p.buffs.fury.toFixed(0)}s)`);
         if (p.buffs.evasion > 0) conds.push(`Evasão (${p.buffs.evasion.toFixed(0)}s)`);
+        if ((p.mistEvadeTimer || 0) > 0) conds.push(`Névoa +22% Esq (${p.mistEvadeTimer.toFixed(1)}s)`);
+        if ((p.stunTimer || 0) > 0) conds.push(`Atordoado (${p.stunTimer.toFixed(1)}s)`);
+        if ((p.slowTimer || 0) > 0) conds.push(`Lento (${p.slowTimer.toFixed(1)}s)`);
+        if ((p.burnTimer || 0) > 0) conds.push(`Queimando (${p.burnTimer.toFixed(1)}s)`);
+        if ((p.poisonTimer || 0) > 0) conds.push(`Veneno (${p.poisonTimer.toFixed(1)}s)`);
         const condStr = conds.length > 0 ? conds.join(", ") : "Nenhuma";
         const attrBtn = (k) => pts > 0 ? `<button onclick="window.game.allocateAttr('${k}')" style="padding:0 5px;font-size:11px;margin-left:3px;background:#b45309;border-color:#fbbf24;">+</button>` : "";
         const fmtBonus = (v, suffix = "") => ` <span style="color:${v > 0 ? "#a3e635" : "#64748b"};font-size:10.5px;">(+${v}${suffix})</span>`;
@@ -1385,7 +1500,10 @@
             </div>
           </div>
           <div style="border-top:1px solid #59432d;padding-top:4px;margin-bottom:5px;font-size:11.5px;">
-            ${pts > 0 ? `<div style="color:#fde047;font-weight:700;margin-bottom:3px;">Pontos disponíveis: ${pts}</div>` : ""}
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">
+              <span style="color:${pts > 0 ? "#fde047" : "#94a3b8"};font-weight:700;">Pontos: ${pts}</span>
+              <button onclick="window.game.resetAttrs()" style="padding:1px 6px;font-size:10px;background:#475569;border-color:#94a3b8;" title="Devolve todos os pontos distribuídos">Resetar Pontos</button>
+            </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:3px 6px;color:#e8cfa0;">
               <div>FOR: <b>${attrs.str}</b>${attrBtn("str")}</div>
               <div>DES: <b>${attrs.dex}</b>${attrBtn("dex")}</div>
@@ -1399,11 +1517,26 @@
             Condições: <b style="color:${conds.length ? "#4ade80" : "#94a3b8"};">${condStr}</b>
           </div>
           ${(() => {
-            const gemFx = window.game.getActiveGemEffects ? window.game.getActiveGemEffects() : { combos: [], looseGems: {} };
-            if (!gemFx.combos.length) return "";
-            return `<div style="border-top:1px solid #59432d;padding-top:4px;margin-top:4px;font-size:11px;">
+            const gemFx = window.game.getActiveGemEffects ? window.game.getActiveGemEffects() : { combos: [], looseGems: {}, elemRes: {}, weaponElement: null };
+            const er = gemFx.elemRes || {};
+            const wElInfo = gemFx.weaponElement && window.GemSystem ? window.GemSystem.getElementInfo(gemFx.weaponElement) : null;
+            const resLine = `
+              <div style="border-top:1px solid #59432d;padding-top:4px;margin-top:4px;font-size:10.5px;">
+                <div style="display:flex;justify-content:space-between;color:#cbd5e1;margin-bottom:2px;">
+                  <b>Resistências Elementais</b>
+                  <span>Arma: <b style="color:${wElInfo ? wElInfo.color : "#94a3b8"};">${wElInfo ? wElInfo.name : "Físico"}</b></span>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:3px;text-align:center;">
+                  <span style="background:#431407;color:#fb923c;border-radius:3px;padding:1px 3px;">FG ${Math.round((er.fire || 0) * 100)}%</span>
+                  <span style="background:#082f49;color:#38bdf8;border-radius:3px;padding:1px 3px;">AG ${Math.round((er.water || 0) * 100)}%</span>
+                  <span style="background:#1a2e05;color:#a3e635;border-radius:3px;padding:1px 3px;">TR ${Math.round((er.earth || 0) * 100)}%</span>
+                  <span style="background:#1e293b;color:#e2e8f0;border-radius:3px;padding:1px 3px;">AR ${Math.round((er.air || 0) * 100)}%</span>
+                </div>
+              </div>`;
+            if (!gemFx.combos.length) return resLine;
+            return resLine + `<div style="border-top:1px solid #59432d;padding-top:4px;margin-top:4px;font-size:11px;">
               <div style="color:#fde047;font-weight:700;margin-bottom:2px;">Combos Elementais Ativos</div>
-              ${gemFx.combos.map(c => `<div style="color:${c.color};font-size:10.5px;">● <b>${c.name}</b> — ${c.desc}</div>`).join("")}
+              ${gemFx.combos.map(c => `<div style="color:${c.color};font-size:10.5px;">${c.groupBadge || "●"} <b>[${c.groupLabel || "Item"}] ${c.name}</b> — ${c.desc}</div>`).join("")}
             </div>`;
           })()}
         `);
@@ -1426,8 +1559,8 @@
               const gs = Array.isArray(it.gems) ? it.gems.filter(Boolean) : [];
               if (gs.length === 0) return "";
               const names = gs.map(g => (window.GemSystem.getElementInfo(g) || {}).name || g).join(", ");
-              const cbObj = window.GemSystem.isUniqueItem(it) ? window.GemSystem.resolveCombo(it.gems) : null;
-              return cbObj ? ` | Gemas: [${names}] · Combo: ${cbObj.name} (${cbObj.desc})` : ` | Gemas: [${names}]`;
+              const cbObj = window.GemSystem.isUniqueItem(it) ? window.GemSystem.resolveCombo(it.gems, it) : null;
+              return cbObj ? ` | Gemas: [${names}] · ${cbObj.groupBadge} ${cbObj.groupLabel} (${cbObj.name}): ${cbObj.desc}` : ` | Gemas: [${names}]`;
             })();
             const canEq = !window.game.canEquipItem || window.game.canEquipItem(it);
             const tip = `${it.name} (+${it.atk} ATK / +${it.def} DEF${it.spd ? ` / +${it.spd} VEL` : ""}${enchTip}${reqTip}${gemInfoTip})${banked ? (canEq ? " — Clique para equipar" : " — Atributo insuficiente!") : " — Na Run (volte à cidade para equipar)"}`;
@@ -1583,7 +1716,9 @@
 
             const gemRows = uniqueItems.map(({ item, loc }) => {
               const gems = Array.isArray(item.gems) ? item.gems : [];
-              const combo = gs.resolveCombo(gems);
+              const combo = gs.resolveCombo(gems, item);
+              const sGrp = gs.getSlotGroup ? gs.getSlotGroup(item) : "weapon";
+              const grpTag = sGrp === "weapon" ? "⚔ Efeito de Arma" : sGrp === "accessory" ? "💍 Efeito de Acessório" : "🛡 Efeito de Armadura";
               const slotsHtml = [0, 1, 2].map(idx => {
                 const isCore = idx === 0;
                 const slotName = isCore ? "★ Slot 1 (NÚCLEO)" : `Slot ${idx + 1} (Catalisador)`;
@@ -1607,7 +1742,7 @@
                   <span style="color:${isCore ? "#fde047" : "#94a3b8"};">${slotName}: Vazio</span>
                   <div style="display:flex;align-items:center;gap:4px;">
                     <select id="${selId}" style="background:#0f172a;color:#e2e8f0;border:1px solid #475569;border-radius:3px;font-size:10px;padding:1px 3px;">${opts}</select>
-                    <button onclick="const el=document.getElementById('${selId}').value;const r=window.game.socketGem('${item.id}',el,${idx});window._gemMsg=r.ok?(r.combo?'COMBO ATIVADO: '+r.combo.name:'Gema encaixada!'):r.msg;window._gemMsgErr=!r.ok;" style="padding:1px 6px;font-size:10px;background:#b45309;border-color:#fbbf24;">Encaixar (1.000g)</button>
+                    <button onclick="const el=document.getElementById('${selId}').value;const r=window.game.socketGem('${item.id}',el,${idx});window._gemMsg=r.ok?(r.combo?'COMBO ('+r.combo.groupLabel+'): '+r.combo.name+' — '+r.combo.desc:'Gema encaixada!'):r.msg;window._gemMsgErr=!r.ok;" style="padding:1px 6px;font-size:10px;background:#b45309;border-color:#fbbf24;">Encaixar (1.000g)</button>
                   </div>
                 </div>`;
               }).join("");
@@ -1615,9 +1750,9 @@
               return `<div style="background:#0f172a;border:1px solid #f59e0b;border-radius:6px;padding:6px 8px;display:flex;flex-direction:column;gap:4px;">
                 <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;">
                   <b style="color:#fde047;">${item.name}</b>
-                  <span style="color:#94a3b8;font-size:10px;">${loc}</span>
+                  <span style="color:#cbd5e1;font-size:10px;">${grpTag} · ${loc}</span>
                 </div>
-                ${combo ? `<div style="font-size:11px;color:${combo.color};background:#1e293b;padding:3px 6px;border-radius:4px;border-left:3px solid ${combo.color};"><b>Combo ${combo.name}</b> (${combo.family}): ${combo.desc}</div>` : `<div style="font-size:10px;color:#94a3b8;">Slot 1 (Núcleo) define o foco: 3 distintos = Combo Misto · 3 iguais = Combo Puro.</div>`}
+                ${combo ? `<div style="font-size:11px;color:${combo.color};background:#1e293b;padding:3px 6px;border-radius:4px;border-left:3px solid ${combo.color};"><b>${combo.groupBadge} [${combo.groupLabel}] ${combo.name}</b> (${combo.family}): ${combo.desc}</div>` : `<div style="font-size:10px;color:#94a3b8;">${grpTag} — Preencha os 3 slots (Pura, Híbrida 2+1 ou Tríade). Combos em Arma, Armadura e Acessório têm efeitos diferentes e acumulam entre grupos!</div>`}
                 ${slotsHtml}
               </div>`;
             }).join("");

@@ -2,10 +2,59 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
 
-  const VIEW_W = 800;
-  const VIEW_H = 540;
+  let VIEW_W = 800;
+  let VIEW_H = 540;
   canvas.width = VIEW_W;
   canvas.height = VIEW_H;
+
+  function isFullscreenOrMobileFill() {
+    return !!(
+      document.fullscreenElement ||
+      document.webkitFullscreenElement ||
+      document.body.classList.contains("fs-active")
+    );
+  }
+
+  function syncCanvasViewport() {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect || rect.width < 40 || rect.height < 40) return;
+    let targetW = 800;
+    let targetH = 540;
+    if (isFullscreenOrMobileFill()) {
+      const aspect = rect.width / rect.height;
+      if (aspect >= 1.0) {
+        // Landscape fullscreen: on mobile/compact screens zoom closer (420px tall) so 540x380 room fills height cleanly
+        const isCompactMobile = Math.min(window.innerWidth, window.innerHeight) <= 560;
+        targetH = isCompactMobile ? 420 : 540;
+        targetW = Math.max(560, Math.min(1280, Math.round(targetH * aspect)));
+      } else {
+        // Portrait fullscreen (mobile upright): fit 540px room width comfortably with zero horizontal clipping
+        targetW = 564;
+        targetH = Math.max(620, Math.min(1320, Math.round(targetW / aspect)));
+      }
+    }
+    if (targetW !== VIEW_W || targetH !== VIEW_H) {
+      VIEW_W = targetW;
+      VIEW_H = targetH;
+      canvas.width = VIEW_W;
+      canvas.height = VIEW_H;
+    }
+  }
+
+  function getRoomOffsets(roomW, roomH) {
+    const ox = Math.floor((VIEW_W - roomW) / 2);
+    // In tall portrait viewports, place the room slightly above vertical center so thumb controls below never overlap
+    const isPortrait = VIEW_H > VIEW_W;
+    const oy = isPortrait
+      ? Math.max(96, Math.floor((VIEW_H - roomH) * 0.36))
+      : Math.floor((VIEW_H - roomH) / 2);
+    return { ox, oy };
+  }
+
+  window.addEventListener("resize", syncCanvasViewport);
+  window.addEventListener("orientationchange", () => setTimeout(syncCanvasViewport, 120));
+  document.addEventListener("fullscreenchange", () => setTimeout(syncCanvasViewport, 60));
+  document.addEventListener("webkitfullscreenchange", () => setTimeout(syncCanvasViewport, 60));
 
   const urlParams = new URLSearchParams(window.location.search);
   const initialScene = urlParams.get("scene") === "figures" ? "figures" : "title";
@@ -179,6 +228,7 @@
         baseLevel: state.player.baseLevel,
         attrPoints: state.player.attrPoints,
         allocAttrs: state.player.allocAttrs,
+        attrSystemV2: true,
         skills: state.player.skills,
         equipped: state.player.equipped,
         inventory: state.inventory
@@ -222,8 +272,15 @@
       if (typeof p.mpPotions === "number") state.mpPotions = p.mpPotions;
       if (p.cls && (p.cls === "warrior" || p.cls === "archer" || p.cls === "mage")) state.player.cls = p.cls;
       if (p.baseLevel) state.player.baseLevel = p.baseLevel;
-      if (typeof p.attrPoints === "number") state.player.attrPoints = p.attrPoints;
-      if (p.allocAttrs) state.player.allocAttrs = Object.assign({ str: 0, dex: 0, con: 0, int: 0, wis: 0, luck: 0 }, p.allocAttrs);
+      if (p.attrSystemV2) {
+        if (typeof p.attrPoints === "number") state.player.attrPoints = p.attrPoints;
+        if (p.allocAttrs) state.player.allocAttrs = Object.assign({ str: 0, dex: 0, con: 0, int: 0, wis: 0, luck: 0 }, p.allocAttrs);
+      } else {
+        // Automatic one-time migration to zero-based attributes (5 pts per Base Level)
+        const lv = Math.max(1, (state.player.baseLevel && state.player.baseLevel.lv) || 1);
+        state.player.allocAttrs = { str: 0, dex: 0, con: 0, int: 0, wis: 0, luck: 0 };
+        state.player.attrPoints = (lv - 1) * 5;
+      }
       if (p.skills) state.player.skills = p.skills;
       if (p.equipped) {
         const defaults = Object.assign({}, state.player.equipped);
@@ -287,9 +344,27 @@
 
   function getActiveGemEffects() {
     if (!window.GemSystem) {
-      return { combos: [], comboIds: new Set(), looseGems: { fire: 0, water: 0, earth: 0, air: 0 } };
+      return {
+        combos: [],
+        comboIds: new Set(),
+        scopedIds: new Set(),
+        looseGems: { fire: 0, water: 0, earth: 0, air: 0 },
+        looseByGroup: {
+          weapon: { fire: 0, water: 0, earth: 0, air: 0 },
+          armor: { fire: 0, water: 0, earth: 0, air: 0 },
+          accessory: { fire: 0, water: 0, earth: 0, air: 0 }
+        },
+        elemRes: { fire: 0, water: 0, earth: 0, air: 0 },
+        weaponElement: null
+      };
     }
     return window.GemSystem.getActiveCombos(state.player.equipped, state.player.cls);
+  }
+
+  function hasGemCombo(gemFx, scopedOrBaseId) {
+    if (!gemFx) return false;
+    if (scopedOrBaseId.includes(":")) return !!(gemFx.scopedIds && gemFx.scopedIds.has(scopedOrBaseId));
+    return !!(gemFx.comboIds && gemFx.comboIds.has(scopedOrBaseId));
   }
 
   function triggerVaporImpulse(centerX, centerY) {
@@ -303,9 +378,9 @@
       const dy = m.y - centerY;
       const dist = Math.hypot(dx, dy) || 1;
       if (dist <= 95) {
-        m.x += (dx / dist) * 28;
-        m.y += (dy / dist) * 28;
-        m.stunTimer = Math.max(m.stunTimer || 0, 0.25);
+        m.x = Math.max(42, Math.min(ROOM_W - 42, m.x + (dx / dist) * 28));
+        m.y = Math.max(42, Math.min(ROOM_H - 42, m.y + (dy / dist) * 28));
+        m.stunTimer = Math.max(m.stunTimer || 0, 0.30);
         hitAny = true;
       }
     }
@@ -315,20 +390,109 @@
     }
   }
 
+  function hasClassPassive(passiveId) {
+    const eq = state.player.equipped;
+    const cls = state.player.cls;
+    for (const k of ARMOR_SLOTS) {
+      const it = eq[k];
+      if (it && it.classPassive === passiveId && (!it.reqClass || it.reqClass === cls)) return true;
+    }
+    return false;
+  }
+
+  function getHybridGemBonuses(gemFx) {
+    const out = {
+      // Weapon
+      dmgMult: 0, atkRate: 0, critBonus: 0, mpOnHit: 0, burn: false, slow: false, stunChance: 0, knockbackHit: 0,
+      // Armor
+      defMult: 1, rangedDefMult: 1, hpMult: 1, spdMult: 0, missBonus: 0, hpRegenPct: 0,
+      potionMult: 0, flatThorns: 0, reflectPct: 0, ccResist: 0, slowResist: 0, dotCleanse: 0,
+      // Accessory
+      skillDmgMult: 0, mpRegen: 0, manaSave: 0, cdr: 0, goldBonus: 0, xpBonus: 0
+    };
+    if (!gemFx || !gemFx.combos) return out;
+    for (const c of gemFx.combos) {
+      if (c.kind !== "hybrid") continue;
+      const grp = c.slotGroup || "weapon";
+      if (grp === "weapon") {
+        if (c.dominant === "fire") { out.dmgMult += 0.15; out.burn = true; }
+        else if (c.dominant === "water") { out.mpOnHit += 2.5; out.slow = true; }
+        else if (c.dominant === "earth") { out.dmgMult += 0.14; out.stunChance += 0.14; }
+        else if (c.dominant === "air") { out.atkRate += 0.15; out.critBonus += 0.08; }
+
+        if (c.catalyst === "fire") out.dmgMult += 0.06;
+        else if (c.catalyst === "water") out.mpOnHit += 1.2;
+        else if (c.catalyst === "earth") out.knockbackHit += 14;
+        else if (c.catalyst === "air") out.critBonus += 0.05;
+      } else if (grp === "armor") {
+        if (c.dominant === "fire") { out.slowResist += 0.5; out.reflectPct += 0.12; }
+        else if (c.dominant === "water") { out.hpRegenPct += 0.014; out.dotCleanse += 0.5; }
+        else if (c.dominant === "earth") { out.defMult *= 0.88; out.hpMult += 0.10; out.ccResist += 0.5; }
+        else if (c.dominant === "air") { out.spdMult += 0.14; out.missBonus += 0.10; out.rangedDefMult *= 0.82; }
+
+        if (c.catalyst === "fire") out.flatThorns += 8;
+        else if (c.catalyst === "water") out.potionMult += 0.12;
+        else if (c.catalyst === "earth") out.defMult *= 0.95;
+        else if (c.catalyst === "air") out.spdMult += 0.06;
+      } else {
+        if (c.dominant === "fire") { out.skillDmgMult += 0.15; }
+        else if (c.dominant === "water") { out.mpRegen += 2.2; out.manaSave += 0.10; }
+        else if (c.dominant === "earth") { out.goldBonus += 0.22; out.xpBonus += 0.10; }
+        else if (c.dominant === "air") { out.cdr += 0.14; }
+
+        if (c.catalyst === "fire") out.skillDmgMult += 0.06;
+        else if (c.catalyst === "water") out.mpRegen += 1.0;
+        else if (c.catalyst === "earth") out.goldBonus += 0.10;
+        else if (c.catalyst === "air") out.cdr += 0.06;
+      }
+    }
+    return out;
+  }
+
   function getCombatBonuses() {
     const sk = state.player.skills;
     const b = state.player.buffs;
+    const p = state.player;
+    const al = state.player.allocAttrs || { wis: 0, luck: 0 };
     const gemFx = getActiveGemEffects();
-    const gemCdr = (gemFx.comboIds.has("storm_lightning") ? 0.18 : 0) + (gemFx.comboIds.has("pure_hurricane") ? 0.20 : 0);
-    const gemCrit = gemFx.comboIds.has("pure_hurricane") ? 0.18 : 0;
-    const gemMiss = gemFx.comboIds.has("pure_hurricane") ? 0.18 : 0;
-    const gemBlock = gemFx.comboIds.has("pure_titan_bastion") ? 0.20 : 0;
+    const hyb = getHybridGemBonuses(gemFx);
+    const lAcc = (gemFx.looseByGroup && gemFx.looseByGroup.accessory) || {};
+
+    const gemCdr = hyb.cdr
+      + (lAcc.air || 0) * 0.03
+      + (hasGemCombo(gemFx, "accessory:storm_lightning") ? 0.18 : 0)
+      + (hasGemCombo(gemFx, "accessory:forge_scalding_wind") ? 0.15 : 0)
+      + (hasGemCombo(gemFx, "accessory:pure_hurricane") ? 0.24 : 0);
+
+    const gemCrit = hyb.critBonus
+      + (hasGemCombo(gemFx, "weapon:pure_hurricane") ? 0.18 : 0)
+      + (hasGemCombo(gemFx, "weapon:pure_inferno") ? 0.12 : 0)
+      + (hasGemCombo(gemFx, "accessory:vapor_plasma_edge") ? 0.12 : 0);
+
+    const gemMiss = hyb.missBonus
+      + (hasGemCombo(gemFx, "armor:pure_hurricane") ? 0.20 : 0)
+      + (hasGemCombo(gemFx, "armor:storm_lightning") ? 0.12 : 0)
+      + ((p.mistEvadeTimer || 0) > 0 ? 0.22 : 0)
+      + (hasClassPassive("arc_wind_cloak") ? 0.12 : 0);
+
+    const gemBlock = (hasGemCombo(gemFx, "armor:pure_titan_bastion") ? 0.20 : 0)
+      + (hasGemCombo(gemFx, "accessory:magma_obsidian_bark") ? 0.12 : 0);
+
+    const gemManaSave = hyb.manaSave
+      + (hasGemCombo(gemFx, "accessory:pure_inferno") ? 0.10 : 0)
+      + (hasGemCombo(gemFx, "accessory:pure_abyssal_spring") ? 0.18 : 0)
+      + (hasGemCombo(gemFx, "accessory:storm_lightning") ? 0.10 : 0)
+      + (hasGemCombo(gemFx, "accessory:vapor_blind_mist") ? 0.14 : 0);
+
+    const gemDouble = (hasGemCombo(gemFx, "accessory:pure_hurricane") ? 0.12 : 0)
+      + (hasGemCombo(gemFx, "accessory:forge_scalding_wind") ? 0.10 : 0);
+
     return {
-      critChance: Math.min(0.65, (sk.distance.lv - 1) * 0.008 + getEnchantBonus("crit") + gemCrit),
-      missChance: Math.min(0.60, (sk.distance.lv - 1) * 0.007 + (b.evasion > 0 ? 0.30 : 0) + gemMiss),
-      manaSaveChance: Math.min(0.38, (sk.magic.lv - 1) * 0.012),
-      cdrPct: Math.min(0.60, (sk.magic.lv - 1) * 0.012 + gemCdr),
-      doubleHitChance: Math.min(0.55, (sk.melee.lv - 1) * 0.010 + (b.fury > 0 ? 0.35 : 0)),
+      critChance: Math.min(0.75, (sk.distance.lv - 1) * 0.008 + (al.luck || 0) * 0.005 + getEnchantBonus("crit") + gemCrit),
+      missChance: Math.min(0.68, (sk.distance.lv - 1) * 0.007 + (b.evasion > 0 ? 0.30 : 0) + gemMiss),
+      manaSaveChance: Math.min(0.55, (sk.magic.lv - 1) * 0.012 + (al.wis || 0) * 0.006 + gemManaSave),
+      cdrPct: Math.min(0.65, (sk.magic.lv - 1) * 0.012 + (al.wis || 0) * 0.005 + gemCdr),
+      doubleHitChance: Math.min(0.60, (sk.melee.lv - 1) * 0.010 + (b.fury > 0 ? 0.35 : 0) + gemDouble),
       blockChance: Math.min(0.75, (sk.melee.lv - 1) * 0.009 + (b.shieldStance > 0 ? 0.40 : 0) + gemBlock)
     };
   }
@@ -390,16 +554,14 @@
   }
 
   function getPlayerAttrs() {
-    const bl = state.player.baseLevel.lv;
-    const sk = state.player.skills;
     const al = state.player.allocAttrs || { str: 0, dex: 0, con: 0, int: 0, wis: 0, luck: 0 };
     return {
-      str: 8 + (bl - 1) * 2 + (sk.melee.lv - 1) * 2 + (al.str || 0),
-      dex: 8 + (bl - 1) * 2 + (sk.distance.lv - 1) * 2 + (al.dex || 0),
-      con: 8 + (bl - 1) * 2 + (sk.defense.lv - 1) * 2 + (al.con || 0),
-      int: 8 + (bl - 1) * 2 + (sk.magic.lv - 1) * 2 + (al.int || 0),
-      wis: 8 + (bl - 1) + Math.floor((sk.magic.lv + sk.defense.lv - 2) * 0.8) + (al.wis || 0),
-      luck: 8 + (bl - 1) + Math.floor((sk.distance.lv - 1) * 0.8) + (al.luck || 0)
+      str: al.str || 0,
+      dex: al.dex || 0,
+      con: al.con || 0,
+      int: al.int || 0,
+      wis: al.wis || 0,
+      luck: al.luck || 0
     };
   }
 
@@ -414,8 +576,23 @@
     return true;
   }
 
+  function resetAttrs() {
+    const al = state.player.allocAttrs || { str: 0, dex: 0, con: 0, int: 0, wis: 0, luck: 0 };
+    const spent = (al.str || 0) + (al.dex || 0) + (al.con || 0) + (al.int || 0) + (al.wis || 0) + (al.luck || 0);
+    if (spent <= 0) return false;
+    state.player.allocAttrs = { str: 0, dex: 0, con: 0, int: 0, wis: 0, luck: 0 };
+    state.player.attrPoints = (state.player.attrPoints || 0) + spent;
+    recalcMaxHp();
+    addFloatText(state.player.x, state.player.y - 36, `PONTOS RESETADOS (+${spent})!`, "#fde047");
+    playSfx("coin");
+    saveProgress();
+    return true;
+  }
+
   function canEquipItem(item) {
-    if (!item || item.rarity !== "unique" || !item.reqAttr) return true;
+    if (!item) return true;
+    if (item.reqClass && item.reqClass !== state.player.cls) return false;
+    if (item.rarity !== "unique" || !item.reqAttr) return true;
     const attrs = getPlayerAttrs();
     return (attrs[item.reqAttr.attr] || 0) >= item.reqAttr.val;
   }
@@ -424,26 +601,39 @@
     const baseLv = state.player.baseLevel.lv;
     const defLv = state.player.skills.defense.lv;
     const magLv = state.player.skills.magic.lv;
-    const al = state.player.allocAttrs || { con: 0, int: 0 };
+    const al = state.player.allocAttrs || { con: 0, int: 0, wis: 0 };
     const armDef = getTotalArmorDef();
-    state.player.maxHp = 100 + (baseLv - 1) * 15 + (defLv - 1) * 6 + (al.con || 0) * 6 + armDef * 3;
-    state.player.maxMp = 50 + (baseLv - 1) * 8 + (magLv - 1) * 3 + (al.int || 0) * 4;
+    const gemFx = getActiveGemEffects();
+    const hyb = getHybridGemBonuses(gemFx);
+    let hpMult = hyb.hpMult;
+    if (hasGemCombo(gemFx, "armor:pure_titan_bastion")) hpMult += 0.25;
+    if (hasGemCombo(gemFx, "accessory:storm_living_root")) hpMult += 0.12;
+    if (hasClassPassive("war_colossus_armor")) hpMult += 0.15;
+    const rawHp = 100 + (baseLv - 1) * 15 + (defLv - 1) * 6 + (al.con || 0) * 8 + armDef * 3;
+    state.player.maxHp = Math.round(rawHp * hpMult);
+    state.player.maxMp = 50 + (baseLv - 1) * 8 + (magLv - 1) * 3 + (al.int || 0) * 4 + (al.wis || 0) * 2;
     if (state.player.hp > state.player.maxHp) state.player.hp = state.player.maxHp;
     if (state.player.mp > state.player.maxMp) state.player.mp = state.player.maxMp;
   }
 
   function gainBaseXp(amount) {
     const bl = state.player.baseLevel;
-    bl.xp += Math.round(amount);
+    const gemFx = getActiveGemEffects();
+    const hyb = getHybridGemBonuses(gemFx);
+    const xpMult = 1
+      + hyb.xpBonus
+      + (hasGemCombo(gemFx, "accessory:pure_titan_bastion") ? 0.18 : 0)
+      + (hasGemCombo(gemFx, "accessory:storm_living_root") ? 0.15 : 0);
+    bl.xp += Math.round(amount * xpMult);
     while (bl.xp >= bl.next) {
       bl.xp -= bl.next;
       bl.lv += 1;
       bl.next = Math.round(bl.next * 1.38);
-      state.player.attrPoints = (state.player.attrPoints || 0) + 3;
+      state.player.attrPoints = (state.player.attrPoints || 0) + 5;
       recalcMaxHp();
       state.player.hp = state.player.maxHp;
       state.player.mp = state.player.maxMp;
-      addFloatText(state.player.x, state.player.y - 46, `NÍVEL BASE ${bl.lv}! (+3 ATR)`, "#38bdf8");
+      addFloatText(state.player.x, state.player.y - 46, `NÍVEL BASE ${bl.lv}! (+5 ATR)`, "#38bdf8");
       playSfx("levelup");
       saveProgress();
     }
@@ -473,11 +663,25 @@
     const armorSpd = getTotalArmorSpd();
     const al = state.player.allocAttrs || { dex: 0 };
     const gemFx = getActiveGemEffects();
+    const hyb = getHybridGemBonuses(gemFx);
+    const lArm = (gemFx.looseByGroup && gemFx.looseByGroup.armor) || {};
     const gemSpdMult = 1
-      + (gemFx.comboIds.has("forge_scalding_wind") ? 0.18 : 0)
-      + (gemFx.comboIds.has("pure_hurricane") ? 0.28 : 0)
-      + (gemFx.looseGems.air || 0) * 0.05;
-    return Math.round((window.tune.player_speed + Math.min(75, (state.player.baseLevel.lv - 1) * 4) + (al.dex || 0) * 2 + armorSpd) * gemSpdMult);
+      + (hasGemCombo(gemFx, "armor:forge_scalding_wind") ? 0.18 : 0)
+      + (hasGemCombo(gemFx, "armor:pure_hurricane") ? 0.28 : 0)
+      + hyb.spdMult
+      + (lArm.air || 0) * 0.05;
+    const chillMult = (state.player.slowTimer || 0) > 0 ? 0.70 : 1.0;
+    return Math.round((window.tune.player_speed + Math.min(75, (state.player.baseLevel.lv - 1) * 4) + (al.dex || 0) * 2 + armorSpd) * gemSpdMult * chillMult);
+  }
+
+  function getPlayerDefense() {
+    const wep = state.player.equipped[state.player.cls];
+    const baseDef = Math.floor((state.player.baseLevel.lv - 1) * 0.4);
+    const al = state.player.allocAttrs || { con: 0 };
+    const gemFx = getActiveGemEffects();
+    const defMult = hasGemCombo(gemFx, "accessory:forge_cinder_shell") ? 1.15 : 1.0;
+    const rawDef = (state.player.skills.defense.lv - 1) * 1.8 + baseDef + (al.con || 0) * 0.5 + getTotalArmorDef() + (wep ? wep.def : 0);
+    return Math.round(rawDef * defMult);
   }
 
   function getPlayerDamage() {
@@ -496,36 +700,52 @@
       baseDmg = window.tune.mage_damage + (state.player.skills.magic.lv - 1) * 3.8 + baseBonus + (al.int || 0) * 1.6 + wepAtk * 1.8 + armAtk;
     }
     const gemFx = getActiveGemEffects();
-    let dmgMult = 1 + (gemFx.looseGems.fire || 0) * 0.04;
-    if (gemFx.comboIds.has("forge_furnace")) dmgMult += 0.18;
-    if (gemFx.comboIds.has("vapor_plasma_edge")) dmgMult += 0.22;
-    if (gemFx.comboIds.has("pure_inferno")) dmgMult += 0.28;
+    const hyb = getHybridGemBonuses(gemFx);
+    const lWep = (gemFx.looseByGroup && gemFx.looseByGroup.weapon) || {};
+    if (hasGemCombo(gemFx, "weapon:magma_obsidian_bark")) baseDmg += getPlayerDefense() * 0.40;
+    if (hasGemCombo(gemFx, "accessory:pure_titan_bastion")) baseDmg += getPlayerDefense() * 0.25;
+    let dmgMult = 1 + (lWep.fire || 0) * 0.04 + hyb.dmgMult;
+    if (hasGemCombo(gemFx, "weapon:forge_furnace")) dmgMult += 0.18;
+    if (hasGemCombo(gemFx, "weapon:storm_living_root")) dmgMult += 0.12;
+    if (hasGemCombo(gemFx, "weapon:vapor_plasma_edge")) dmgMult += 0.22;
+    if (hasGemCombo(gemFx, "weapon:pure_titan_bastion")) dmgMult += 0.22;
+    if (hasGemCombo(gemFx, "weapon:pure_inferno")) dmgMult += 0.28;
     return Math.round(baseDmg * dmgMult);
-  }
-
-  function getPlayerDefense() {
-    const wep = state.player.equipped[state.player.cls];
-    const baseDef = Math.floor((state.player.baseLevel.lv - 1) * 0.4);
-    const al = state.player.allocAttrs || { con: 0 };
-    return Math.round((state.player.skills.defense.lv - 1) * 1.8 + baseDef + (al.con || 0) * 0.5 + getTotalArmorDef() + (wep ? wep.def : 0));
   }
 
   function spawnPixelFx(name, x, y, opts) {
     if (!window.PixelFX) return;
     const roomW = state.area === "town" ? 540 : state.dungeon ? state.dungeon.roomW : 540;
     const roomH = state.area === "town" ? 380 : state.dungeon ? state.dungeon.roomH : 380;
-    const offsetX = Math.floor((VIEW_W - roomW) / 2);
-    const offsetY = Math.floor((VIEW_H - roomH) / 2);
-    const sx = state.area === "town" ? x : offsetX + x;
-    const sy = state.area === "town" ? y : offsetY + y;
+    const { ox: offsetX, oy: offsetY } = getRoomOffsets(roomW, roomH);
+    const sx = offsetX + x;
+    const sy = offsetY + y;
     window.PixelFX.spawn(name, sx, sy, opts);
+  }
+
+  function cleansePlayerDebuffs() {
+    const p = state.player;
+    const hadAny = (p.stunTimer || 0) > 0 || (p.slowTimer || 0) > 0 || (p.burnTimer || 0) > 0 || (p.poisonTimer || 0) > 0;
+    p.stunTimer = 0;
+    p.slowTimer = 0;
+    p.burnTimer = 0;
+    p.poisonTimer = 0;
+    if (hadAny) addFloatText(p.x, p.y - 42, "PURIFICADO!", "#67e8f9");
   }
 
   function usePotion() {
     if (state.potions <= 0 || state.player.hp >= state.player.maxHp) return false;
     state.potions -= 1;
-    const heal = Math.round(state.player.maxHp * 0.48);
+    const gemFx = getActiveGemEffects();
+    const hyb = getHybridGemBonuses(gemFx);
+    const healMult = 1.0
+      + hyb.potionMult
+      + (hasGemCombo(gemFx, "armor:pure_abyssal_spring") ? 0.35 : 0)
+      + (hasGemCombo(gemFx, "accessory:pure_abyssal_spring") ? 0.30 : 0)
+      + (hasGemCombo(gemFx, "accessory:storm_healing_rain") ? 0.22 : 0);
+    const heal = Math.round(state.player.maxHp * 0.48 * healMult);
     state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
+    if (hasGemCombo(gemFx, "accessory:magma_geyser")) cleansePlayerDebuffs();
     addFloatText(state.player.x, state.player.y - 26, `+${heal} HP`, "#4ade80");
     spawnPixelFx("heal", state.player.x, state.player.y, { palette: ["#2b0a0a", "#7f1d1d", "#dc2626", "#f59e0b", "#fef3c7"] });
     playSfx("coin");
@@ -535,8 +755,13 @@
   function useMpPotion() {
     if (state.mpPotions <= 0 || state.player.mp >= state.player.maxMp) return false;
     state.mpPotions -= 1;
-    const gain = Math.round(state.player.maxMp * 0.55);
+    const gemFx = getActiveGemEffects();
+    const mpMult = 1.0
+      + (hasGemCombo(gemFx, "accessory:pure_abyssal_spring") ? 0.30 : 0)
+      + (hasGemCombo(gemFx, "accessory:storm_healing_rain") ? 0.22 : 0);
+    const gain = Math.round(state.player.maxMp * 0.55 * mpMult);
     state.player.mp = Math.min(state.player.maxMp, state.player.mp + gain);
+    if (hasGemCombo(gemFx, "accessory:magma_geyser")) cleansePlayerDebuffs();
     addFloatText(state.player.x, state.player.y - 26, `+${gain} MP`, "#c084fc");
     spawnPixelFx("heal", state.player.x, state.player.y, { palette: ["#1e0a3c", "#581c87", "#9333ea", "#c084fc", "#f3e8ff"] });
     playSfx("coin");
@@ -837,14 +1062,15 @@
       p.anim = "attack1";
       playSfx("shoot");
       const angle = targetX !== undefined ? Math.atan2(targetY - p.y, targetX - p.x) : (p.flipX ? Math.PI : 0);
+      const projMult = hasGemCombo(getActiveGemEffects(), "weapon:forge_scalding_wind") ? 1.2 : 1.0;
       state.projectiles.push({
         from: "player",
         kind: "arrow",
         skill: "distance",
         x: p.x,
         y: p.y - 6,
-        vx: Math.cos(angle) * 430,
-        vy: Math.sin(angle) * 430,
+        vx: Math.cos(angle) * 430 * projMult,
+        vy: Math.sin(angle) * 430 * projMult,
         angle,
         dmg,
         radius: 10,
@@ -855,14 +1081,15 @@
       p.anim = "attack2";
       playSfx("shoot");
       const angle = targetX !== undefined ? Math.atan2(targetY - p.y, targetX - p.x) : (p.flipX ? Math.PI : 0);
+      const projMult = hasGemCombo(getActiveGemEffects(), "weapon:forge_scalding_wind") ? 1.2 : 1.0;
       state.projectiles.push({
         from: "player",
         kind: "orb",
         skill: "magic",
         x: p.x,
         y: p.y - 8,
-        vx: Math.cos(angle) * 340,
-        vy: Math.sin(angle) * 340,
+        vx: Math.cos(angle) * 340 * projMult,
+        vy: Math.sin(angle) * 340 * projMult,
         angle,
         dmg,
         radius: 16,
@@ -883,18 +1110,54 @@
     return total;
   }
 
-  function damageMonster(m, dmg, skillKey, extraCrit, _isGemProc) {
+  function pushMonster(m, fromX, fromY, distPx) {
+    if (!m || m.dead || distPx <= 0) return;
+    const dx = m.x - fromX;
+    const dy = m.y - fromY;
+    const d = Math.hypot(dx, dy) || 1;
+    const factor = m.isMilestoneBoss ? 0.35 : m.isBoss ? 0.55 : 1.0;
+    m.x = Math.max(42, Math.min(ROOM_W - 42, m.x + (dx / d) * distPx * factor));
+    m.y = Math.max(42, Math.min(ROOM_H - 42, m.y + (dy / d) * distPx * factor));
+  }
+
+  function damageMonster(m, dmg, skillKey, extraCrit, _isGemProc, _isSkill) {
     if (m.dead) return;
     m.aggro = true;
     const bonuses = getCombatBonuses();
     const gemFx = getActiveGemEffects();
+    const hyb = getHybridGemBonuses(gemFx);
+    const lWep = (gemFx.looseByGroup && gemFx.looseByGroup.weapon) || {};
+    const lAcc = (gemFx.looseByGroup && gemFx.looseByGroup.accessory) || {};
+
+    let scaledDmg = dmg;
+    if (m.isBoss && (lWep.earth || 0) > 0) {
+      scaledDmg *= (1 + lWep.earth * 0.04);
+    }
+    // Skill damage amplification from Accessory Gem Combos
+    if (_isSkill && !_isGemProc) {
+      let skMult = 1 + hyb.skillDmgMult + (lAcc.fire || 0) * 0.04;
+      if (hasGemCombo(gemFx, "accessory:pure_inferno")) skMult += 0.25;
+      if (hasGemCombo(gemFx, "accessory:forge_furnace")) skMult += 0.20;
+      if (hasGemCombo(gemFx, "accessory:magma_fissure")) skMult += 0.18;
+      if (hasGemCombo(gemFx, "accessory:vapor_plasma_edge")) skMult += 0.15;
+      scaledDmg *= skMult;
+    }
+
+    // Elemental Advantage (Water > Fire > Air > Earth > Water) from active Weapon Gems
+    let elemMult = 1.0;
+    if (!_isGemProc && gemFx.weaponElement && m.element && window.GemSystem && window.GemSystem.getElementAdvantage) {
+      elemMult = window.GemSystem.getElementAdvantage(gemFx.weaponElement, m.element);
+      scaledDmg *= elemMult;
+    }
+
     const critChance = bonuses.critChance + (extraCrit || 0);
     const isCrit = critChance > 0 && Math.random() < critChance;
-    const finalDmg = isCrit ? Math.round(dmg * 1.75) : dmg;
+    const finalDmg = Math.max(1, Math.round(isCrit ? scaledDmg * 1.75 : scaledDmg));
     m.hp -= finalDmg;
     m.hurtTimer = 0.16;
     spawnPixelFx(isCrit ? "crit-hit" : "hit-spark", m.x, m.y - 8);
-    addFloatText(m.x, m.y - 30, isCrit ? `CRÍTICO ${finalDmg}!` : `${finalDmg}`, isCrit ? "#f97316" : "#fde047");
+    const advTag = elemMult > 1.05 ? " ✦" : "";
+    addFloatText(m.x, m.y - 30, isCrit ? `CRÍTICO ${finalDmg}${advTag}!` : `${finalDmg}${advTag}`, isCrit ? "#f97316" : (elemMult > 1.05 ? "#38bdf8" : "#fde047"));
     gainSkillXp(skillKey, m.isBoss ? 14 : 8);
 
     // Degrade active weapon durability slightly on hit
@@ -907,41 +1170,55 @@
       addFloatText(m.x + 12, m.y - 44, `DUPLO ${dblDmg}!`, "#a78bfa");
     }
 
-    const ls = getEnchantBonus("lifesteal");
+    const ls = getEnchantBonus("lifesteal")
+      + (hasGemCombo(gemFx, "weapon:pure_abyssal_spring") ? 0.07 : 0)
+      + (_isSkill && hasGemCombo(gemFx, "accessory:storm_healing_rain") ? 0.06 : 0);
     if (ls > 0 && state.player.hp < state.player.maxHp) {
       const heal = Math.max(1, Math.round(finalDmg * ls));
       state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
     }
-    const manaHit = getEnchantBonus("manaOnHit") + (gemFx.looseGems.water || 0) * 1.5;
+    const manaHit = getEnchantBonus("manaOnHit")
+      + (lWep.water || 0) * 1.5
+      + (hasGemCombo(gemFx, "accessory:magma_geyser") ? 3 : 0);
     if (manaHit > 0 && state.player.mp < state.player.maxMp) {
       state.player.mp = Math.min(state.player.maxMp, state.player.mp + manaHit);
     }
 
-    // Elemental Gem Combo Procs
+    // Weapon & Skill Elemental Gem Combo Procs
     if (!_isGemProc && m.hp > 0 && state.dungeon) {
       const room = state.dungeon.rooms.get(state.dungeon.currentKey);
-      if (gemFx.comboIds.has("forge_furnace")) {
+      const p = state.player;
+      if (hasGemCombo(gemFx, "weapon:forge_furnace") || (_isSkill && hasGemCombo(gemFx, "accessory:forge_furnace"))) {
         m.burnTimer = 3.0;
         m.burnTick = 0.9;
         m.burnDmg = Math.max(2, Math.round(finalDmg * 0.14));
       }
-      if (gemFx.comboIds.has("storm_healing_rain")) {
-        m.slowTimer = 2.0;
-        const heal = Math.max(1, Math.round(finalDmg * 0.04));
-        if (state.player.hp < state.player.maxHp) {
-          state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
-        }
+      if (hasGemCombo(gemFx, "weapon:forge_cinder_shell")) {
+        m.weakenTimer = 3.0;
       }
-      if (gemFx.comboIds.has("vapor_blind_mist") && Math.random() < 0.20) {
+      if (hasGemCombo(gemFx, "weapon:storm_healing_rain")) {
+        m.slowTimer = 2.0;
+        const heal = Math.max(1, Math.round(finalDmg * 0.05));
+        if (p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + heal);
+      }
+      if (hasGemCombo(gemFx, "weapon:storm_living_root") && Math.random() < 0.22) {
+        m.stunTimer = Math.max(m.stunTimer || 0, 0.8);
+        addFloatText(m.x, m.y - 46, "ENRAIZADO!", "#a3e635");
+      }
+      if (hasGemCombo(gemFx, "weapon:vapor_blind_mist") && Math.random() < 0.22) {
         m.blindTimer = 3.0;
         addFloatText(m.x, m.y - 46, "CEGO!", "#38bdf8");
       }
-      if (gemFx.comboIds.has("magma_geyser") && Math.random() < 0.20) {
-        m.stunTimer = Math.max(m.stunTimer || 0, 0.7);
+      if (isCrit && hasGemCombo(gemFx, "weapon:vapor_impulse")) {
+        pushMonster(m, p.x, p.y, 26);
+      }
+      if (hasGemCombo(gemFx, "weapon:magma_geyser") && Math.random() < 0.20) {
+        m.stunTimer = Math.max(m.stunTimer || 0, 0.75);
+        pushMonster(m, p.x, p.y, 22);
         spawnPixelFx("crit-hit", m.x, m.y - 4);
         addFloatText(m.x, m.y - 48, "GÊISER!", "#38bdf8");
       }
-      if (gemFx.comboIds.has("storm_lightning") && Math.random() < 0.22 && room) {
+      if ((hasGemCombo(gemFx, "weapon:storm_lightning") && Math.random() < 0.25 || hasGemCombo(gemFx, "weapon:pure_hurricane") && Math.random() < 0.30) && room) {
         const boltDmg = Math.max(3, Math.round(finalDmg * 0.45));
         addFloatText(m.x, m.y - 52, "RAIO!", "#e2e8f0");
         spawnPixelFx("crit-hit", m.x, m.y - 10);
@@ -951,7 +1228,7 @@
           }
         }
       }
-      if (gemFx.comboIds.has("magma_fissure") && Math.random() < 0.22 && room) {
+      if (hasGemCombo(gemFx, "weapon:magma_fissure") && Math.random() < 0.22 && room) {
         const lavaDmg = Math.max(3, Math.round(finalDmg * 0.50));
         state.effects.push({ type: "aoe", x: m.x, y: m.y, radius: 52, life: 0.35, color: "#f97316" });
         addFloatText(m.x, m.y - 54, "FISSURA!", "#f97316");
@@ -961,7 +1238,7 @@
           }
         }
       }
-      if (gemFx.comboIds.has("pure_inferno")) {
+      if (hasGemCombo(gemFx, "weapon:pure_inferno")) {
         m.burnTimer = Math.max(m.burnTimer || 0, 3.0);
         m.burnTick = 0.85;
         m.burnDmg = Math.max(m.burnDmg || 0, Math.max(3, Math.round(finalDmg * 0.18)));
@@ -976,13 +1253,28 @@
           }
         }
       }
-      if (gemFx.comboIds.has("pure_abyssal_spring")) {
-        state.player.mp = Math.min(state.player.maxMp, state.player.mp + 4);
-        const healPure = Math.max(1, Math.round(finalDmg * 0.06));
-        if (state.player.hp < state.player.maxHp) {
-          state.player.hp = Math.min(state.player.maxHp, state.player.hp + healPure);
+      if (hasGemCombo(gemFx, "weapon:pure_abyssal_spring")) {
+        m.slowTimer = Math.max(m.slowTimer || 0, 2.4);
+        p.mp = Math.min(p.maxMp, p.mp + 4);
+      }
+      if (hasGemCombo(gemFx, "weapon:pure_titan_bastion")) {
+        pushMonster(m, p.x, p.y, 18);
+        if (Math.random() < 0.25) {
+          m.stunTimer = Math.max(m.stunTimer || 0, 0.8);
+          addFloatText(m.x, m.y - 48, "SÍSMICO!", "#a3e635");
         }
       }
+      if (hyb.burn) {
+        m.burnTimer = Math.max(m.burnTimer || 0, 2.2);
+        m.burnTick = 0.9;
+        m.burnDmg = Math.max(m.burnDmg || 0, Math.max(2, Math.round(finalDmg * 0.10)));
+      }
+      if (hyb.slow) m.slowTimer = Math.max(m.slowTimer || 0, 1.8);
+      if (hyb.mpOnHit > 0) p.mp = Math.min(p.maxMp, p.mp + hyb.mpOnHit);
+      if (hyb.stunChance > 0 && Math.random() < hyb.stunChance) {
+        m.stunTimer = Math.max(m.stunTimer || 0, 0.6);
+      }
+      if (hyb.knockbackHit > 0) pushMonster(m, p.x, p.y, hyb.knockbackHit);
     }
 
     if (m.hp <= 0 && !m.dead) {
@@ -991,8 +1283,30 @@
       m.anim = "death";
       spawnPixelFx(m.isBoss ? "crit-hit" : "hit-spark", m.x, m.y - 8);
       gainBaseXp(m.xp);
+      if (hasGemCombo(gemFx, "accessory:pure_inferno")) {
+        state.player.mp = Math.min(state.player.maxMp, state.player.mp + 6);
+      }
       const room = state.dungeon.rooms.get(state.dungeon.currentKey);
-      const goldMult = 1 + getEnchantBonus("goldBonus");
+      // Ressonância Pura Inferno (Arma): explosão ao derrotar inimigos
+      if (!_isGemProc && hasGemCombo(gemFx, "weapon:pure_inferno") && room) {
+        const expDmg = Math.max(5, Math.round(finalDmg * 0.60));
+        state.effects.push({ type: "aoe", x: m.x, y: m.y, radius: 72, life: 0.38, color: "#f97316" });
+        addFloatText(m.x, m.y - 58, "EXPLOSÃO INFERNAL!", "#f97316");
+        for (const m2 of room.monsters) {
+          if (!m2.dead && m2 !== m && Math.hypot(m2.x - m.x, m2.y - m.y) <= 74) {
+            damageMonster(m2, expDmg, skillKey, 0, true);
+          }
+        }
+      }
+      const alLuck = (state.player.allocAttrs && state.player.allocAttrs.luck) || 0;
+      const goldMult = 1
+        + getEnchantBonus("goldBonus")
+        + alLuck * 0.01
+        + hyb.goldBonus
+        + (lAcc.earth || 0) * 0.06
+        + (hasGemCombo(gemFx, "accessory:pure_titan_bastion") ? 0.35 : 0)
+        + (hasGemCombo(gemFx, "accessory:forge_cinder_shell") ? 0.22 : 0)
+        + (hasGemCombo(gemFx, "accessory:magma_fissure") ? 0.20 : 0);
       room.drops.push({ type: "gold", amount: Math.round(m.gold * goldMult), x: m.x, y: m.y });
       if (Math.random() < (m.isBoss ? 1.0 : 0.11)) {
         const item = window.DungeonGen.rollLootItem(state.dungeon.level, false);
@@ -1451,26 +1765,37 @@
     const target = findNearestTarget();
     if (target) {
       const spd = getPlayerSpeed();
-      // Idle AI dodges incoming monster attack windups!
-      if (target.windupTimer > 0 && target.windupTimer < 0.28 && p.dashCd <= 0) {
-        const ang = Math.atan2(p.y - target.y, p.x - target.x);
-        p.vx = Math.cos(ang) * spd;
-        p.vy = Math.sin(ang) * spd;
-        triggerDash();
-      }
       const dx = target.x - p.x;
       const dy = target.y - p.y;
       const dist = Math.hypot(dx, dy);
-      const preferredRange = p.cls === "warrior" ? 50 : 175;
-      if (dist > preferredRange) {
-        p.vx = (dx / dist) * spd;
-        p.vy = (dy / dist) * spd;
-      } else if (p.cls !== "warrior" && dist < 85) {
-        // Kite backwards
-        p.vx = -(dx / dist) * spd * 0.8;
-        p.vy = -(dy / dist) * spd * 0.8;
+
+      // Idle AI sidesteps laterally out of monster cone attack windups!
+      const coneBorrower = room.monsters.find(m => !m.dead && m.windupTimer > 0 && Math.hypot(p.x - m.x, p.y - m.y) <= (m.atkRange || 70) + 18);
+      if (coneBorrower) {
+        const coneAng = typeof coneBorrower.atkAngle === "number" ? coneBorrower.atkAngle : Math.atan2(p.y - coneBorrower.y, p.x - coneBorrower.x);
+        const perpA = coneAng + Math.PI / 2;
+        const perpB = coneAng - Math.PI / 2;
+        const probeA = { x: p.x + Math.cos(perpA) * 56, y: p.y + Math.sin(perpA) * 56 };
+        const probeB = { x: p.x + Math.cos(perpB) * 56, y: p.y + Math.sin(perpB) * 56 };
+        const scoreSide = (pt) => Math.min(pt.x - 42, ROOM_W - 42 - pt.x, pt.y - 42, ROOM_H - 42 - pt.y);
+        const dodgeAng = scoreSide(probeA) >= scoreSide(probeB) ? perpA : perpB;
+        p.vx = Math.cos(dodgeAng) * spd;
+        p.vy = Math.sin(dodgeAng) * spd;
+        if (coneBorrower.windupTimer < 0.28 && p.dashCd <= 0) {
+          triggerDash();
+        }
       } else {
-        p.vx = 0; p.vy = 0;
+        const preferredRange = p.cls === "warrior" ? 50 : 175;
+        if (dist > preferredRange) {
+          p.vx = (dx / dist) * spd;
+          p.vy = (dy / dist) * spd;
+        } else if (p.cls !== "warrior" && dist < 85) {
+          // Kite backwards
+          p.vx = -(dx / dist) * spd * 0.8;
+          p.vy = -(dy / dist) * spd * 0.8;
+        } else {
+          p.vx = 0; p.vy = 0;
+        }
       }
       if (dist <= (p.cls === "warrior" ? 70 : 250)) {
         const roomMonsters = room.monsters.filter(m => !m.dead);
@@ -1587,22 +1912,257 @@
     }
   }
 
+  function applyMonsterHitToPlayer(opts) {
+    const p = state.player;
+    const roomW = state.dungeon ? state.dungeon.roomW : 540;
+    const roomH = state.dungeon ? state.dungeon.roomH : 380;
+    const room = state.dungeon ? state.dungeon.rooms.get(state.dungeon.currentKey) : null;
+    const gemFxDef = getActiveGemEffects();
+    const hybDef = getHybridGemBonuses(gemFxDef);
+    const lArm = (gemFxDef.looseByGroup && gemFxDef.looseByGroup.armor) || {};
+    const bonuses = getCombatBonuses();
+
+    const attacker = opts.attacker || null;
+    const isRanged = !!opts.isRanged;
+    const isBossHit = !!(opts.isBoss || (attacker && attacker.isBoss));
+    const el = opts.element || (attacker && attacker.element) || "earth";
+    const rawAtk = Math.round((opts.dmg || 8) * ((attacker && (attacker.weakenTimer || 0) > 0) ? 0.85 : 1.0));
+
+    // 1. Base Defense + Elemental Resistance (50% of monster damage is elemental!)
+    let reduced = Math.max(1, rawAtk - getPlayerDefense());
+    const elRes = (gemFxDef.elemRes && gemFxDef.elemRes[el]) || 0;
+    if (elRes > 0) {
+      reduced = Math.max(1, Math.round(reduced * (1 - elRes * 0.65)));
+    }
+
+    // 2. Armor & Ranged/Boss Damage Multipliers
+    let defMult = (1 - Math.min(0.45, (lArm.earth || 0) * 0.03)) * hybDef.defMult;
+    if (hasGemCombo(gemFxDef, "armor:forge_cinder_shell")) defMult *= 0.88;
+    if (hasGemCombo(gemFxDef, "armor:magma_obsidian_bark")) defMult *= 0.84;
+    if (hasGemCombo(gemFxDef, "armor:pure_titan_bastion")) defMult *= 0.76;
+    if (hasClassPassive("war_mountain_shield")) defMult *= 0.90;
+    if (isRanged) {
+      defMult *= hybDef.rangedDefMult;
+      if (hasGemCombo(gemFxDef, "armor:pure_hurricane")) defMult *= 0.70;
+      if (hasGemCombo(gemFxDef, "armor:storm_lightning")) defMult *= 0.78;
+      if (hasGemCombo(gemFxDef, "armor:vapor_plasma_edge")) defMult *= 0.80;
+    } else if (isBossHit && hasGemCombo(gemFxDef, "armor:vapor_plasma_edge")) {
+      defMult *= 0.80;
+    }
+    reduced = Math.max(1, Math.round(reduced * defMult));
+
+    // 3. Block roll
+    const blocked = Math.random() < bonuses.blockChance;
+    if (blocked) {
+      reduced = Math.max(1, Math.round(reduced * 0.4));
+      p.anim = "block";
+      spawnPixelFx("shield-block", p.x, p.y - 8);
+      if (hasGemCombo(gemFxDef, "armor:vapor_impulse")) triggerVaporImpulse(p.x, p.y);
+      if (hasGemCombo(gemFxDef, "accessory:magma_obsidian_bark")) {
+        p.mp = Math.min(p.maxMp, p.mp + 5);
+      }
+    }
+
+    p.hp -= reduced;
+    p.hurtTimer = blocked ? 0.08 : 0.16;
+    const elColors = { fire: "#fb923c", water: "#38bdf8", earth: "#a3e635", air: "#e2e8f0" };
+    addFloatText(p.x, p.y - 28, blocked ? `BLOQUEOU! -${reduced}` : `-${reduced}`, blocked ? "#60a5fa" : (elColors[el] || "#f87171"));
+    gainSkillXp("defense", blocked ? 8 : 5);
+    playSfx(blocked ? "hit" : "hurt");
+
+    // Degrade 1 random equipped armor slot durability
+    const armKey = ARMOR_SLOTS[Math.floor(Math.random() * ARMOR_SLOTS.length)];
+    if (Math.random() < 0.55) degradeItem(state.player.equipped[armKey]);
+
+    // 4. Knockback (Empurrão) & Anti-Knockback
+    const rawKb = blocked ? Math.round((opts.knockback || 0) * 0.35) : (opts.knockback || 0);
+    if (rawKb > 0) {
+      const kbImmune = hasGemCombo(gemFxDef, "armor:pure_titan_bastion") || hasGemCombo(gemFxDef, "armor:magma_obsidian_bark");
+      if (kbImmune) {
+        addFloatText(p.x, p.y - 44, "IMUNE EMPURRÃO!", "#a3e635");
+      } else {
+        let kbMult = 1 - Math.min(0.85, hybDef.ccResist + (hasGemCombo(gemFxDef, "armor:forge_cinder_shell") ? 0.5 : 0));
+        const pushDist = Math.round(rawKb * kbMult);
+        if (pushDist >= 6) {
+          const srcX = opts.fromX !== undefined ? opts.fromX : (attacker ? attacker.x : p.x);
+          const srcY = opts.fromY !== undefined ? opts.fromY : (attacker ? attacker.y : p.y);
+          const kdx = p.x - srcX;
+          const kdy = p.y - srcY;
+          const kd = Math.hypot(kdx, kdy) || 1;
+          p.x = Math.max(40, Math.min(roomW - 40, p.x + (kdx / kd) * pushDist));
+          p.y = Math.max(40, Math.min(roomH - 40, p.y + (kdy / kd) * pushDist));
+          if (pushDist >= 20) addFloatText(p.x, p.y - 42, "EMPURRÃO!", "#fbbf24");
+        }
+      }
+    }
+
+    // 5. Stun (Atordoamento) & Anti-Stun (with 2.5s post-stun immunity window)
+    const stunChance = blocked ? (opts.stunChance || 0) * 0.35 : (opts.stunChance || 0);
+    if (stunChance > 0 && Math.random() < stunChance) {
+      const stunImmune = (p.stunImmunity || 0) > 0 || hasGemCombo(gemFxDef, "armor:pure_titan_bastion");
+      if (stunImmune) {
+        if (hasGemCombo(gemFxDef, "armor:pure_titan_bastion")) {
+          addFloatText(p.x, p.y - 46, "RESISTIU STUN!", "#a3e635");
+        }
+      } else {
+        const stunRed = Math.min(0.8, hybDef.ccResist + (hasGemCombo(gemFxDef, "armor:storm_living_root") ? 0.6 : 0) + elRes * 0.5);
+        const dur = Math.max(0.22, (opts.stunDur || 0.6) * (1 - stunRed));
+        p.stunTimer = Math.max(p.stunTimer || 0, dur);
+        p.stunImmunity = dur + 2.5;
+        p.vx = 0; p.vy = 0;
+        addFloatText(p.x, p.y - 48, "ATORDOADO!", "#fde047");
+      }
+    }
+
+    // 6. Elemental Status on Player (Fire = Burn, Water = Chill/Slow, Earth = Poison)
+    if (!blocked && opts.inflictStatus && Math.random() < 0.42) {
+      if (el === "water") {
+        const slowImmune = hasGemCombo(gemFxDef, "armor:pure_inferno") || hasGemCombo(gemFxDef, "armor:forge_scalding_wind");
+        if (slowImmune) {
+          addFloatText(p.x, p.y - 42, "IMUNE GELO!", "#fb923c");
+        } else {
+          const sDur = 2.0 * (1 - Math.min(0.75, hybDef.slowResist + elRes * 0.6));
+          p.slowTimer = Math.max(p.slowTimer || 0, sDur);
+          addFloatText(p.x, p.y - 42, "LENTO!", "#38bdf8");
+        }
+      } else if (el === "fire") {
+        const bDur = 2.6 * (1 - Math.min(0.75, elRes * 0.7));
+        if (bDur > 0.6) {
+          p.burnTimer = Math.max(p.burnTimer || 0, bDur);
+          p.burnDmg = Math.max(2, Math.round(rawAtk * 0.14 * (1 - elRes * 0.6)));
+          addFloatText(p.x, p.y - 42, "QUEIMANDO!", "#fb923c");
+        }
+      } else if (el === "earth") {
+        const pDur = 2.8 * (1 - Math.min(0.75, (hasGemCombo(gemFxDef, "armor:storm_living_root") ? 0.6 : 0) + elRes * 0.6));
+        if (pDur > 0.6) {
+          p.poisonTimer = Math.max(p.poisonTimer || 0, pDur);
+          p.poisonDmg = Math.max(2, Math.round(rawAtk * 0.12 * (1 - elRes * 0.6)));
+          addFloatText(p.x, p.y - 42, "VENENO!", "#a3e635");
+        }
+      }
+    }
+
+    // 7. Reactive Armor Combos & Thorns
+    if (hasGemCombo(gemFxDef, "armor:storm_healing_rain")) p.rainRegenTimer = 3.0;
+    if (hasGemCombo(gemFxDef, "armor:vapor_blind_mist")) p.mistEvadeTimer = 2.5;
+    if (hasGemCombo(gemFxDef, "armor:magma_geyser") && p.hp > 0 && p.hp < p.maxHp * 0.45 && (p.geyserCd || 0) <= 0) {
+      p.geyserCd = 10.0;
+      const gHeal = Math.round(p.maxHp * 0.14);
+      p.hp = Math.min(p.maxHp, p.hp + gHeal);
+      triggerVaporImpulse(p.x, p.y);
+      addFloatText(p.x, p.y - 52, `GÊISER PROTETOR +${gHeal}!`, "#38bdf8");
+    }
+    if (room && hasGemCombo(gemFxDef, "armor:forge_furnace")) {
+      const waveDmg = Math.max(2, Math.round(getPlayerDamage() * 0.30));
+      state.effects.push({ type: "aoe", x: p.x, y: p.y, radius: 64, life: 0.28, color: "#f97316" });
+      for (const m2 of room.monsters) {
+        if (!m2.dead && Math.hypot(m2.x - p.x, m2.y - p.y) <= 68) {
+          m2.burnTimer = Math.max(m2.burnTimer || 0, 2.4);
+          m2.burnTick = 0.9;
+          m2.burnDmg = waveDmg;
+        }
+      }
+    }
+    if (room && !isRanged && attacker && !attacker.dead && hasGemCombo(gemFxDef, "armor:magma_fissure")) {
+      const fisDmg = Math.max(3, Math.round(getPlayerDamage() * 0.38));
+      state.effects.push({ type: "aoe", x: attacker.x, y: attacker.y, radius: 46, life: 0.30, color: "#f97316" });
+      damageMonster(attacker, fisDmg, "defense", 0, true);
+    }
+
+    const reflectPct = hybDef.reflectPct
+      + (hasGemCombo(gemFxDef, "armor:forge_cinder_shell") ? 0.14 : 0)
+      + (hasGemCombo(gemFxDef, "armor:pure_inferno") ? 0.22 : 0)
+      + (p.buffs.shieldStance > 0 && hasClassPassive("war_colossus_armor") ? 0.25 : 0);
+    const thorns = getEnchantBonus("thorns") + hybDef.flatThorns + Math.round(rawAtk * reflectPct);
+    if (thorns > 0 && attacker && !attacker.dead) {
+      damageMonster(attacker, thorns, "defense", 0, true);
+    }
+
+    if (p.hp <= 0) {
+      p.hp = 0;
+      handleDeath();
+      return true;
+    }
+    return false;
+  }
+
   function stepOnce(dt) {
     simTime += dt;
     const p = state.player;
 
-    // Passive MP regeneration (faster in town, steady in dungeon) + Raiz Viva combo
+    // Passive MP & HP regeneration + Armor/Accessory Gem Combos
     const _gemFxRegen = getActiveGemEffects();
+    const _hybRegen = getHybridGemBonuses(_gemFxRegen);
+    const _lAcc = (_gemFxRegen.looseByGroup && _gemFxRegen.looseByGroup.accessory) || {};
+    const _alWis = (state.player.allocAttrs && state.player.allocAttrs.wis) || 0;
     const mpRegen = (state.area === "town" ? 12 : 2.8)
-      + (_gemFxRegen.comboIds.has("storm_living_root") ? 1.8 : 0)
-      + (_gemFxRegen.comboIds.has("pure_abyssal_spring") ? 3.5 : 0);
+      + _alWis * 0.15
+      + _hybRegen.mpRegen
+      + (_lAcc.water || 0) * 0.8
+      + (hasGemCombo(_gemFxRegen, "accessory:storm_living_root") ? 1.8 : 0)
+      + (hasGemCombo(_gemFxRegen, "accessory:pure_abyssal_spring") ? 3.8 : 0);
     if (p.mp < p.maxMp) p.mp = Math.min(p.maxMp, p.mp + mpRegen * dt);
-    if (_gemFxRegen.comboIds.has("storm_living_root") && p.hp > 0 && p.hp < p.maxHp) {
-      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.022 * dt);
+
+    let hpRegenPct = _hybRegen.hpRegenPct
+      + (hasGemCombo(_gemFxRegen, "armor:storm_living_root") ? 0.020 : 0)
+      + (hasGemCombo(_gemFxRegen, "armor:pure_abyssal_spring") ? 0.025 : 0)
+      + ((p.rainRegenTimer || 0) > 0 ? 0.018 : 0);
+    if (hpRegenPct > 0 && p.hp > 0 && p.hp < p.maxHp) {
+      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * hpRegenPct * dt);
+    }
+
+    // Tick player status & reactive armor timers
+    if (p.stunImmunity > 0) p.stunImmunity = Math.max(0, p.stunImmunity - dt);
+    if (p.stunTimer > 0) p.stunTimer = Math.max(0, p.stunTimer - dt);
+    if (p.slowTimer > 0) p.slowTimer = Math.max(0, p.slowTimer - dt);
+    if (p.mistEvadeTimer > 0) p.mistEvadeTimer = Math.max(0, p.mistEvadeTimer - dt);
+    if (p.rainRegenTimer > 0) p.rainRegenTimer = Math.max(0, p.rainRegenTimer - dt);
+    if (p.geyserCd > 0) p.geyserCd = Math.max(0, p.geyserCd - dt);
+
+    const cleanseSpeed = 1 + _hybRegen.dotCleanse + (hasGemCombo(_gemFxRegen, "armor:pure_abyssal_spring") ? 1.0 : 0);
+    if (p.burnTimer > 0) {
+      p.burnTimer = Math.max(0, p.burnTimer - dt * cleanseSpeed);
+      p._burnTick = (p._burnTick || 0) - dt;
+      if (p._burnTick <= 0 && state.area === "dungeon" && p.hp > 1) {
+        p._burnTick = 0.9;
+        const bDmg = Math.min(p.hp - 1, p.burnDmg || 2);
+        if (bDmg > 0) { p.hp -= bDmg; addFloatText(p.x, p.y - 24, `-${bDmg}`, "#fb923c"); }
+      }
+    }
+    if (p.poisonTimer > 0) {
+      p.poisonTimer = Math.max(0, p.poisonTimer - dt * cleanseSpeed);
+      p._poisonTick = (p._poisonTick || 0) - dt;
+      if (p._poisonTick <= 0 && state.area === "dungeon" && p.hp > 1) {
+        p._poisonTick = 1.0;
+        const pDmg = Math.min(p.hp - 1, p.poisonDmg || 2);
+        if (pDmg > 0) { p.hp -= pDmg; addFloatText(p.x, p.y - 24, `-${pDmg}`, "#a3e635"); }
+      }
+    }
+
+    // Manto Ígneo (armor:pure_inferno): burns nearby monsters passively
+    if (state.area === "dungeon" && state.dungeon && hasGemCombo(_gemFxRegen, "armor:pure_inferno")) {
+      p._auraTick = (p._auraTick || 0) - dt;
+      if (p._auraTick <= 0) {
+        p._auraTick = 0.95;
+        const curRoom = state.dungeon.rooms.get(state.dungeon.currentKey);
+        const auraDmg = Math.max(2, Math.round(getPlayerDamage() * 0.22));
+        if (curRoom) {
+          for (const m of curRoom.monsters) {
+            if (!m.dead && Math.hypot(m.x - p.x, m.y - p.y) <= 82) {
+              damageMonster(m, auraDmg, "defense", 0, true);
+            }
+          }
+        }
+      }
     }
 
     if (p.atkTimer > 0) {
-      const atkRate = _gemFxRegen.comboIds.has("forge_scalding_wind") ? 1.16 : 1.0;
+      const _lWep = (_gemFxRegen.looseByGroup && _gemFxRegen.looseByGroup.weapon) || {};
+      let atkRate = 1.0 + _hybRegen.atkRate + (_lWep.air || 0) * 0.04;
+      if (hasGemCombo(_gemFxRegen, "weapon:forge_scalding_wind")) atkRate += 0.20;
+      if (hasGemCombo(_gemFxRegen, "weapon:pure_hurricane")) atkRate += 0.25;
+      if (hasClassPassive("arc_falcon_gloves")) atkRate += 0.12;
+      if ((p.slowTimer || 0) > 0) atkRate *= 0.80;
       p.atkTimer = Math.max(0, p.atkTimer - dt * atkRate);
     }
     if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
@@ -1630,7 +2190,11 @@
       if (ds.life <= 0) p.stepDust.splice(i, 1);
     }
 
-    if (p.dashTimer > 0) {
+    if ((p.stunTimer || 0) > 0) {
+      p.vx = 0;
+      p.vy = 0;
+      p.dashTimer = 0;
+    } else if (p.dashTimer > 0) {
       p.dashTimer = Math.max(0, p.dashTimer - dt);
       const dashDur = Math.max(0.05, window.tune.dash_duration || 0.16);
       const t = p.dashTimer / dashDur; // 1 -> 0
@@ -1701,7 +2265,7 @@
     if (p.vx < -8) p.flipX = true;
     if (p.vx > 8) p.flipX = false;
 
-    if (p.hurtTimer > 0) p.anim = "hurt";
+    if ((p.stunTimer || 0) > 0 || p.hurtTimer > 0) p.anim = "hurt";
     else if (p.atkTimer > 0.14) { /* keep attack anim */ }
     else if (moveSpd > 14) p.anim = "walk";
     else p.anim = "idle";
@@ -1719,6 +2283,7 @@
     };
 
     if (state.area === "town") {
+      cleansePlayerDebuffs();
       // Corner-sliding assist toward town exits so player never snags on door edges
       if (state.townRoom === "plaza") {
         if (p.x <= margin + 10 && p.vx < -20) slideToDoor("y", midY);
@@ -1889,6 +2454,7 @@
         if (m.atkTimer > 0) m.atkTimer -= dt;
         if (m.slowTimer > 0) m.slowTimer = Math.max(0, m.slowTimer - dt);
         if (m.blindTimer > 0) m.blindTimer = Math.max(0, m.blindTimer - dt);
+        if (m.weakenTimer > 0) m.weakenTimer = Math.max(0, m.weakenTimer - dt);
         if (m.burnTimer > 0) {
           m.burnTimer = Math.max(0, m.burnTimer - dt);
           m.burnTick = (m.burnTick || 0) - dt;
@@ -1898,7 +2464,7 @@
             if (m.dead) continue;
           }
         }
-        const _moveMult = m.slowTimer > 0 ? 0.70 : 1.0;
+        const _moveMult = m.slowTimer > 0 ? 0.65 : 1.0;
         if (m.stunTimer > 0) {
           m.stunTimer -= dt;
           m.anim = "hurt";
@@ -1907,7 +2473,7 @@
 
         const dx = p.x - m.x;
         const dy = p.y - m.y;
-        const dist = Math.hypot(dx, dy);
+        const dist = Math.hypot(dx, dy) || 1;
         m.flipX = dx < 0;
 
         if (!m.aggro) {
@@ -1921,93 +2487,111 @@
         }
 
         if (m.windupTimer > 0) {
-          // Monster is winding up its attack animation from frame 0 (player can walk away, kite, or Dash to dodge!)
+          // Monster is winding up its directional CONE attack locked toward player's position at windup start
           m.windupTimer -= dt;
           m.animTimer += dt;
           m.anim = "attack";
+          const coneAng = typeof m.atkAngle === "number" ? m.atkAngle : Math.atan2(p.y - m.y, p.x - m.x);
+          const coneHalf = m.coneHalfAngle || (m.isMilestoneBoss ? 0.65 : m.isBoss ? 0.58 : 0.50);
           if (m.windupTimer <= 0) {
-            if (m.isMilestoneBoss && m.atkPattern === "ranged") {
-              const ang = Math.atan2(p.y - m.y, p.x - m.x);
-              for (const off of [-0.26, 0, 0.26]) {
-                const a = ang + off;
+            // Milestone Boss in Citadel cycles through elements on each attack!
+            if (m.isMilestoneBoss) {
+              const cycle = ["fire", "water", "earth", "air"];
+              m._elIdx = ((m._elIdx || 0) + 1) % cycle.length;
+              m.element = cycle[m._elIdx];
+            }
+            if (m.atkPattern === "ranged") {
+              const pSpd = m.projSpeed || 255;
+              const spreads = m.isBoss ? [-0.24, 0, 0.24] : [0];
+              for (const off of spreads) {
+                const a = coneAng + off;
                 state.projectiles.push({
                   from: "monster",
-                  kind: "boss_orb",
+                  kind: m.isBoss ? "boss_orb" : (m.projKind || "monster_orb"),
+                  element: m.element || "earth",
+                  attacker: m,
+                  isBoss: !!m.isBoss,
+                  knockback: m.isBoss ? 22 : (m.knockback || 12),
+                  stunChance: m.isBoss ? 0.18 : (m.stunChance || 0),
+                  stunDur: m.stunDur || 0.5,
+                  inflictStatus: m.inflictStatus !== false,
                   x: m.x,
                   y: m.y - 8,
-                  vx: Math.cos(a) * 260,
-                  vy: Math.sin(a) * 260,
+                  vx: Math.cos(a) * pSpd,
+                  vy: Math.sin(a) * pSpd,
                   angle: a,
-                  dmg: m.dmg,
+                  dmg: Math.round(m.dmg * (m.weakenTimer > 0 ? 0.85 : 1.0)),
                   life: 2.0
                 });
               }
-              addFloatText(m.x, m.y - 44, "RAJADA SOMBRIA!", "#c084fc");
+              if (m.isBoss) addFloatText(m.x, m.y - 44, "RAJADA ELEMENTAL!", "#c084fc");
               playSfx("shoot");
             } else {
               const hitDist = Math.hypot(p.x - m.x, p.y - m.y);
+              const toPlayer = Math.atan2(p.y - m.y, p.x - m.x);
+              const angDiff = Math.abs(Math.atan2(Math.sin(toPlayer - coneAng), Math.cos(toPlayer - coneAng)));
+              const outOfCone = hitDist > 10 && angDiff > coneHalf;
               const bonuses = getCombatBonuses();
               const reach = m.isMilestoneBoss ? 110 : (m.range + 12);
-              if (m.isMilestoneBoss) {
-                state.effects.push({ type: "aoe", vfx: "melee_whirlwind-cyclone-slash", scale: 1.5, x: m.x, y: m.y, radius: 105, life: 0.35, maxLife: 0.35 });
+              if (m.isMilestoneBoss || m.kind === "orc") {
+                state.effects.push({
+                  type: "slash",
+                  vfx: "melee_heavy-cleave",
+                  scale: m.isMilestoneBoss ? 1.45 : 1.05,
+                  x: m.x + Math.cos(coneAng) * 28,
+                  y: m.y + Math.sin(coneAng) * 28,
+                  flipX: Math.cos(coneAng) < 0,
+                  life: 0.32,
+                  maxLife: 0.32
+                });
               }
-              if (p.dashTimer > 0 || hitDist > reach) {
+              if (p.dashTimer > 0 || hitDist > reach || outOfCone) {
                 addFloatText(p.x, p.y - 28, "DESVIOU!", "#38bdf8");
-                if (getActiveGemEffects().comboIds.has("vapor_impulse")) triggerVaporImpulse(p.x, p.y);
+                if (hasGemCombo(getActiveGemEffects(), "armor:vapor_impulse")) triggerVaporImpulse(p.x, p.y);
               } else if (m.blindTimer > 0 || Math.random() < bonuses.missChance) {
                 if (m.blindTimer > 0) m.blindTimer = 0;
                 addFloatText(p.x, p.y - 28, "MISS!", "#38bdf8");
-                if (getActiveGemEffects().comboIds.has("vapor_impulse")) triggerVaporImpulse(p.x, p.y);
+                if (hasGemCombo(getActiveGemEffects(), "armor:vapor_impulse")) triggerVaporImpulse(p.x, p.y);
               } else {
-                const gemFxDef = getActiveGemEffects();
-                let reduced = Math.max(1, m.dmg - getPlayerDefense());
-                let defMult = 1 - Math.min(0.45, (gemFxDef.looseGems.earth || 0) * 0.03);
-                if (gemFxDef.comboIds.has("forge_cinder_shell")) defMult *= 0.88;
-                if (gemFxDef.comboIds.has("magma_obsidian_bark")) defMult *= 0.84;
-                if (gemFxDef.comboIds.has("pure_titan_bastion")) defMult *= 0.76;
-                reduced = Math.max(1, Math.round(reduced * defMult));
-                const blocked = Math.random() < bonuses.blockChance;
-                if (blocked) {
-                  reduced = Math.max(1, Math.round(reduced * 0.4));
-                  p.anim = "block";
-                  spawnPixelFx("shield-block", p.x, p.y - 8);
-                  if (gemFxDef.comboIds.has("vapor_impulse")) triggerVaporImpulse(p.x, p.y);
-                }
-                p.hp -= reduced;
-                p.hurtTimer = blocked ? 0.08 : 0.16;
-                addFloatText(p.x, p.y - 28, blocked ? `BLOQUEOU! -${reduced}` : `-${reduced}`, blocked ? "#60a5fa" : "#f87171");
-                gainSkillXp("defense", blocked ? 8 : 5);
-                playSfx(blocked ? "hit" : "hurt");
-
-                // Degrade 1 random equipped armor slot durability
-                const armKey = ARMOR_SLOTS[Math.floor(Math.random() * ARMOR_SLOTS.length)];
-                if (Math.random() < 0.6) degradeItem(state.player.equipped[armKey]);
-
-                const thorns = getEnchantBonus("thorns")
-                  + (gemFxDef.comboIds.has("forge_cinder_shell") ? Math.max(1, Math.round(m.dmg * 0.12)) : 0)
-                  + (gemFxDef.comboIds.has("pure_titan_bastion") ? Math.max(1, Math.round(m.dmg * 0.18)) : 0);
-                if (thorns > 0 && !m.dead) {
-                  damageMonster(m, thorns, "defense", 0, true);
-                }
-                if (p.hp <= 0) {
-                  p.hp = 0;
-                  handleDeath();
-                  return;
-                }
+                const died = applyMonsterHitToPlayer({
+                  attacker: m,
+                  isRanged: false,
+                  isBoss: m.isBoss,
+                  element: m.element,
+                  dmg: m.dmg,
+                  knockback: m.knockback || 0,
+                  stunChance: m.stunChance || 0,
+                  stunDur: m.stunDur || 0.6,
+                  inflictStatus: !!m.inflictStatus,
+                  fromX: m.x,
+                  fromY: m.y
+                });
+                if (died) return;
               }
             }
           }
-        } else if (m.isMilestoneBoss && dist > 105) {
+        } else if ((m.attackMode === "ranged" && dist <= m.range) || (m.attackMode === "hybrid" && dist > 105)) {
           if (m.atkTimer <= 0) {
-            m.atkTimer = m.atkCd * 1.25;
+            m.atkTimer = m.isBoss ? m.atkCd * 1.2 : m.atkCd;
             m.atkPattern = "ranged";
-            m.windupTimer = 0.62;
+            m.atkAngle = Math.atan2(p.y - m.y, p.x - m.x);
+            m.coneHalfAngle = m.isBoss ? 0.42 : 0.26;
+            m.windupMax = m.isBoss ? 0.60 : 0.50;
+            m.windupTimer = m.windupMax;
+            m.flipX = Math.cos(m.atkAngle) < 0;
             m.animTimer = 0;
             m.anim = "attack";
-          } else {
+          } else if (m.attackMode === "ranged" && dist < 68) {
+            // Ranged monsters back away slightly when crowded
+            m.x = Math.max(margin, Math.min(roomW - margin, m.x - (dx / dist) * m.speed * 0.65 * _moveMult * dt));
+            m.y = Math.max(margin, Math.min(roomH - margin, m.y - (dy / dist) * m.speed * 0.65 * _moveMult * dt));
+            m.anim = m.hurtTimer > 0 ? "hurt" : "walk";
+          } else if (m.attackMode === "hybrid") {
             m.x += (dx / dist) * m.speed * _moveMult * dt;
             m.y += (dy / dist) * m.speed * _moveMult * dt;
             m.anim = m.hurtTimer > 0 ? "hurt" : "walk";
+          } else {
+            m.anim = m.hurtTimer > 0 ? "hurt" : "idle";
           }
         } else if (dist > m.range) {
           m.x += (dx / dist) * m.speed * _moveMult * dt;
@@ -2016,8 +2600,12 @@
         } else {
           if (m.atkTimer <= 0) {
             m.atkTimer = m.atkCd;
-            m.atkPattern = "aoe";
-            m.windupTimer = m.isBoss ? 0.68 : 0.52;
+            m.atkPattern = "cone";
+            m.atkAngle = Math.atan2(p.y - m.y, p.x - m.x);
+            m.coneHalfAngle = m.isMilestoneBoss ? 0.65 : m.isBoss ? 0.58 : (m.kind === "orc" ? 0.56 : 0.50);
+            m.windupMax = m.isBoss ? 0.66 : (m.kind === "orc" ? 0.58 : 0.50);
+            m.windupTimer = m.windupMax;
+            m.flipX = Math.cos(m.atkAngle) < 0;
             m.animTimer = 0;
             m.anim = "attack";
           } else {
@@ -2052,20 +2640,26 @@
             const bonuses = getCombatBonuses();
             if (p.dashTimer > 0) {
               addFloatText(p.x, p.y - 28, "DESVIOU!", "#38bdf8");
-            } else if (Math.random() < bonuses.missChance) {
+              if (hasGemCombo(getActiveGemEffects(), "armor:vapor_impulse")) triggerVaporImpulse(p.x, p.y);
+            } else if ((pr.attacker && pr.attacker.blindTimer > 0) || Math.random() < bonuses.missChance) {
+              if (pr.attacker && pr.attacker.blindTimer > 0) pr.attacker.blindTimer = 0;
               addFloatText(p.x, p.y - 28, "MISS!", "#38bdf8");
+              if (hasGemCombo(getActiveGemEffects(), "armor:vapor_impulse")) triggerVaporImpulse(p.x, p.y);
             } else {
-              let reduced = Math.max(1, pr.dmg - getPlayerDefense());
-              const blocked = Math.random() < bonuses.blockChance;
-              if (blocked) {
-                reduced = Math.max(1, Math.round(reduced * 0.4));
-                spawnPixelFx("shield-block", p.x, p.y - 8);
-              }
-              p.hp -= reduced;
-              p.hurtTimer = blocked ? 0.08 : 0.16;
-              addFloatText(p.x, p.y - 28, blocked ? `BLOQUEOU! -${reduced}` : `-${reduced}`, blocked ? "#60a5fa" : "#f87171");
-              playSfx(blocked ? "hit" : "hurt");
-              if (p.hp <= 0) { p.hp = 0; handleDeath(); return; }
+              const died = applyMonsterHitToPlayer({
+                attacker: pr.attacker || null,
+                isRanged: true,
+                isBoss: !!pr.isBoss,
+                element: pr.element || "earth",
+                dmg: pr.dmg,
+                knockback: pr.knockback || 0,
+                stunChance: pr.stunChance || 0,
+                stunDur: pr.stunDur || 0.5,
+                inflictStatus: pr.inflictStatus !== false,
+                fromX: pr.x - pr.vx * 0.05,
+                fromY: pr.y - pr.vy * 0.05
+              });
+              if (died) return;
             }
             hit = true;
           }
@@ -2078,11 +2672,11 @@
                 state.effects.push({ type: "aoe", x: pr.x, y: pr.y, radius: pr.aoe, life: 0.25 });
                 for (const m2 of room.monsters) {
                   if (!m2.dead && Math.hypot(m2.x - pr.x, m2.y - pr.y) <= pr.aoe) {
-                    damageMonster(m2, pr.dmg, pr.skill, pr.extraCrit);
+                    damageMonster(m2, pr.dmg, pr.skill, pr.extraCrit, false, !!pr.isSkill);
                   }
                 }
               } else {
-                damageMonster(m, pr.dmg, pr.skill, pr.extraCrit);
+                damageMonster(m, pr.dmg, pr.skill, pr.extraCrit, false, !!pr.isSkill);
               }
               hit = true;
               break;
@@ -2134,6 +2728,7 @@
 
   // Rendering
   function render() {
+    syncCanvasViewport();
     ctx.clearRect(0, 0, VIEW_W, VIEW_H);
 
     if (state.scene === "figures") {
@@ -2143,8 +2738,7 @@
 
     const roomW = state.area === "town" ? 540 : state.dungeon ? state.dungeon.roomW : 540;
     const roomH = state.area === "town" ? 380 : state.dungeon ? state.dungeon.roomH : 380;
-    const offsetX = Math.floor((VIEW_W - roomW) / 2);
-    const offsetY = Math.floor((VIEW_H - roomH) / 2);
+    const { ox: offsetX, oy: offsetY } = getRoomOffsets(roomW, roomH);
 
     ctx.fillStyle = "#0b0e14";
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
@@ -2221,21 +2815,39 @@
       window.GameAssets.drawItemIcon(ctx, wep.col, wep.row, handX, p.y - 16 - walkBob, 18, wep.sheet, wep.iconSrc);
     }
 
-    // Projectiles (with directional motion blur)
+    // Projectiles (with directional motion blur & elemental colors for monster ranged attacks)
+    const elProjPalette = {
+      fire: { outer: "#f97316", inner: "#fef08a", blur: "rgba(249, 115, 22, 0.55)" },
+      water: { outer: "#38bdf8", inner: "#e0f2fe", blur: "rgba(56, 189, 248, 0.55)" },
+      earth: { outer: "#a3e635", inner: "#ecfccb", blur: "rgba(163, 230, 53, 0.55)" },
+      air: { outer: "#c084fc", inner: "#f3e8ff", blur: "rgba(192, 132, 252, 0.55)" }
+    };
     for (const pr of state.projectiles) {
+      const mPal = pr.from === "monster" ? (elProjPalette[pr.element] || elProjPalette.air) : null;
       if (window.RenderFX) {
-        const blurCol = pr.kind === "arrow" ? "rgba(253, 224, 71, 0.42)"
-          : pr.kind === "boss_orb" ? "rgba(192, 38, 211, 0.55)"
+        const blurCol = mPal ? mPal.blur
+          : pr.kind === "arrow" ? "rgba(253, 224, 71, 0.42)"
           : "rgba(56, 189, 248, 0.55)";
         window.RenderFX.drawProjectileMotionBlur(ctx, pr.x, pr.y, pr.vx, pr.vy, blurCol, pr.radius || 5);
       }
       if (pr.kind === "arrow") {
         window.GameAssets.drawArrow(ctx, pr.x, pr.y, pr.angle);
-      } else if (pr.kind === "boss_orb") {
-        ctx.fillStyle = "#c026d3";
-        ctx.beginPath(); ctx.arc(pr.x, pr.y, 8, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#f5d0fe";
-        ctx.beginPath(); ctx.arc(pr.x, pr.y, 4, 0, Math.PI * 2); ctx.fill();
+      } else if (pr.kind === "monster_arrow") {
+        ctx.save();
+        ctx.translate(pr.x, pr.y);
+        ctx.rotate(pr.angle);
+        ctx.strokeStyle = mPal ? mPal.outer : "#f87171";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(8, 0); ctx.stroke();
+        ctx.fillStyle = mPal ? mPal.inner : "#fee2e2";
+        ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(4, -4); ctx.lineTo(4, 4); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      } else if (pr.kind === "boss_orb" || pr.kind === "monster_orb") {
+        const rad = pr.kind === "boss_orb" ? 8 : 6.5;
+        ctx.fillStyle = mPal ? mPal.outer : "#c026d3";
+        ctx.beginPath(); ctx.arc(pr.x, pr.y, rad, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = mPal ? mPal.inner : "#f5d0fe";
+        ctx.beginPath(); ctx.arc(pr.x, pr.y, rad * 0.5, 0, Math.PI * 2); ctx.fill();
       } else {
         ctx.fillStyle = "#38bdf8";
         ctx.beginPath();
@@ -2386,12 +2998,13 @@
   function renderTutorialBanner(hint) {
     if (!hint) return;
     ctx.save();
-    const safeLeft = 258; // clear top-left floating Hero HUD card
-    const safeRight = 612; // clear top-right minimap (starts at x = 615)
-    const safeWidth = safeRight - safeLeft;
+    const isNarrow = VIEW_W < 640;
+    const safeLeft = isNarrow ? 12 : 258;
+    const safeRight = isNarrow ? (VIEW_W - 12) : Math.max(420, VIEW_W - 192);
+    const safeWidth = Math.max(180, safeRight - safeLeft);
     const padX = 10;
     const maxTextW = safeWidth - padX * 2;
-    let fontSize = 13;
+    let fontSize = isNarrow ? 11 : 13;
     ctx.font = `bold ${fontSize}px monospace`;
     const wrapLines = (text) => {
       const words = text.split(" ");
@@ -2420,7 +3033,7 @@
     const lineH = fontSize + 5;
     const bh = lines.length * lineH + 12;
     const bx = Math.round(safeLeft + (safeWidth - bw) / 2);
-    const by = 12;
+    const by = isNarrow ? 136 : 12;
     ctx.fillStyle = "rgba(20, 16, 28, 0.84)";
     ctx.fillRect(bx, by, bw, bh);
     ctx.strokeStyle = "#f59e0b";
@@ -2873,11 +3486,15 @@
       window.TileMap.drawDungeonProp(ctx, "candle", w / 2 + 70, 74, simTime);
     }
 
-    // Corner stone pillars
-    window.TileMap.drawDungeonPillar(ctx, 46, 52);
-    window.TileMap.drawDungeonPillar(ctx, w - 46, 52);
-    window.TileMap.drawDungeonPillar(ctx, 46, h - 42);
-    window.TileMap.drawDungeonPillar(ctx, w - 46, h - 42);
+    // Biome-themed visual props (trees, mossy rocks, lava/poison/water pools, ice/arcane crystals, pillars)
+    if (window.TileMap.drawBiomeDecor) {
+      window.TileMap.drawBiomeDecor(ctx, biome ? biome.id : "crypt", w, h, roomSeed, simTime);
+    } else {
+      window.TileMap.drawDungeonPillar(ctx, 46, 52);
+      window.TileMap.drawDungeonPillar(ctx, w - 46, 52);
+      window.TileMap.drawDungeonPillar(ctx, 46, h - 42);
+      window.TileMap.drawDungeonPillar(ctx, w - 46, h - 42);
+    }
 
     // Atmospheric vignette & Moonlighter warm floating motes
     const vig = ctx.createRadialGradient(w / 2, h / 2, w * 0.22, w / 2, h / 2, w * 0.65);
@@ -2992,18 +3609,42 @@
       }
     }
 
-    // Monsters (with ground shadow + attack telegraph circle for dodging!)
+    // Monsters (with ground shadow + elemental badge + directional CONE attack telegraph!)
+    const elConeColors = {
+      fire: { stroke: "rgba(249, 115, 22, 0.90)", base: "rgba(249, 115, 22, 0.13)", prog: "rgba(251, 146, 60, 0.30)", hex: "#f97316" },
+      water: { stroke: "rgba(56, 189, 248, 0.90)", base: "rgba(56, 189, 248, 0.13)", prog: "rgba(56, 189, 248, 0.28)", hex: "#38bdf8" },
+      earth: { stroke: "rgba(163, 230, 53, 0.88)", base: "rgba(163, 230, 53, 0.12)", prog: "rgba(163, 230, 53, 0.26)", hex: "#a3e635" },
+      air: { stroke: "rgba(216, 180, 254, 0.90)", base: "rgba(192, 132, 252, 0.13)", prog: "rgba(216, 180, 254, 0.28)", hex: "#e2e8f0" }
+    };
     for (const m of room.monsters) {
+      const mEl = elConeColors[m.element] || elConeColors.earth;
       if (!m.dead) {
         if (m.windupTimer > 0) {
+          const coneAng = typeof m.atkAngle === "number" ? m.atkAngle : 0;
+          const coneHalf = m.coneHalfAngle || (m.isMilestoneBoss ? 0.65 : m.isBoss ? 0.58 : 0.50);
+          const coneR = m.atkPattern === "ranged" ? (m.range || 165) : (m.isMilestoneBoss ? 110 : m.range + 12);
+          const wMax = m.windupMax || (m.isBoss ? 0.68 : 0.52);
+          const prog = Math.max(0.08, Math.min(1, 1 - (m.windupTimer / wMax)));
+
           ctx.save();
-          ctx.strokeStyle = "rgba(239, 68, 68, 0.85)";
-          ctx.fillStyle = "rgba(239, 68, 68, 0.18)";
-          ctx.lineWidth = 2;
+          // Outer cone boundary & soft elemental fill
+          ctx.fillStyle = mEl.base;
+          ctx.strokeStyle = mEl.stroke;
+          ctx.lineWidth = 1.8;
           ctx.beginPath();
-          ctx.arc(m.x, m.y, m.range + 10, 0, Math.PI * 2);
+          ctx.moveTo(m.x, m.y);
+          ctx.arc(m.x, m.y, coneR, coneAng - coneHalf, coneAng + coneHalf);
+          ctx.closePath();
           ctx.fill();
           ctx.stroke();
+
+          // Inner charging wedge expanding from monster toward outer cone edge
+          ctx.fillStyle = mEl.prog;
+          ctx.beginPath();
+          ctx.moveTo(m.x, m.y);
+          ctx.arc(m.x, m.y, coneR * prog, coneAng - coneHalf, coneAng + coneHalf);
+          ctx.closePath();
+          ctx.fill();
           ctx.restore();
         }
         ctx.fillStyle = "rgba(0,0,0,0.42)";
@@ -3012,16 +3653,31 @@
         ctx.fill();
       }
       const tint = m.hurtTimer > 0 ? "brightness(2.2)" : null;
-      const lungeX = m.windupTimer > 0 && m.windupTimer < 0.16 ? (m.flipX ? -6 : 6) : 0;
+      const lungeAng = typeof m.atkAngle === "number" ? m.atkAngle : (m.flipX ? Math.PI : 0);
+      const lungeAmt = m.windupTimer > 0 && m.windupTimer < 0.16 && m.atkPattern !== "ranged" ? 6 : 0;
+      const lungeX = Math.cos(lungeAng) * lungeAmt;
+      const lungeY = Math.sin(lungeAng) * lungeAmt;
       const animClock = m.anim === "attack" ? m.animTimer : simTime;
-      window.GameAssets.drawSprite(ctx, m.sprite, m.anim, animClock, m.x + lungeX, m.y, m.scale, m.flipX, tint);
+      window.GameAssets.drawSprite(ctx, m.sprite, m.anim, animClock, m.x + lungeX, m.y + lungeY, m.scale, m.flipX, tint);
       if (!m.dead) {
         const bw = m.isBoss ? 72 : 40;
+        const barY = m.y - (m.isBoss ? 54 : 38);
         const pct = Math.max(0, m.hp / m.maxHp);
         ctx.fillStyle = "#111827";
-        ctx.fillRect(m.x - bw / 2, m.y - (m.isBoss ? 54 : 38), bw, 6);
+        ctx.fillRect(m.x - bw / 2, barY, bw, 6);
         ctx.fillStyle = m.isBoss ? "#f59e0b" : "#ef4444";
-        ctx.fillRect(m.x - bw / 2, m.y - (m.isBoss ? 54 : 38), bw * pct, 6);
+        ctx.fillRect(m.x - bw / 2, barY, bw * pct, 6);
+        // Elemental diamond indicator on left of HP bar + bow/orb dot if ranged
+        ctx.fillStyle = mEl.hex;
+        ctx.beginPath();
+        const dx0 = m.x - bw / 2 - 6, dy0 = barY + 3;
+        ctx.moveTo(dx0, dy0 - 4); ctx.lineTo(dx0 + 4, dy0); ctx.lineTo(dx0, dy0 + 4); ctx.lineTo(dx0 - 4, dy0);
+        ctx.closePath(); ctx.fill();
+        if (m.attackMode === "ranged") {
+          ctx.strokeStyle = "#f8fafc";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(m.x + bw / 2 + 3, barY + 1, 4, 4);
+        }
         if (m.isBoss) {
           ctx.fillStyle = "#fde047";
           ctx.font = "bold 17px monospace";
@@ -3159,26 +3815,37 @@
     keysDown.delete(e.code);
   });
 
-  canvas.addEventListener("mousedown", (e) => {
+  function handleCanvasTapOrClick(clientX, clientY, button = 0) {
     if (state.scene !== "play" || state.paused || state.modal) return;
     const rect = canvas.getBoundingClientRect();
-    const cx = (e.clientX - rect.left) * (VIEW_W / rect.width);
-    const cy = (e.clientY - rect.top) * (VIEW_H / rect.height);
-    const roomW = state.area === "town" ? 540 : state.dungeon.roomW;
-    const roomH = state.area === "town" ? 380 : state.dungeon.roomH;
-    const ox = Math.floor((VIEW_W - roomW) / 2);
-    const oy = Math.floor((VIEW_H - roomH) / 2);
+    if (!rect.width || !rect.height) return;
+    const cx = (clientX - rect.left) * (VIEW_W / rect.width);
+    const cy = (clientY - rect.top) * (VIEW_H / rect.height);
+    const roomW = state.area === "town" ? 540 : state.dungeon ? state.dungeon.roomW : 540;
+    const roomH = state.area === "town" ? 380 : state.dungeon ? state.dungeon.roomH : 380;
+    const { ox, oy } = getRoomOffsets(roomW, roomH);
 
-    if (e.button === 2) {
+    if (button === 2) {
       triggerDash();
     } else {
       performAttack(cx - ox, cy - oy);
     }
+  }
+
+  canvas.addEventListener("mousedown", (e) => {
+    handleCanvasTapOrClick(e.clientX, e.clientY, e.button);
   });
+  canvas.addEventListener("touchstart", (e) => {
+    if (e.changedTouches && e.changedTouches.length > 0) {
+      const t = e.changedTouches[0];
+      handleCanvasTapOrClick(t.clientX, t.clientY, 0);
+    }
+  }, { passive: true });
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
   function useClassSkill(idx, targetX, targetY) {
     const p = state.player;
+    if ((p.stunTimer || 0) > 0) return false;
     const cls = p.cls;
     const skList = CLASS_SKILLS[cls];
     const sk = skList && skList[idx];
@@ -3186,15 +3853,23 @@
     if (p.skillCooldowns[cls][idx] > 0) return false;
 
     const bonuses = getCombatBonuses();
+    const gemFx = getActiveGemEffects();
     let cost = sk.mp;
     if (cost > 0 && Math.random() < bonuses.manaSaveChance) {
       cost = 0;
       addFloatText(p.x, p.y - 46, "SEM CUSTO DE MANA!", "#c084fc");
     }
+    if (hasClassPassive("mag_void_robe") && cost > 0) cost = Math.max(1, Math.round(cost * 0.8));
     if (p.mp < cost) return false;
     p.mp -= cost;
-    p.skillCooldowns[cls][idx] = +(sk.cd * (1 - bonuses.cdrPct)).toFixed(2);
+    let skillCd = sk.cd * (1 - bonuses.cdrPct);
+    if (cls === "archer" && idx === 3 && hasClassPassive("arc_wind_cloak")) skillCd *= 0.75;
+    p.skillCooldowns[cls][idx] = +skillCd.toFixed(2);
     p.atkTimer = 0.25;
+
+    if (hasGemCombo(gemFx, "accessory:vapor_blind_mist") && p.hp < p.maxHp) {
+      p.hp = Math.min(p.maxHp, p.hp + Math.max(1, Math.round(p.maxHp * 0.03)));
+    }
 
     const dmg = getPlayerDamage();
     const skillKey = cls === "warrior" ? "melee" : cls === "archer" ? "distance" : "magic";
@@ -3203,7 +3878,7 @@
     const ty = targetY !== undefined ? targetY : (t ? t.y : p.y);
     const angle = Math.atan2(ty - p.y, tx - p.x);
 
-    const hitInArea = (cx, cy, rad, mult, stunSec, extraCrit) => {
+    const hitInArea = (cx, cy, rad, mult, stunSec, extraCrit, onHitEach) => {
       if (state.area === "town" && state.townRoom === "train") {
         for (const d of state.dummies) {
           if (Math.hypot(d.x - cx, d.y - cy) <= rad) {
@@ -3217,7 +3892,8 @@
         for (const m of room.monsters) {
           if (!m.dead && Math.hypot(m.x - cx, m.y - cy) <= rad) {
             if (stunSec) m.stunTimer = Math.max(m.stunTimer || 0, stunSec);
-            damageMonster(m, Math.round(dmg * mult), skillKey, extraCrit);
+            damageMonster(m, Math.round(dmg * mult), skillKey, extraCrit, false, true);
+            if (onHitEach) onHitEach(m);
           }
         }
       }
@@ -3230,15 +3906,17 @@
         hitInArea(p.x + (p.flipX ? -28 : 28), p.y, 75, 1.5, 0, 0);
       } else if (idx === 1) {
         p.anim = "attack2"; playSfx("hit");
+        const spinMult = hasClassPassive("war_berserker_helm") ? 1.92 : 1.6;
         state.effects.push({ type: "aoe", vfx: "melee_whirlwind-cyclone-slash", scale: 1.4, x: p.x, y: p.y, radius: 95, life: 0.38, maxLife: 0.38 });
         addFloatText(p.x, p.y - 34, "SPIN ATTACK!", "#facc15");
-        hitInArea(p.x, p.y, 95, 1.6, 0, 0);
+        hitInArea(p.x, p.y, 95, spinMult, 0, 0);
       } else if (idx === 2) {
         p.anim = "attack1"; playSfx("hit");
         p.x += Math.cos(angle) * 42; p.y += Math.sin(angle) * 42;
+        const bashStun = hasClassPassive("war_mountain_shield") ? 1.5 : 0.9;
         state.effects.push({ type: "aoe", vfx: "melee_shield-bash", scale: 1.35, x: p.x + Math.cos(angle) * 20, y: p.y + Math.sin(angle) * 20, flipX: p.flipX, radius: 80, life: 0.36, maxLife: 0.36 });
         addFloatText(p.x, p.y - 34, "INVESTIDA!", "#fb923c");
-        hitInArea(p.x, p.y, 80, 1.4, 0.9, 0);
+        hitInArea(p.x, p.y, 80, 1.4, bashStun, 0);
       } else if (idx === 3) {
         p.anim = "block"; playSfx("levelup");
         p.buffs.shieldStance = 5.0;
@@ -3246,22 +3924,24 @@
         addFloatText(p.x, p.y - 34, "POSTURA DE ESCUDO!", "#60a5fa");
       } else {
         p.anim = "attack2"; playSfx("levelup");
-        p.buffs.fury = 6.0;
+        p.buffs.fury = hasClassPassive("war_berserker_helm") ? 8.0 : 6.0;
         state.effects.push({ type: "aoe", vfx: "status_berserk", scale: 1.25, x: p.x, y: p.y + 6, radius: 55, life: 0.5, maxLife: 0.5 });
         addFloatText(p.x, p.y - 34, "FÚRIA DE GUERRA!", "#ef4444");
       }
     } else if (cls === "archer") {
       if (idx === 0) {
         p.anim = "attack1"; playSfx("shoot");
+        const tiroCrit = hasClassPassive("arc_shadow_hood") ? 0.40 : 0.25;
         state.effects.push({ type: "slash", vfx: "projectiles_arrow-impact", scale: 1.1, x: p.x + Math.cos(angle) * 24, y: p.y + Math.sin(angle) * 24, flipX: p.flipX, life: 0.25, maxLife: 0.25 });
-        state.projectiles.push({ from: "player", kind: "arrow", skill: "distance", x: p.x, y: p.y - 6, vx: Math.cos(angle) * 500, vy: Math.sin(angle) * 500, angle, dmg: Math.round(dmg * 1.35), extraCrit: 0.25, radius: 10, life: 1.1 });
+        state.projectiles.push({ from: "player", isSkill: true, kind: "arrow", skill: "distance", x: p.x, y: p.y - 6, vx: Math.cos(angle) * 500, vy: Math.sin(angle) * 500, angle, dmg: Math.round(dmg * 1.35), extraCrit: tiroCrit, radius: 10, life: 1.1 });
       } else if (idx === 1) {
         p.anim = "attack1"; playSfx("shoot");
         state.effects.push({ type: "slash", vfx: "wind_wind-slash-wave", scale: 1.25, x: p.x + Math.cos(angle) * 26, y: p.y + Math.sin(angle) * 26, flipX: p.flipX, life: 0.34, maxLife: 0.34 });
         addFloatText(p.x, p.y - 34, "MULTI-SHOT!", "#4ade80");
-        for (const off of [-0.28, 0, 0.28]) {
+        const spread = hasClassPassive("arc_shadow_hood") ? [-0.32, -0.11, 0.11, 0.32] : [-0.28, 0, 0.28];
+        for (const off of spread) {
           const a = angle + off;
-          state.projectiles.push({ from: "player", kind: "arrow", skill: "distance", x: p.x, y: p.y - 6, vx: Math.cos(a) * 450, vy: Math.sin(a) * 450, angle: a, dmg: Math.round(dmg * 1.15), radius: 10, life: 1.1 });
+          state.projectiles.push({ from: "player", isSkill: true, kind: "arrow", skill: "distance", x: p.x, y: p.y - 6, vx: Math.cos(a) * 450, vy: Math.sin(a) * 450, angle: a, dmg: Math.round(dmg * 1.15), radius: 10, life: 1.1 });
         }
       } else if (idx === 2) {
         p.anim = "attack1"; playSfx("shoot");
@@ -3276,36 +3956,48 @@
         addFloatText(p.x, p.y - 34, "SALTO EVASIVO!", "#38bdf8");
       } else {
         p.anim = "attack2"; playSfx("shoot");
+        const rainMult = hasClassPassive("arc_falcon_gloves") ? 2.25 : 1.8;
         state.effects.push({ type: "aoe", vfx: "arcane_arcane-rain", scale: 1.35, x: tx, y: ty, radius: 105, life: 0.52, maxLife: 0.52 });
         addFloatText(tx, ty - 28, "CHUVA DE FLECHAS!", "#facc15");
-        hitInArea(tx, ty, 105, 1.8, 0, 0.15);
+        hitInArea(tx, ty, 105, rainMult, 0, 0.15);
       }
     } else {
       if (idx === 0) {
         p.anim = "attack2"; playSfx("shoot");
         state.effects.push({ type: "slash", vfx: "projectiles_arcane-bolt-impact", scale: 1.0, x: p.x + Math.cos(angle) * 22, y: p.y + Math.sin(angle) * 22, life: 0.28, maxLife: 0.28 });
-        state.projectiles.push({ from: "player", kind: "orb", skill: "magic", x: p.x, y: p.y - 8, vx: Math.cos(angle) * 400, vy: Math.sin(angle) * 400, angle, dmg: Math.round(dmg * 1.35), radius: 14, aoe: 45, life: 1.2 });
+        state.projectiles.push({ from: "player", isSkill: true, kind: "orb", skill: "magic", x: p.x, y: p.y - 8, vx: Math.cos(angle) * 400, vy: Math.sin(angle) * 400, angle, dmg: Math.round(dmg * 1.35), radius: 14, aoe: 45, life: 1.2 });
       } else if (idx === 1) {
         p.anim = "attack2"; playSfx("shoot");
-        state.effects.push({ type: "aoe", vfx: "explosions_arcane-burst", scale: 1.6, x: p.x, y: p.y, radius: 115, life: 0.42, maxLife: 0.42 });
+        const hasHat = hasClassPassive("mag_archmage_hat");
+        const blastRad = hasHat ? 135 : 115;
+        state.effects.push({ type: "aoe", vfx: "explosions_arcane-burst", scale: hasHat ? 1.75 : 1.6, x: p.x, y: p.y, radius: blastRad, life: 0.42, maxLife: 0.42 });
         addFloatText(p.x, p.y - 34, "ENERGY BLAST!", "#38bdf8");
-        hitInArea(p.x, p.y, 115, 1.75, 0, 0);
+        hitInArea(p.x, p.y, blastRad, hasHat ? 2.1 : 1.75, 0, 0);
       } else if (idx === 2) {
         p.anim = "attack2"; playSfx("shoot");
+        const hasRing = hasClassPassive("mag_astral_ring");
         state.effects.push({ type: "aoe", vfx: "ice_frost-nova", scale: 1.35, x: p.x, y: p.y, radius: 110, life: 0.45, maxLife: 0.45 });
         addFloatText(p.x, p.y - 34, "PRISÃO GÉLIDA!", "#67e8f9");
-        hitInArea(p.x, p.y, 110, 1.15, 1.6, 0);
+        hitInArea(p.x, p.y, 110, 1.15, hasRing ? 2.4 : 1.6, 0, hasRing ? () => {
+          p.mp = Math.min(p.maxMp, p.mp + 3);
+        } : null);
       } else if (idx === 3) {
         playSfx("levelup");
-        const heal = Math.round(p.maxHp * 0.22);
+        const healMult = 1
+          + (hasGemCombo(gemFx, "armor:pure_abyssal_spring") ? 0.35 : 0)
+          + (hasGemCombo(gemFx, "accessory:pure_abyssal_spring") ? 0.30 : 0);
+        const healPct = (hasClassPassive("mag_void_robe") ? 0.32 : 0.22) * healMult;
+        const heal = Math.round(p.maxHp * healPct);
         p.hp = Math.min(p.maxHp, p.hp + heal);
         state.effects.push({ type: "aoe", vfx: "arcane_mana-shield", scale: 1.1, x: p.x, y: p.y + 6, radius: 55, life: 0.5, maxLife: 0.5 });
         addFloatText(p.x, p.y - 34, `ESCUDO MANA +${heal} HP`, "#a855f7");
       } else {
         p.anim = "attack2"; playSfx("unique");
-        state.effects.push({ type: "aoe", vfx: "fire_meteor-strike", scale: 1.6, x: tx, y: ty, radius: 120, life: 0.55, maxLife: 0.55 });
+        const hasHat = hasClassPassive("mag_archmage_hat");
+        const metRad = hasHat ? 140 : 120;
+        state.effects.push({ type: "aoe", vfx: "fire_meteor-strike", scale: hasHat ? 1.75 : 1.6, x: tx, y: ty, radius: metRad, life: 0.55, maxLife: 0.55 });
         addFloatText(tx, ty - 34, "METEORO!", "#f97316");
-        hitInArea(tx, ty, 120, 2.4, 0.5, 0.1);
+        hitInArea(tx, ty, metRad, hasHat ? 2.88 : 2.4, 0.5, 0.1);
       }
     }
     return true;
@@ -3317,9 +4009,16 @@
 
   function triggerDash() {
     const p = state.player;
-    if (p.dashCd > 0 || p.dashTimer > 0) return;
+    if ((p.stunTimer || 0) > 0 || p.dashCd > 0 || p.dashTimer > 0) return;
+    const gemFx = getActiveGemEffects();
+    const cdMult = 1
+      - (hasGemCombo(gemFx, "accessory:pure_hurricane") ? 0.25 : 0)
+      - (hasGemCombo(gemFx, "accessory:vapor_impulse") ? 0.20 : 0);
     p.dashTimer = window.tune.dash_duration;
-    p.dashCd = window.tune.dash_cooldown;
+    p.dashCd = +(window.tune.dash_cooldown * Math.max(0.5, cdMult)).toFixed(2);
+    if (hasGemCombo(gemFx, "accessory:vapor_impulse")) {
+      triggerVaporImpulse(p.x, p.y);
+    }
     let dx = touchMove.x, dy = touchMove.y;
     if (keysDown.has("KeyW") || keysDown.has("ArrowUp")) dy -= 1;
     if (keysDown.has("KeyS") || keysDown.has("ArrowDown")) dy += 1;
@@ -3376,6 +4075,7 @@
     getPlayerDefense,
     getPlayerAttrs,
     allocateAttr,
+    resetAttrs,
     canEquipItem,
     getRepairCost(item) {
       if (!item || typeof item.dur !== "number") return 0;
@@ -3450,12 +4150,13 @@
       state.gold -= cost;
       state.gems[gemElement] -= 1;
       item.gems[idx] = gemElement;
-      const combo = window.GemSystem.resolveCombo(item.gems);
+      const combo = window.GemSystem.resolveCombo(item.gems, item);
+      recalcMaxHp();
       playSfx(combo ? "levelup" : "coin");
       addFloatText(
         state.player.x,
         state.player.y - 34,
-        combo ? `COMBO ATIVADO: ${combo.name}!` : `Encaixou ${elInfo.name}!`,
+        combo ? `COMBO (${combo.groupLabel}): ${combo.name}!` : `Encaixou ${elInfo.name}!`,
         combo ? combo.color : elInfo.color
       );
       saveProgress();

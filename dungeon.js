@@ -347,9 +347,32 @@
     return buildItemFromTemplate(cat, level, 3, forceEnchant);
   }
 
-  function makeMonster(kind, level, x, y, isBoss) {
+  const BIOME_ELEMENT_MAP = {
+    crypt: "earth",
+    ruins: "earth",
+    swamp: "earth",
+    flooded: "water",
+    frost: "water",
+    magma: "fire",
+    ash: "fire",
+    forest: "air",
+    arcane: "air",
+    citadel: null
+  };
+
+  function pickMonsterElement(level, biomeId) {
+    const bId = biomeId || getBiomeForLevel(Math.max(1, Math.floor(level || 1))).id;
+    const mapped = BIOME_ELEMENT_MAP[bId];
+    if (mapped) return mapped;
+    const all = ["fire", "water", "earth", "air"];
+    return all[Math.floor(Math.random() * all.length)];
+  }
+
+  function makeMonster(kind, level, x, y, isBoss, biomeId) {
     const hpScale = Math.pow(window.tune.monster_hp_scale, level - 1);
     const dmgScale = Math.pow(window.tune.monster_dmg_scale, level - 1);
+    const element = pickMonsterElement(level, biomeId);
+    const isArcherSkel = kind === "skeleton" && !isBoss && level >= 1.3 && Math.random() < 0.5;
 
     const defs = {
       slime: {
@@ -362,19 +385,31 @@
         atkCd: 1.25,
         xp: 16,
         gold: 9,
-        scale: 1.25
+        scale: 1.25,
+        attackMode: "melee",
+        knockback: 0,
+        stunChance: 0,
+        stunDur: 0,
+        inflictStatus: true
       },
       skeleton: {
-        name: "Skeleton",
+        name: isArcherSkel ? "Skeleton Arqueiro" : "Skeleton",
         sprite: "skeleton",
-        hp: 60,
-        dmg: 12,
-        speed: 88,
-        range: 42,
-        atkCd: 1.15,
+        hp: isArcherSkel ? 52 : 60,
+        dmg: isArcherSkel ? 11 : 12,
+        speed: isArcherSkel ? 82 : 88,
+        range: isArcherSkel ? 165 : 42,
+        atkCd: isArcherSkel ? 1.35 : 1.15,
         xp: 22,
         gold: 14,
-        scale: 1.45
+        scale: 1.45,
+        attackMode: isArcherSkel ? "ranged" : "melee",
+        projKind: isArcherSkel ? "monster_arrow" : null,
+        projSpeed: 285,
+        knockback: isArcherSkel ? 10 : 8,
+        stunChance: 0,
+        stunDur: 0,
+        inflictStatus: isArcherSkel
       },
       orc: {
         name: "Orc Guerreiro",
@@ -382,11 +417,16 @@
         hp: 86,
         dmg: 15,
         speed: 80,
-        range: 44,
-        atkCd: 1.15,
+        range: 46,
+        atkCd: 1.2,
         xp: 30,
         gold: 18,
-        scale: 1.35
+        scale: 1.35,
+        attackMode: "melee",
+        knockback: 38,
+        stunChance: 0.30,
+        stunDur: 0.65,
+        inflictStatus: false
       },
       blood_monster: {
         name: "Blood Monster",
@@ -398,7 +438,12 @@
         atkCd: 1.05,
         xp: 36,
         gold: 22,
-        scale: 1.25
+        scale: 1.25,
+        attackMode: "melee",
+        knockback: 16,
+        stunChance: 0,
+        stunDur: 0,
+        inflictStatus: true
       },
       mimic: {
         name: "Baú Mímico",
@@ -410,19 +455,31 @@
         atkCd: 0.95,
         xp: 65,
         gold: 65,
-        scale: 1.38
+        scale: 1.38,
+        attackMode: "melee",
+        knockback: 30,
+        stunChance: 0.25,
+        stunDur: 0.60,
+        inflictStatus: true
       },
       skeleton_mage: {
         name: "Skeleton Mage",
         sprite: "skeleton_mage",
-        hp: 95,
-        dmg: 22,
-        speed: 84,
-        range: 56,
-        atkCd: 1.0,
+        hp: 90,
+        dmg: 20,
+        speed: 80,
+        range: 185,
+        atkCd: 1.35,
         xp: 42,
         gold: 26,
-        scale: 1.5
+        scale: 1.5,
+        attackMode: "ranged",
+        projKind: "monster_orb",
+        projSpeed: 245,
+        knockback: 18,
+        stunChance: element === "earth" || element === "air" ? 0.22 : 0,
+        stunDur: 0.55,
+        inflictStatus: true
       },
       demon: {
         name: isBoss ? (level % 10 === 0 ? "Guardião Abissal (Boss Único)" : "Demon Lord (Boss)") : "Demon",
@@ -431,10 +488,17 @@
         dmg: isBoss ? (level % 10 === 0 ? 28 : 29) : 22,
         speed: isBoss ? (level % 10 === 0 ? 78 : 86) : 88,
         range: isBoss ? (level % 10 === 0 ? 85 : 68) : 52,
-        atkCd: isBoss ? 1.05 : 1.05,
+        atkCd: isBoss ? 1.1 : 1.08,
         xp: isBoss ? (level % 10 === 0 ? 260 : 120) : 52,
         gold: isBoss ? (level % 10 === 0 ? 200 : 95) : 36,
-        scale: isBoss ? (level % 10 === 0 ? 2.35 : 1.75) : 1.35
+        scale: isBoss ? (level % 10 === 0 ? 2.35 : 1.75) : 1.35,
+        attackMode: isBoss ? "hybrid" : "melee",
+        projKind: isBoss ? "boss_orb" : null,
+        projSpeed: 255,
+        knockback: isBoss ? 46 : 26,
+        stunChance: isBoss ? 0.42 : 0.20,
+        stunDur: isBoss ? 0.80 : 0.55,
+        inflictStatus: true
       }
     };
 
@@ -446,10 +510,18 @@
       kind,
       name: d.name,
       sprite: d.sprite,
+      element,
+      attackMode: d.attackMode || "melee",
+      projKind: d.projKind || null,
+      projSpeed: d.projSpeed || 250,
+      knockback: d.knockback || 0,
+      stunChance: d.stunChance || 0,
+      stunDur: d.stunDur || 0,
+      inflictStatus: !!d.inflictStatus,
       isBoss: !!isBoss,
       isMilestoneBoss,
       aggro: false,
-      aggroRange: isBoss ? 220 : 150,
+      aggroRange: isBoss ? 220 : (d.attackMode === "ranged" ? 195 : 150),
       x,
       y,
       hp: maxHp,
@@ -825,8 +897,9 @@
       }
     }
 
+    const biome = getBiomeForLevel(level);
     const effLevel = level + (floor - 1) * 0.4;
-    // Populate monsters & spike traps
+    // Populate monsters & spike traps (balanced mix of Melee + Ranged + CC monsters)
     for (const r of rooms.values()) {
       if (r.type === "combat" || r.type === "stairs") {
         const dist = Math.abs(r.gx) + Math.abs(r.gy);
@@ -839,11 +912,11 @@
           if (level === 1 && floor === 1) {
             kind = dist >= 2 && roll < 0.45 ? "skeleton" : "slime";
           } else if (level <= 2) {
-            kind = roll < 0.3 ? "skeleton" : roll < 0.7 ? "orc" : "blood_monster";
+            kind = roll < 0.35 ? "skeleton" : roll < 0.68 ? "orc" : roll < 0.88 ? "blood_monster" : "skeleton_mage";
           } else {
-            kind = roll < 0.25 ? "orc" : roll < 0.55 ? "blood_monster" : roll < 0.85 ? "skeleton_mage" : "demon";
+            kind = roll < 0.16 ? "skeleton" : roll < 0.40 ? "orc" : roll < 0.62 ? "blood_monster" : roll < 0.86 ? "skeleton_mage" : "demon";
           }
-          r.monsters.push(makeMonster(kind, effLevel, mx, my, false));
+          r.monsters.push(makeMonster(kind, effLevel, mx, my, false, biome.id));
         }
         // Spike traps
         const trapCount = r.type === "stairs" ? 2 : (Math.random() < 0.7 ? 2 : 0);
@@ -856,9 +929,9 @@
           });
         }
       } else if (r.type === "boss") {
-        r.monsters.push(makeMonster("demon", level, ROOM_W / 2, ROOM_H / 2 - 20, true));
-        r.monsters.push(makeMonster("blood_monster", level, ROOM_W / 2 - 110, ROOM_H / 2 + 20, false));
-        r.monsters.push(makeMonster("blood_monster", level, ROOM_W / 2 + 110, ROOM_H / 2 + 20, false));
+        r.monsters.push(makeMonster("demon", level, ROOM_W / 2, ROOM_H / 2 - 20, true, biome.id));
+        r.monsters.push(makeMonster("skeleton_mage", level, ROOM_W / 2 - 110, ROOM_H / 2 + 20, false, biome.id));
+        r.monsters.push(makeMonster("orc", level, ROOM_W / 2 + 110, ROOM_H / 2 + 20, false, biome.id));
       }
     }
 
@@ -873,7 +946,7 @@
       bossDefeated: false,
       chestOpened: false,
       seed: Math.floor(Math.random() * 999999),
-      biome: getBiomeForLevel(level)
+      biome
     };
   }
 

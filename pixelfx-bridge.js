@@ -44,17 +44,29 @@ const REGISTRY = {
   "fireflies": fireflies
 };
 
-const SCALE = 0.5; // 800x540 -> crisp 400x270 (2x chunky pixel art)
-const W = 400;
-const H = 270;
+const SCALE = 0.5; // 2x chunky pixel art buffer matching dynamic VIEW_W x VIEW_H
+let W = 400;
+let H = 270;
 const MAX_ACTIVE = 12;
 
-const frame = createFrame(W, H, 0, 0);
+let frame = createFrame(W, H, 0, 0);
 const offCanvas = document.createElement("canvas");
 offCanvas.width = W;
 offCanvas.height = H;
 const offCtx = offCanvas.getContext("2d");
-const imgData = offCtx.createImageData(W, H);
+let imgData = offCtx.createImageData(W, H);
+
+function ensureBufferSize(viewW, viewH) {
+  const nw = Math.max(160, Math.round((viewW || 800) * SCALE));
+  const nh = Math.max(160, Math.round((viewH || 540) * SCALE));
+  if (nw === W && nh === H) return;
+  W = nw;
+  H = nh;
+  frame = createFrame(W, H, 0, 0);
+  offCanvas.width = W;
+  offCanvas.height = H;
+  imgData = offCtx.createImageData(W, H);
+}
 
 const active = [];
 let ambient = null;
@@ -117,6 +129,7 @@ function update(dt) {
 }
 
 function draw(ctx, viewW = 800, viewH = 540) {
+  ensureBufferSize(viewW, viewH);
   if (!ambient && active.length === 0) return;
   clearFrame(frame);
   if (ambient) {
