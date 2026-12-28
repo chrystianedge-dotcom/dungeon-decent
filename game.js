@@ -197,15 +197,15 @@
     projectiles: [],
     effects: [],
     floatingTexts: [],
-    dummies: [
-      { id: "d1", x: 165, y: 195, name: "Treino Ataque", kind: "atk", hurtTimer: 0, atkTimer: 0 },
-      { id: "d2", x: 355, y: 195, name: "Treino Defesa", kind: "def", hurtTimer: 0, atkTimer: 0 }
+    trainMobs: [
+      { id: "tm1", kind: "melee", sprite: "orc", name: "Orc de Treino", x: 165, y: 195, homeX: 165, homeY: 195, scale: 1.25, anim: "idle", animClock: 0, flipX: false, hurtTimer: 0, hurtMax: 0.16, hurtDir: 1, atkTimer: 0.8, windupTimer: 0, coneAngle: 0, spd: 56, attackRange: 44, coneRange: 56, coneHalfAngle: 0.58, hp: Infinity, maxHp: Infinity, dead: false, isTraining: true },
+      { id: "tm2", kind: "ranged", sprite: "skeleton_mage", name: "Mago de Treino", x: 355, y: 195, homeX: 355, homeY: 195, scale: 1.22, anim: "idle", animClock: 0, flipX: true, hurtTimer: 0, hurtMax: 0.16, hurtDir: 1, atkTimer: 1.1, windupTimer: 0, coneAngle: 0, spd: 48, attackRange: 185, hp: Infinity, maxHp: Infinity, dead: false, isTraining: true }
     ],
     townPortal: { x: 270, y: 175 },
     townHealer: { x: 155, y: 122 },
     townSeller: { x: 385, y: 122 },
     npcs: [
-      { id: "n_train", room: "train", sprite: "npc4", scale: 1.35, x: 260, y: 105, name: "Mestre de Treino", tip: "Ataque os bonecos para upar Skills ou fique perto de Treino Defesa!" },
+      { id: "n_train", room: "train", sprite: "npc4", scale: 1.35, x: 260, y: 105, name: "Mestre de Treino", tip: "Treine Ataque, Defesa e Mobilidade nos Mobs (Vida ∞ · Dano 0 · Sem Drops)!" },
       { id: "n_potion", room: "market", sprite: "npc2", scale: 1.35, x: 155, y: 170, name: "Alquimista", tip: "Poções HP e MP (15g · até 999) — [B]" },
       { id: "n_sell", room: "market", sprite: "npc3", scale: 1.35, x: 385, y: 170, name: "Mercador", tip: "Venda equipamentos por Ouro — [V]" },
       { id: "n_smith", room: "forge", sprite: "npc5", scale: 1.35, x: 270, y: 120, name: "Ferreiro", tip: "Reparo, Gemas e Forja de Únicos — [R]" },
@@ -1251,14 +1251,14 @@
       }
 
       if (state.area === "town" && state.townRoom === "train") {
-        for (const d of state.dummies) {
-          if (Math.hypot(d.x - p.x, d.y - p.y) <= reach) {
-            d.hurtTimer = 0.16;
-            d.hurtMax = 0.16;
-            d.hurtDir = d.x >= p.x ? 1 : -1;
-            spawnPixelFx("hit-spark", d.x, d.y - 10, { fade: 0.42, light: 0.35 });
-            spawnDustPuff(d.x, d.y + 10, 2, (d.x - p.x) * 0.25, -8, 0.9);
-            addFloatText(d.x, d.y - 28, `${dmg}`, "#f8fafc");
+        for (const m of state.trainMobs) {
+          if (Math.hypot(m.x - p.x, m.y - p.y) <= reach) {
+            m.hurtTimer = 0.16;
+            m.hurtMax = 0.16;
+            m.hurtDir = m.x >= p.x ? 1 : -1;
+            spawnPixelFx("hit-spark", m.x, m.y - 10, { fade: 0.42, light: 0.35 });
+            spawnDustPuff(m.x, m.y + 10, 2, (m.x - p.x) * 0.25, -8, 0.9);
+            addFloatText(m.x, m.y - 28, `${dmg}`, "#f8fafc");
             gainSkillXp("melee", 9);
             gainSkillXp("defense", 3);
           }
@@ -1617,9 +1617,9 @@
     if (state.area === "town") {
       if (state.townRoom !== "train") return null;
       let best = null, bestD = Infinity;
-      for (const d of state.dummies) {
-        const dist = Math.hypot(d.x - p.x, d.y - p.y);
-        if (dist < bestD) { bestD = dist; best = d; }
+      for (const m of state.trainMobs) {
+        const dist = Math.hypot(m.x - p.x, m.y - p.y);
+        if (dist < bestD) { bestD = dist; best = m; }
       }
       return best;
     }
@@ -1903,17 +1903,17 @@
       if (state.idleTask === "train") {
         if (!routeTownTo("train")) return;
         if (state.trainTarget === "defense") {
-          const defDummy = state.dummies[1];
-          if (Math.hypot(defDummy.x - p.x, defDummy.y - p.y) > 34) walkTo(defDummy.x, defDummy.y);
-          else { p.vx = 0; p.vy = 0; p.flipX = defDummy.x < p.x; }
+          const defMob = state.trainMobs[0];
+          if (Math.hypot(defMob.x - p.x, defMob.y - p.y) > 36) walkTo(defMob.x, defMob.y);
+          else { p.vx = 0; p.vy = 0; p.flipX = defMob.x < p.x; }
         } else {
           const clsMap = { melee: "warrior", distance: "archer", magic: "mage" };
           const wantCls = clsMap[state.trainTarget] || "warrior";
           if (p.cls !== wantCls) switchClass(wantCls);
-          const atkDummy = state.dummies[0];
+          const atkMob = state.trainMobs[0];
           const pref = p.cls === "warrior" ? 50 : 130;
-          if (Math.hypot(atkDummy.x - p.x, atkDummy.y - p.y) > pref) walkTo(atkDummy.x, atkDummy.y);
-          else { p.vx = 0; p.vy = 0; performAttack(atkDummy.x, atkDummy.y); }
+          if (Math.hypot(atkMob.x - p.x, atkMob.y - p.y) > pref) walkTo(atkMob.x, atkMob.y);
+          else { p.vx = 0; p.vy = 0; performAttack(atkMob.x, atkMob.y); }
         }
         return;
       }
@@ -1948,14 +1948,14 @@
       if (!reqCheck.ok) {
         if (!routeTownTo("train")) return;
         if (reqCheck.def < reqCheck.req.def) {
-          const defDummy = state.dummies[1];
-          if (Math.hypot(defDummy.x - p.x, defDummy.y - p.y) > 34) walkTo(defDummy.x, defDummy.y);
+          const defMob = state.trainMobs[0];
+          if (Math.hypot(defMob.x - p.x, defMob.y - p.y) > 36) walkTo(defMob.x, defMob.y);
           else { p.vx = 0; p.vy = 0; }
         } else {
-          const atkDummy = state.dummies[0];
+          const atkMob = state.trainMobs[0];
           const pref = p.cls === "warrior" ? 50 : 130;
-          if (Math.hypot(atkDummy.x - p.x, atkDummy.y - p.y) > pref) walkTo(atkDummy.x, atkDummy.y);
-          else { p.vx = 0; p.vy = 0; performAttack(atkDummy.x, atkDummy.y); }
+          if (Math.hypot(atkMob.x - p.x, atkMob.y - p.y) > pref) walkTo(atkMob.x, atkMob.y);
+          else { p.vx = 0; p.vy = 0; performAttack(atkMob.x, atkMob.y); }
         }
         return;
       }
@@ -2657,18 +2657,88 @@
       }
 
       if (state.townRoom === "train") {
-        for (const d of state.dummies) {
-          if (d.hurtTimer > 0) d.hurtTimer = Math.max(0, d.hurtTimer - dt);
-          if (d.kind === "def") {
-            if (d.atkTimer > 0) d.atkTimer -= dt;
-            if (Math.hypot(p.x - d.x, p.y - d.y) < 64 && d.atkTimer <= 0) {
-              d.atkTimer = 0.9;
-              p.anim = "block";
-              gainSkillXp("defense", 8);
-              addFloatText(p.x, p.y - 26, "BLOQUEIO +DEF", "#60a5fa");
-              playSfx("hit");
+        for (const m of state.trainMobs) {
+          m.animClock = (m.animClock || 0) + dt;
+          if (m.hurtTimer > 0) m.hurtTimer = Math.max(0, m.hurtTimer - dt);
+          if (m.atkTimer > 0) m.atkTimer = Math.max(0, m.atkTimer - dt);
+
+          const dx = p.x - m.x;
+          const dy = p.y - m.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          m.flipX = dx < 0;
+
+          if (m.windupTimer > 0) {
+            m.windupTimer -= dt;
+            m.anim = "idle";
+            if (m.windupTimer <= 0) {
+              m.anim = "attack";
+              m.animClock = 0;
+              if (m.kind === "melee") {
+                const angToP = Math.atan2(dy, dx);
+                let diff = Math.abs(angToP - m.coneAngle);
+                if (diff > Math.PI) diff = Math.PI * 2 - diff;
+                if (dist <= m.coneRange && diff <= m.coneHalfAngle) {
+                  if (p.dashTimer > 0) {
+                    addFloatText(p.x, p.y - 28, "DESVIOU!", "#38bdf8");
+                  } else {
+                    p.anim = "block";
+                    gainSkillXp("defense", 8);
+                    addFloatText(p.x, p.y - 26, "0 (BLOQ +DEF)", "#60a5fa");
+                    playSfx("hit");
+                  }
+                }
+              } else {
+                const ang = Math.atan2(dy, dx);
+                state.projectiles.push({
+                  from: "monster",
+                  isTraining: true,
+                  kind: "monster_orb",
+                  element: "air",
+                  attacker: m,
+                  x: m.x + Math.cos(ang) * 14,
+                  y: m.y - 8 + Math.sin(ang) * 14,
+                  vx: Math.cos(ang) * 175,
+                  vy: Math.sin(ang) * 175,
+                  angle: ang,
+                  dmg: 0,
+                  radius: 5,
+                  life: 1.6
+                });
+                playSfx("shoot");
+              }
+            }
+          } else if (m.kind === "melee") {
+            if (dist > m.attackRange) {
+              m.x += (dx / dist) * m.spd * dt;
+              m.y += (dy / dist) * m.spd * dt;
+              m.anim = "walk";
+            } else {
+              m.anim = "idle";
+              if (m.atkTimer <= 0) {
+                m.windupTimer = 0.44;
+                m.coneAngle = Math.atan2(dy, dx);
+                m.atkTimer = 1.45;
+              }
+            }
+          } else {
+            if (dist > m.attackRange) {
+              m.x += (dx / dist) * m.spd * dt;
+              m.y += (dy / dist) * m.spd * dt;
+              m.anim = "walk";
+            } else if (dist < 95) {
+              m.x -= (dx / dist) * m.spd * 0.85 * dt;
+              m.y -= (dy / dist) * m.spd * 0.85 * dt;
+              m.anim = "walk";
+            } else {
+              m.anim = "idle";
+            }
+            if (m.atkTimer <= 0 && dist <= 230) {
+              m.windupTimer = 0.36;
+              m.atkTimer = 1.65;
             }
           }
+          m.x = Math.max(58, Math.min(roomW - 58, m.x));
+          m.y = Math.max(82, Math.min(roomH - 58, m.y));
         }
       }
 
@@ -2984,23 +3054,37 @@
       let hit = false;
 
       if (state.area === "town" && state.townRoom === "train") {
-        for (const d of state.dummies) {
-          if (Math.hypot(d.x - pr.x, d.y - pr.y) < 28) {
-            d.hurtTimer = 0.16;
-            d.hurtMax = 0.16;
-            d.hurtDir = pr.vx >= 0 ? 1 : -1;
-            if (pr.kind === "orb") {
-              state.effects.push({ type: "magic_pop", x: pr.x, y: pr.y, radius: 22, life: 0.20, maxLife: 0.20 });
-              spawnPixelFx("arcane-orb", d.x, d.y - 8, { fade: 0.45, light: 0.42 });
+        if (pr.from === "monster") {
+          if (Math.hypot(p.x - pr.x, p.y - pr.y) < 18) {
+            if (p.dashTimer > 0) {
+              addFloatText(p.x, p.y - 28, "DESVIOU!", "#38bdf8");
             } else {
-              spawnPixelFx("hit-spark", d.x, d.y - 8, { fade: 0.42, light: 0.35 });
+              p.anim = "block";
+              gainSkillXp("defense", 8);
+              addFloatText(p.x, p.y - 26, "0 (BLOQ +DEF)", "#60a5fa");
+              playSfx("hit");
             }
-            spawnDustPuff(d.x, d.y + 10, 2, d.hurtDir * 14, -8, 0.85);
-            addFloatText(d.x, d.y - 28, `${pr.dmg}`, "#f8fafc");
-            gainSkillXp(pr.skill, 9);
-            gainSkillXp("defense", 3);
             hit = true;
-            break;
+          }
+        } else {
+          for (const m of state.trainMobs) {
+            if (Math.hypot(m.x - pr.x, m.y - pr.y) < 28) {
+              m.hurtTimer = 0.16;
+              m.hurtMax = 0.16;
+              m.hurtDir = pr.vx >= 0 ? 1 : -1;
+              if (pr.kind === "orb") {
+                state.effects.push({ type: "magic_pop", x: pr.x, y: pr.y, radius: 22, life: 0.20, maxLife: 0.20 });
+                spawnPixelFx("arcane-orb", m.x, m.y - 8, { fade: 0.45, light: 0.42 });
+              } else {
+                spawnPixelFx("hit-spark", m.x, m.y - 8, { fade: 0.42, light: 0.35 });
+              }
+              spawnDustPuff(m.x, m.y + 10, 2, m.hurtDir * 14, -8, 0.85);
+              addFloatText(m.x, m.y - 28, `${pr.dmg}`, "#f8fafc");
+              gainSkillXp(pr.skill, 9);
+              gainSkillXp("defense", 3);
+              hit = true;
+              break;
+            }
           }
         }
       } else if (state.dungeon) {
@@ -3877,26 +3961,41 @@
       drawTownDoor(w - 24, h / 2 - 28, 24, 56, "Praça →", w - 56, h / 2);
       drawAreaTitle("CAMPO DE TREINAMENTO");
 
-      for (const d of state.dummies) {
-        ctx.save();
+      for (const m of state.trainMobs) {
         if (window.RenderFX) {
-          window.RenderFX.drawSoftShadow(ctx, d.x, d.y + 14, 17, 6, 0.40, 4, 2);
+          window.RenderFX.drawSoftShadow(ctx, m.x, m.y + 11, 15, 5.5, 0.42, 3, 2);
         } else {
+          ctx.save();
           ctx.fillStyle = "rgba(0,0,0,0.35)";
-          ctx.beginPath(); ctx.ellipse(d.x, d.y + 14, 16, 6, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(m.x, m.y + 11, 15, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
         }
-        const hurtProg = d.hurtTimer > 0 ? (d.hurtTimer / (d.hurtMax || 0.16)) : 0;
-        if (hurtProg > 0) {
-          ctx.translate(d.x + Math.sin(hurtProg * Math.PI * 3) * 3 * (d.hurtDir || 1), d.y);
-          ctx.rotate(Math.sin(hurtProg * Math.PI * 2) * 0.12 * (d.hurtDir || 1));
-          if (d.hurtTimer > 0.08) ctx.filter = "brightness(2.4)";
-        } else {
-          ctx.translate(d.x, d.y);
+        if (m.windupTimer > 0 && m.kind === "melee") {
+          ctx.save();
+          ctx.fillStyle = "rgba(249, 115, 22, 0.24)";
+          ctx.strokeStyle = "rgba(251, 146, 60, 0.75)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(m.x, m.y);
+          ctx.arc(m.x, m.y, m.coneRange, m.coneAngle - m.coneHalfAngle, m.coneAngle + m.coneHalfAngle);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
         }
-        const dummySrc = d.kind === "def" ? "assets/dummy_v2/dummy_def.png" : "assets/dummy_v2/dummy_atk.png";
-        window.GameAssets.drawItemIcon(ctx, 0, 0, -20, -34, 42, null, dummySrc);
+        const mFlash = m.hurtTimer > 0.08 ? "hitflash" : null;
+        const mShakeX = m.hurtTimer > 0 ? Math.sin(simTime * 55) * 2.2 * (m.hurtDir || 1) : 0;
+        const mTilt = m.hurtTimer > 0 ? Math.sin(simTime * 42) * 0.1 * (m.hurtDir || 1) : 0;
+        window.GameAssets.drawSprite(ctx, m.sprite, m.anim || "idle", m.animClock || simTime, m.x + mShakeX, m.y, m.scale, m.flipX, mFlash, mTilt);
+
+        // Infinite HP bar
+        ctx.save();
+        ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+        ctx.fillRect(Math.round(m.x - 18), Math.round(m.y - 36), 36, 5);
+        ctx.fillStyle = m.kind === "melee" ? "#34d399" : "#a78bfa";
+        ctx.fillRect(Math.round(m.x - 17), Math.round(m.y - 35), 34, 3);
         ctx.restore();
-        drawCrispMapLabel(d.name, d.x, d.y + 28, d.kind === "def" ? "#93c5fd" : "#fef3c7", "bold 12.5px 'Segoe UI', Tahoma, monospace");
+        drawCrispMapLabel(`${m.name} (∞)`, m.x, m.y + 26, m.kind === "melee" ? "#a7f3d0" : "#ddd6fe", "bold 12px 'Segoe UI', Tahoma, monospace");
       }
     } else if (tr === "market") {
       window.TileMap.drawFence(ctx, 38, 6, 16);
@@ -4550,10 +4649,12 @@
 
     const hitInArea = (cx, cy, rad, mult, stunSec, extraCrit, onHitEach) => {
       if (state.area === "town" && state.townRoom === "train") {
-        for (const d of state.dummies) {
-          if (Math.hypot(d.x - cx, d.y - cy) <= rad) {
-            d.hurtTimer = 0.2;
-            addFloatText(d.x, d.y - 28, `${Math.round(dmg * mult)}`, "#f8fafc");
+        for (const m of state.trainMobs) {
+          if (Math.hypot(m.x - cx, m.y - cy) <= rad) {
+            m.hurtTimer = 0.2;
+            m.hurtMax = 0.2;
+            m.hurtDir = m.x >= p.x ? 1 : -1;
+            addFloatText(m.x, m.y - 28, `${Math.round(dmg * mult)}`, "#f8fafc");
             gainSkillXp(skillKey, 12);
           }
         }
