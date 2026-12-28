@@ -8,9 +8,10 @@
   const PC = "assets/pixel_crawler/Pixel Crawler - Free Pack/Entities/";
   const OBORO_SLIME = "assets/slime/no_shadow/Monster_Slime";
 
-  function makePixelCrawlerUnit(baseDir, deathW = 64, deathH = 32, deathFrames = 6, scale = 1.18) {
+  function makePixelCrawlerUnit(baseDir, deathW = 64, deathH = 32, deathFrames = 6, scale = 1.18, handRow = undefined) {
     return {
       size: 32,
+      handRow,
       anims: {
         idle:    { src: `${baseDir}/Idle/Idle-Sheet.png`,   frames: 4, fps: 7,  w: 32, h: 32, row: 0, scaleAdj: scale, pivotRatio: 0.85 },
         walk:    { src: `${baseDir}/Run/Run-Sheet.png`,     frames: 6, fps: 11, w: 64, h: 64, row: 0, scaleAdj: scale, pivotRatio: 0.92 },
@@ -25,9 +26,9 @@
 
   const manifest = {
     // 3 Player Classes (Pixel Crawler Knight / Rogue / Wizzard)
-    hero_warrior: makePixelCrawlerUnit(`${PC}Npc's/Knight`, 48, 32, 6, 1.18),
-    hero_archer:  makePixelCrawlerUnit(`${PC}Npc's/Rogue`,  64, 32, 6, 1.18),
-    hero_mage:    makePixelCrawlerUnit(`${PC}Npc's/Wizzard`, 64, 32, 6, 1.18),
+    hero_warrior: makePixelCrawlerUnit(`${PC}Npc's/Knight`, 48, 32, 6, 1.18, 3),
+    hero_archer:  makePixelCrawlerUnit(`${PC}Npc's/Rogue`,  64, 32, 6, 1.18, 1),
+    hero_mage:    makePixelCrawlerUnit(`${PC}Npc's/Wizzard`, 64, 32, 6, 1.18, 0),
 
     // Dungeon Monsters (Pixel Crawler + OboroPixel + Tiny RPG 02)
     slime: {
@@ -40,9 +41,9 @@
         death:  { src: `${OBORO_SLIME}_Death-Sheet.png`,   frames: 10, fps: 11, w: 96, h: 96, row: 0, scaleAdj: 1.58, pivotRatio: 0.60 }
       }
     },
-    orc:           makePixelCrawlerUnit(`${PC}Mobs/Orc Crew/Orc - Warrior`, 96, 80, 6, 1.24),
-    skeleton:      makePixelCrawlerUnit(`${PC}Mobs/Skeleton Crew/Skeleton - Rogue`, 64, 64, 6, 1.16),
-    skeleton_mage: makePixelCrawlerUnit(`${PC}Mobs/Skeleton Crew/Skeleton - Mage`, 64, 64, 6, 1.18),
+    orc:           makePixelCrawlerUnit(`${PC}Mobs/Orc Crew/Orc - Warrior`, 96, 80, 6, 1.24, 5),
+    skeleton:      makePixelCrawlerUnit(`${PC}Mobs/Skeleton Crew/Skeleton - Rogue`, 64, 64, 6, 1.16, 3),
+    skeleton_mage: makePixelCrawlerUnit(`${PC}Mobs/Skeleton Crew/Skeleton - Mage`, 64, 64, 6, 1.18, 2),
 
     // High-tier Enemies & Bosses (Tiny RPG Character Asset Pack 02)
     blood_monster: {
@@ -70,6 +71,7 @@
     // Town NPCs (Pixel Crawler NPCs)
     npc1: {
       size: 32,
+      handRow: 3,
       anims: { idle: { src: `${PC}Npc's/Knight/Idle/Idle-Sheet.png`, frames: 4, fps: 6, w: 32, h: 32, row: 0, scaleAdj: 1.05, pivotRatio: 0.85 } }
     },
     npc2: {
@@ -82,6 +84,7 @@
     },
     npc4: {
       size: 32,
+      handRow: 1,
       anims: { idle: { src: `${PC}Npc's/Rogue/Idle/Idle-Sheet.png`, frames: 4, fps: 6, w: 32, h: 32, row: 0, scaleAdj: 1.05, pivotRatio: 0.85 } }
     },
     npc5: {
@@ -109,7 +112,7 @@
 
   for (const key of Object.keys(manifest)) {
     const spec = manifest[key];
-    loaded.entities[key] = { size: spec.size, anims: {} };
+    loaded.entities[key] = { size: spec.size, handRow: spec.handRow, anims: {} };
     for (const animKey of Object.keys(spec.anims)) {
       const a = spec.anims[animKey];
       loaded.entities[key].anims[animKey] = {
@@ -129,6 +132,7 @@
   loaded.items = loadImg("assets/items_sheet.png", () => {});
   loaded.equip = loadImg("assets/equip_sheet.png", () => {});
   loaded.arrow = loadImg(`${OX}weapon_arrow.png`, () => {});
+  loaded.hands = loadImg("assets/pixel_crawler/Pixel Crawler - Free Pack/Weapons/Hands/Hands.png", () => {});
   loaded.gloves = [0, 1, 2, 3].map((i) => loadImg(`assets/gloves_v2/gloves_${i}.png`, () => {}));
   loaded.uniqueIcons = {};
   function getUniqueImg(src) {
@@ -237,6 +241,31 @@
         ctx.scale(1.04, 0.94);
       }
 
+      const drawModularHands = typeof ent.handRow === "number" && animKey !== "death" && loaded.hands && loaded.hands.complete && loaded.hands.naturalWidth > 0;
+      const sTotal = scale * sAdj;
+      const handSize = 15 * sTotal;
+      const isWalk = animKey === "walk";
+      const isAtk = animKey === "attack1" || animKey === "attack2";
+      const swing = isWalk ? Math.sin(timeSec * 12) * 2.8 * sTotal : 0;
+      const bob = !isWalk && !isAtk ? Math.sin(timeSec * (anim.fps || 7) * 0.9) * 0.8 * sTotal : 0;
+      const atkPush = isAtk ? Math.sin((((timeSec * 16) % 6) / 6) * Math.PI) * 5.0 * sTotal : 0;
+
+      if (drawModularHands) {
+        drawWithHitFlash(
+          ctx,
+          loaded.hands,
+          16,
+          ent.handRow * 16,
+          16,
+          16,
+          -6.5 * sTotal - swing - handSize * 0.5,
+          -10.5 * sTotal + bob - handSize * 0.5,
+          handSize,
+          handSize,
+          tint
+        );
+      }
+
       drawWithHitFlash(
         ctx,
         anim.img,
@@ -250,6 +279,31 @@
         drawH,
         tint
       );
+
+      if (drawModularHands) {
+        drawWithHitFlash(
+          ctx,
+          loaded.hands,
+          0,
+          ent.handRow * 16,
+          16,
+          16,
+          6.0 * sTotal + swing + atkPush - handSize * 0.5,
+          -9.5 * sTotal + bob - (isAtk ? 1.5 * sTotal : 0) - handSize * 0.5,
+          handSize,
+          handSize,
+          tint
+        );
+      }
+      ctx.restore();
+    },
+    drawHeldItemIcon(ctx, col, row, x, y, size, sheet, iconSrc, angleRad = 0, flipX = false) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(Math.round(x), Math.round(y));
+      if (flipX) ctx.scale(-1, 1);
+      if (angleRad) ctx.rotate(angleRad);
+      this.drawItemIcon(ctx, col, row, -size * 0.5, -size * 0.5, size, sheet, iconSrc);
       ctx.restore();
     },
     drawItemIcon(ctx, col, row, x, y, size, sheet, iconSrc) {

@@ -758,7 +758,7 @@
       ctx.fill();
     }
     if (pcAnvil.complete && pcAnvil.naturalWidth > 0) {
-      ctx.drawImage(pcAnvil, 0, 0, pcAnvil.naturalWidth, pcAnvil.naturalHeight, Math.round(x - 22), Math.round(y - 20), 44, 38);
+      ctx.drawImage(pcAnvil, 76, 28, 88, 68, Math.round(x - 48), Math.round(y - 34), 96, 74);
     } else if (envImgs.anvil.complete && envImgs.anvil.naturalWidth > 0) {
       ctx.drawImage(envImgs.anvil, 0, 20, 68, 56, Math.round(x - 28), Math.round(y - 26), 56, 46);
     }

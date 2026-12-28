@@ -3182,11 +3182,32 @@
     const pAnimClock = (p.anim === "attack1" || p.anim === "attack2") && typeof p.animClock === "number" ? p.animClock : simTime;
     window.GameAssets.drawSprite(ctx, heroEntity, p.anim, pAnimClock, p.x + pShakeX, p.y - walkBob, 1.15, p.flipX, pFlash, pTilt);
 
-    // Draw equipped weapon badge cleanly for Archer & Mage (Warrior's OboroPixel sprite already swings sword & shield!)
+    // Draw equipped weapon in front hand for ALL 3 classes (with swing/aim animation) + offhand shield for Warrior
     const wep = p.equipped[p.cls];
-    if (wep && p.cls !== "warrior") {
-      const handX = p.x + (p.flipX ? -20 : 6);
-      window.GameAssets.drawItemIcon(ctx, wep.col, wep.row, handX, p.y - 16 - walkBob, 16, wep.sheet, wep.iconSrc);
+    if (wep && p.anim !== "death") {
+      const dir = p.flipX ? -1 : 1;
+      const isAtk = p.anim === "attack1" || p.anim === "attack2";
+      const atkProg = isAtk ? ((pAnimClock * 16) % 6) / 6 : 0;
+      const atkThrust = isAtk ? Math.sin(atkProg * Math.PI) * 7 : 0;
+      const walkSwing = isMoving ? Math.sin(simTime * 12) * 3.5 : 0;
+      const handX = p.x + dir * (10 + walkSwing + atkThrust);
+      const handY = p.y - 14 - walkBob - (isAtk ? 2 : 0);
+      let angle = 0;
+      if (p.cls === "warrior") {
+        angle = isAtk ? (-1.25 + atkProg * 2.35) : 0.28;
+      } else if (p.cls === "mage") {
+        angle = isAtk ? (0.15 + Math.sin(atkProg * Math.PI) * 0.55) : 0.18;
+      } else {
+        angle = isAtk ? -0.15 : 0.05;
+      }
+      window.GameAssets.drawHeldItemIcon(ctx, wep.col, wep.row, handX, handY, 20, wep.sheet, wep.iconSrc, angle, p.flipX);
+
+      if (p.cls === "warrior" && p.equipped.shield) {
+        const sh = p.equipped.shield;
+        const offX = p.x - dir * (9 + walkSwing * 0.5);
+        const offY = p.y - 13 - walkBob;
+        window.GameAssets.drawHeldItemIcon(ctx, sh.col, sh.row, offX, offY, 17, sh.sheet, sh.iconSrc, p.anim === "block" ? -0.15 : 0, p.flipX);
+      }
     }
 
     // Projectiles (with short arrow motion trail, mage orb spark trail & selective motion blur)
