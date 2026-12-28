@@ -78,9 +78,14 @@
   svOutside.src = "assets/moonlighter_v2/serene_village/Serene Village/16x16_black_outline/Serene Village - Outside_blackpng.png";
   const ravenForest = new Image();
   ravenForest.src = "assets/raven_forest/All Tileset/16x16.png";
+  const tdGrass = new Image(); tdGrass.src = "assets/topdown_basic/Texture/TX Tileset Grass.png";
+  const tdStone = new Image(); tdStone.src = "assets/topdown_basic/Texture/TX Tileset Stone Ground.png";
+  const tdProps = new Image(); tdProps.src = "assets/topdown_basic/Texture/TX Props.png";
+  const tdWall  = new Image(); tdWall.src  = "assets/topdown_basic/Texture/TX Tileset Wall.png";
+  const pcAnvil = new Image(); pcAnvil.src = "assets/pixel_crawler/Pixel Crawler - Free Pack/Environment/Structures/Stations/Anvil/Anvil.png";
 
   function makeTile(name, drawFn) {
-    const ready = envImgs.floors.complete && envImgs.v2Tileset.complete && oxImgs.wallMid.complete && oxImgs.floors[0].complete && mwGrass.complete && mwPlains.complete && mwDecor.complete && ravenForest.complete;
+    const ready = envImgs.floors.complete && envImgs.v2Tileset.complete && oxImgs.wallMid.complete && oxImgs.floors[0].complete && mwGrass.complete && mwPlains.complete && mwDecor.complete && ravenForest.complete && tdGrass.complete && tdStone.complete;
     if (cache[name] && !ready) {
       return cache[name];
     }
@@ -91,7 +96,7 @@
     const g = c.getContext("2d");
     g.imageSmoothingEnabled = false;
     drawFn(g);
-    if (ready && envImgs.floors.naturalWidth > 0 && envImgs.v2Tileset.naturalWidth > 0 && oxImgs.wallMid.naturalWidth > 0 && mwGrass.naturalWidth > 0 && mwPlains.naturalWidth > 0 && ravenForest.naturalWidth > 0) {
+    if (ready && envImgs.floors.naturalWidth > 0 && envImgs.v2Tileset.naturalWidth > 0 && oxImgs.wallMid.naturalWidth > 0 && mwGrass.naturalWidth > 0 && mwPlains.naturalWidth > 0 && ravenForest.naturalWidth > 0 && tdGrass.naturalWidth > 0 && tdStone.naturalWidth > 0) {
       cache[name + "_hd"] = c;
     } else {
       cache[name] = c;
@@ -108,67 +113,44 @@
     [128, 0], [144, 0], [176, 0], [192, 0]
   ];
 
+  const TD_GRASS_COORDS = [
+    [0, 0], [32, 0], [64, 0], [128, 0], [160, 0], [192, 32]
+  ];
+
   function getGrassTile(variant) {
     const v = Math.abs(Math.floor(variant || 0));
-    const idx = v % RF_GRASS_COORDS.length;
-    return makeTile("grass_rf_" + idx, (g) => {
-      g.fillStyle = "#547e64";
+    const idx = v % TD_GRASS_COORDS.length;
+    return makeTile("grass_td_" + idx, (g) => {
+      g.fillStyle = "#5c6f27";
       g.fillRect(0, 0, TILE, TILE);
-      if (ravenForest.complete && ravenForest.naturalWidth > 0) {
-        const [sx, sy] = RF_GRASS_COORDS[idx];
+      if (tdGrass.complete && tdGrass.naturalWidth > 0) {
+        const [sx, sy] = TD_GRASS_COORDS[idx];
+        g.drawImage(tdGrass, sx, sy, 32, 32, 0, 0, TILE, TILE);
+      } else if (ravenForest.complete && ravenForest.naturalWidth > 0) {
+        const [sx, sy] = RF_GRASS_COORDS[idx % RF_GRASS_COORDS.length];
         g.drawImage(ravenForest, sx, sy, 16, 16, 0, 0, TILE, TILE);
-      } else if (mwGrass.complete && mwGrass.naturalWidth > 0) {
-        g.drawImage(mwGrass, 0, 0, 16, 16, 0, 0, TILE, TILE);
       }
       if (window.RenderFX) window.RenderFX.applySurfacePBR(g, TILE, TILE, "grass", idx + 11);
     });
   }
 
-  function getCobbleTile(variant) {
-    const v = Math.abs(Math.floor(variant || 0)) % 6;
-    return makeTile("stone_cobble_v3_" + v, (g) => {
-      // Crisp pixel-art paved stone cobblestone (cool-warm slate & limestone blocks with mortar joints)
-      g.fillStyle = "#525866"; // recessed mortar base
-      g.fillRect(0, 0, TILE, TILE);
+  const TD_STONE_COORDS = [
+    [32, 32], [64, 32], [32, 64], [192, 32], [192, 64], [160, 192]
+  ];
 
-      const stones = [
-        // Row 0
-        [1, 1, 14, 7, 0], [17, 1, 14, 7, 1],
-        // Row 1 (offset bond)
-        [0, 9, 8, 7, 2], [10, 9, 13, 7, 0], [25, 9, 7, 7, 1],
-        // Row 2
-        [1, 17, 13, 7, 1], [16, 17, 15, 7, 2],
-        // Row 3 (offset bond)
-        [0, 25, 9, 6, 0], [11, 25, 12, 6, 2], [25, 25, 7, 6, 1]
-      ];
-      const pal = [
-        ["#848c9c", "#99a2b3", "#6a7282"],
-        ["#7c8494", "#9199aa", "#636b7a"],
-        ["#8b909e", "#a0a6b5", "#6f7584"]
-      ];
-      for (let i = 0; i < stones.length; i++) {
-        const [sx, sy, sw, sh, pIdx] = stones[i];
-        const tone = pal[(pIdx + v + i) % pal.length];
-        g.fillStyle = tone[0];
-        g.fillRect(sx, sy, sw, sh);
-        // Top-left bevel highlight
-        g.fillStyle = tone[1];
-        g.fillRect(sx, sy, sw - 1, 1);
-        g.fillRect(sx, sy, 1, sh - 1);
-        // Bottom-right bevel shadow
-        g.fillStyle = tone[2];
-        g.fillRect(sx + 1, sy + sh - 1, sw - 1, 1);
-        g.fillRect(sx + sw - 1, sy + 1, 1, sh - 1);
-      }
-      // Subtle moss or weathered crack variation on select variants
-      if (v === 2 || v === 5) {
-        g.fillStyle = "rgba(86, 125, 92, 0.45)";
-        g.fillRect(9, 8, 3, 2);
-        g.fillRect(23, 24, 3, 2);
-      } else if (v === 3) {
-        g.fillStyle = "rgba(42, 46, 56, 0.55)";
-        g.fillRect(19, 4, 2, 3);
-        g.fillRect(20, 6, 2, 2);
+  function getCobbleTile(variant) {
+    const v = Math.abs(Math.floor(variant || 0)) % TD_STONE_COORDS.length;
+    return makeTile("stone_td_v4_" + v, (g) => {
+      g.fillStyle = "#7a7770";
+      g.fillRect(0, 0, TILE, TILE);
+      if (tdStone.complete && tdStone.naturalWidth > 0) {
+        const [sx, sy] = TD_STONE_COORDS[v];
+        g.drawImage(tdStone, sx, sy, 32, 32, 0, 0, TILE, TILE);
+        // Subtle paver joint lines for crisp urban cobblestone feel
+        g.fillStyle = "rgba(38, 36, 34, 0.28)";
+        g.fillRect(0, 15, TILE, 1);
+        g.fillRect(15, 0, 1, 15);
+        g.fillRect(27, 16, 1, 16);
       }
       if (window.RenderFX) window.RenderFX.applySurfacePBR(g, TILE, TILE, "cobble", v + 23);
     });
@@ -775,7 +757,9 @@
       ctx.ellipse(Math.round(x), Math.round(y + 16), 28, 7, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    if (envImgs.anvil.complete && envImgs.anvil.naturalWidth > 0) {
+    if (pcAnvil.complete && pcAnvil.naturalWidth > 0) {
+      ctx.drawImage(pcAnvil, 0, 0, pcAnvil.naturalWidth, pcAnvil.naturalHeight, Math.round(x - 22), Math.round(y - 20), 44, 38);
+    } else if (envImgs.anvil.complete && envImgs.anvil.naturalWidth > 0) {
       ctx.drawImage(envImgs.anvil, 0, 20, 68, 56, Math.round(x - 28), Math.round(y - 26), 56, 46);
     }
     if (showFullLabel) {
@@ -1320,37 +1304,24 @@
     ctx.restore();
   }
 
-  // Park wooden bench with wrought-iron armrests
+  // Stone bench from TopDown Basic TX Props (with fallback)
   function drawWoodenBench(ctx, x, y) {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     const rx = Math.round(x), ry = Math.round(y);
     if (window.RenderFX) {
-      window.RenderFX.drawSoftShadow(ctx, rx, ry + 6, 22, 6, 0.38, 4, 2);
+      window.RenderFX.drawSoftShadow(ctx, rx, ry + 6, 24, 6.5, 0.40, 4, 2);
     }
-    // Iron legs
+    if (tdProps.complete && tdProps.naturalWidth > 0) {
+      ctx.drawImage(tdProps, 288, 12, 64, 46, rx - 24, ry - 20, 48, 34);
+      ctx.restore();
+      return;
+    }
     ctx.fillStyle = "#1e242d";
     ctx.fillRect(rx - 17, ry - 6, 3, 12);
     ctx.fillRect(rx + 14, ry - 6, 3, 12);
-    // Backrest slats
-    ctx.fillStyle = "#4a2c18";
-    ctx.fillRect(rx - 19, ry - 14, 38, 9);
     ctx.fillStyle = "#8c5835";
-    ctx.fillRect(rx - 18, ry - 13, 36, 3);
-    ctx.fillRect(rx - 18, ry - 9, 36, 3);
-    ctx.fillStyle = "#b57a50";
-    ctx.fillRect(rx - 18, ry - 13, 36, 1);
-    // Seat planks
-    ctx.fillStyle = "#3b2212";
-    ctx.fillRect(rx - 20, ry - 4, 40, 7);
-    ctx.fillStyle = "#9c6640";
-    ctx.fillRect(rx - 19, ry - 3, 38, 5);
-    ctx.fillStyle = "#c68b5e";
-    ctx.fillRect(rx - 19, ry - 3, 38, 1);
-    // Iron armrests
-    ctx.fillStyle = "#334155";
-    ctx.fillRect(rx - 20, ry - 8, 3, 6);
-    ctx.fillRect(rx + 17, ry - 8, 3, 6);
+    ctx.fillRect(rx - 19, ry - 14, 38, 12);
     ctx.restore();
   }
 
@@ -1477,7 +1448,7 @@
     ctx.restore();
   }
 
-  // Circular carved stone Dais with subtle glowing arcane runes beneath the Dungeon Portal
+  // Circular carved stone Dais with glowing runes from TopDown Basic TX Props beneath the Dungeon Portal
   function drawPortalRunePedestal(ctx, x, y, timeSec = 0) {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
@@ -1487,52 +1458,21 @@
       window.RenderFX.drawSoftShadow(ctx, rx, ry + 5, 58, 25, 0.42, 4, 3);
     }
 
-    // Outer octagonal/circular stepped stone dais
-    ctx.fillStyle = "#333947";
-    ctx.beginPath();
-    ctx.ellipse(rx, ry + 3, 54, 24, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "#667085";
-    ctx.beginPath();
-    ctx.ellipse(rx, ry, 52, 22, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = "#98a2b3";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.ellipse(rx, ry - 0.5, 50, 20.5, 0, Math.PI * 1.05, Math.PI * 1.95);
-    ctx.stroke();
-
-    // Inner recessed dark slate rune ring
-    ctx.fillStyle = "#3f4656";
-    ctx.beginPath();
-    ctx.ellipse(rx, ry, 40, 16.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = "#252a36";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.ellipse(rx, ry, 40, 16.5, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Subtle pulsing arcane rune glyphs around the stone ring
-    const runePulse = 0.36 + 0.24 * Math.sin(timeSec * 2.6);
-    ctx.strokeStyle = `rgba(167, 139, 250, ${runePulse * 0.75})`;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.ellipse(rx, ry, 32, 13, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    for (let i = 0; i < 8; i++) {
-      const ang = (i / 8) * Math.PI * 2 + timeSec * 0.12;
-      const gx = Math.round(rx + Math.cos(ang) * 35);
-      const gy = Math.round(ry + Math.sin(ang) * 14.2);
-      const localA = runePulse * (0.75 + 0.25 * Math.sin(timeSec * 3.4 + i * 1.3));
-      ctx.fillStyle = `rgba(196, 181, 253, ${localA})`;
-      ctx.fillRect(gx - 2, gy - 1, 4, 2);
-      ctx.fillRect(gx - 1, gy - 2, 2, 4);
+    if (tdProps.complete && tdProps.naturalWidth > 0) {
+      ctx.drawImage(tdProps, 350, 266, 98, 84, rx - 50, ry - 26, 100, 62);
+    } else {
+      ctx.fillStyle = "#667085";
+      ctx.beginPath();
+      ctx.ellipse(rx, ry, 52, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
+
+    const runePulse = 0.38 + 0.24 * Math.sin(timeSec * 2.6);
+    ctx.strokeStyle = `rgba(167, 139, 250, ${runePulse * 0.8})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(rx, ry + 2, 30, 12, 0, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
   }
 

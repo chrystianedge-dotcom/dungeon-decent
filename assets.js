@@ -1,60 +1,35 @@
-// Sprite sheet loader and pixel-art renderer
-// Primary Hero & Slime character animations: OboroPixel "Characters Animations Asset Pack" (96x96 No_Shadows sheets)
-// with cached offscreen pixel-palette swaps for Archer & Mage classes + 1-2 frame Pure White Hit-Flash & Tilt!
+// Sprite sheet loader and pixel-art renderer (Etapa 2 Pixel-Art Pack Integration)
+// - Classes (Warrior/Archer/Mage) & NPCs & Mobs: Pixel Crawler - Free Pack (normalized foot-alignment)
+// - High-tier Mobs & Bosses: Tiny RPG Character Asset Pack 02 (Demon_A & Blood_Monster_A)
+// - Slimes: OboroPixel Characters Pack (96x96 No_Shadows)
+// - All rendering enforces imageSmoothingEnabled = false + 1-2 frame pure-white Hit-Flash
 (function () {
   const OX = "assets/0x72/0x72_DungeonTilesetII_v1.7/frames/";
-  const fSeq = (prefix, count = 4) => Array.from({ length: count }, (_, i) => `${OX}${prefix}_f${i}.png`);
-
-  const SD_NPC = "assets/superdark_npcs/Fantasy RPG NPCs - Individuel Frames/";
-  const sdIdle = (folder, prefix) => [1, 2, 3, 4].map((i) => `${SD_NPC}${folder}/${prefix}_Idle_${i}.png`);
-
-  const OBORO_HERO = "assets/hero/no_shadow/Human_Soldier_Sword_Shield";
+  const PC = "assets/pixel_crawler/Pixel Crawler - Free Pack/Entities/";
   const OBORO_SLIME = "assets/slime/no_shadow/Monster_Slime";
 
-  function makeOboroHeroAnims(paletteSwap) {
+  function makePixelCrawlerUnit(baseDir, deathW = 64, deathH = 32, deathFrames = 6, scale = 1.18) {
     return {
-      idle:    { src: `${OBORO_HERO}_Idle-Sheet.png`,    frames: 6,  fps: 9,  w: 96, h: 96, row: 0, scaleAdj: 1.72, pivotRatio: 0.60, paletteSwap },
-      walk:    { src: `${OBORO_HERO}_Walk-Sheet.png`,    frames: 8,  fps: 13, w: 96, h: 96, row: 0, scaleAdj: 1.72, pivotRatio: 0.60, paletteSwap },
-      attack1: { src: `${OBORO_HERO}_Attack1-Sheet.png`, frames: 8,  fps: 20, w: 96, h: 96, row: 0, scaleAdj: 1.72, pivotRatio: 0.60, paletteSwap },
-      attack2: { src: `${OBORO_HERO}_Attack2-Sheet.png`, frames: 8,  fps: 20, w: 96, h: 96, row: 0, scaleAdj: 1.72, pivotRatio: 0.60, paletteSwap },
-      block:   { src: `${OBORO_HERO}_Block-Sheet.png`,   frames: 6,  fps: 12, w: 96, h: 96, row: 0, scaleAdj: 1.72, pivotRatio: 0.60, paletteSwap },
-      hurt:    { src: `${OBORO_HERO}_Hurt-Sheet.png`,    frames: 4,  fps: 14, w: 96, h: 96, row: 0, scaleAdj: 1.72, pivotRatio: 0.60, paletteSwap },
-      death:   { src: `${OBORO_HERO}_Death-Sheet.png`,   frames: 10, fps: 11, w: 96, h: 96, row: 0, scaleAdj: 1.72, pivotRatio: 0.60, paletteSwap }
+      size: 32,
+      anims: {
+        idle:    { src: `${baseDir}/Idle/Idle-Sheet.png`,   frames: 4, fps: 7,  w: 32, h: 32, row: 0, scaleAdj: scale, pivotRatio: 0.85 },
+        walk:    { src: `${baseDir}/Run/Run-Sheet.png`,     frames: 6, fps: 11, w: 64, h: 64, row: 0, scaleAdj: scale, pivotRatio: 0.92 },
+        attack1: { src: `${baseDir}/Run/Run-Sheet.png`,     frames: 6, fps: 16, w: 64, h: 64, row: 0, scaleAdj: scale, pivotRatio: 0.92 },
+        attack2: { src: `${baseDir}/Run/Run-Sheet.png`,     frames: 6, fps: 16, w: 64, h: 64, row: 0, scaleAdj: scale, pivotRatio: 0.92 },
+        block:   { src: `${baseDir}/Idle/Idle-Sheet.png`,   frames: 4, fps: 8,  w: 32, h: 32, row: 0, scaleAdj: scale, pivotRatio: 0.85 },
+        hurt:    { src: `${baseDir}/Idle/Idle-Sheet.png`,   frames: 4, fps: 12, w: 32, h: 32, row: 0, scaleAdj: scale, pivotRatio: 0.85 },
+        death:   { src: `${baseDir}/Death/Death-Sheet.png`, frames: deathFrames, fps: 9, w: deathW, h: deathH, row: 0, scaleAdj: scale, pivotRatio: 0.85 }
+      }
     };
   }
 
-  // Exact OboroPixel pixel-art palette remaps (keeps skin #F4CCA1/#EEA160 and outline #302C2E crisp!)
-  const ARCHER_PALETTE_MAP = {
-    "9badb7": [134, 214, 126], // hood/tunic highlight (emerald ranger)
-    "6f828d": [68, 148, 82],   // hood/tunic mid
-    "425c6b": [38, 92, 54],    // hood/tunic shadow
-    "564064": [146, 98, 52],   // leather quiver/buckler mid
-    "39314b": [92, 58, 30],    // leather shadow
-    "dff6f5": [238, 248, 198]  // blade/feather gleam
-  };
-
-  const MAGE_PALETTE_MAP = {
-    "9badb7": [192, 132, 252], // arcane hood/robe highlight (violet)
-    "6f828d": [126, 58, 212],  // arcane robe mid
-    "425c6b": [76, 29, 149],   // arcane robe shadow
-    "564064": [56, 189, 248],  // crystal tome/orb mid
-    "39314b": [3, 105, 161],   // crystal shadow
-    "dff6f5": [254, 240, 138]  // golden rune gleam
-  };
-
   const manifest = {
-    hero_warrior: {
-      size: 96,
-      anims: makeOboroHeroAnims(null)
-    },
-    hero_archer: {
-      size: 96,
-      anims: makeOboroHeroAnims("archer")
-    },
-    hero_mage: {
-      size: 96,
-      anims: makeOboroHeroAnims("mage")
-    },
+    // 3 Player Classes (Pixel Crawler Knight / Rogue / Wizzard)
+    hero_warrior: makePixelCrawlerUnit(`${PC}Npc's/Knight`, 48, 32, 6, 1.18),
+    hero_archer:  makePixelCrawlerUnit(`${PC}Npc's/Rogue`,  64, 32, 6, 1.18),
+    hero_mage:    makePixelCrawlerUnit(`${PC}Npc's/Wizzard`, 64, 32, 6, 1.18),
+
+    // Dungeon Monsters (Pixel Crawler + OboroPixel + Tiny RPG 02)
     slime: {
       size: 96,
       anims: {
@@ -65,76 +40,53 @@
         death:  { src: `${OBORO_SLIME}_Death-Sheet.png`,   frames: 10, fps: 11, w: 96, h: 96, row: 0, scaleAdj: 1.58, pivotRatio: 0.60 }
       }
     },
+    orc:           makePixelCrawlerUnit(`${PC}Mobs/Orc Crew/Orc - Warrior`, 96, 80, 6, 1.24),
+    skeleton:      makePixelCrawlerUnit(`${PC}Mobs/Skeleton Crew/Skeleton - Rogue`, 64, 64, 6, 1.16),
+    skeleton_mage: makePixelCrawlerUnit(`${PC}Mobs/Skeleton Crew/Skeleton - Mage`, 64, 64, 6, 1.18),
+
+    // High-tier Enemies & Bosses (Tiny RPG Character Asset Pack 02)
     blood_monster: {
-      size: 24,
+      size: 100,
       anims: {
-        idle: { srcs: fSeq("chort_idle_anim", 4), fps: 8, scaleAdj: 1.55 },
-        walk: { srcs: fSeq("chort_run_anim", 4), fps: 11, scaleAdj: 1.55 },
-        attack: { srcs: fSeq("chort_run_anim", 4), fps: 15, scaleAdj: 1.55 },
-        hurt: { srcs: fSeq("chort_idle_anim", 4), fps: 12, scaleAdj: 1.55 },
-        death: { srcs: fSeq("chort_idle_anim", 4), fps: 8, scaleAdj: 1.55 }
+        idle:   { src: "assets/blood_monster/Blood_Monster_A_Idle.png",     frames: 6, fps: 8,  w: 100, h: 100, row: 0, scaleAdj: 1.48, pivotRatio: 0.62 },
+        walk:   { src: "assets/blood_monster/Blood_Monster_A_Walk.png",     frames: 8, fps: 11, w: 100, h: 100, row: 0, scaleAdj: 1.48, pivotRatio: 0.62 },
+        attack: { src: "assets/blood_monster/Blood_Monster_A_Attack01.png", frames: 8, fps: 14, w: 100, h: 100, row: 0, scaleAdj: 1.48, pivotRatio: 0.62 },
+        hurt:   { src: "assets/blood_monster/Blood_Monster_A_Hurt.png",     frames: 4, fps: 12, w: 100, h: 100, row: 0, scaleAdj: 1.48, pivotRatio: 0.62 },
+        death:  { src: "assets/blood_monster/Blood_Monster_A_Death.png",    frames: 4, fps: 8,  w: 100, h: 100, row: 0, scaleAdj: 1.48, pivotRatio: 0.62 }
       }
     },
     demon: {
-      size: 36,
+      size: 100,
       anims: {
-        idle: { srcs: fSeq("big_demon_idle_anim", 4), fps: 8, scaleAdj: 1.55 },
-        walk: { srcs: fSeq("big_demon_run_anim", 4), fps: 11, scaleAdj: 1.55 },
-        attack: { srcs: fSeq("big_demon_run_anim", 4), fps: 14, scaleAdj: 1.55 },
-        attack2: { srcs: fSeq("big_demon_run_anim", 4), fps: 14, scaleAdj: 1.55 },
-        hurt: { srcs: fSeq("big_demon_idle_anim", 4), fps: 12, scaleAdj: 1.55 },
-        death: { srcs: fSeq("big_demon_idle_anim", 4), fps: 8, scaleAdj: 1.55 }
+        idle:    { src: "assets/demon/Demon_A_Idle.png",     frames: 6, fps: 8,  w: 100, h: 100, row: 0, scaleAdj: 1.56, pivotRatio: 0.62 },
+        walk:    { src: "assets/demon/Demon_A_Walk.png",     frames: 8, fps: 11, w: 100, h: 100, row: 0, scaleAdj: 1.56, pivotRatio: 0.62 },
+        attack:  { src: "assets/demon/Demon_A_Attack01.png", frames: 7, fps: 14, w: 100, h: 100, row: 0, scaleAdj: 1.56, pivotRatio: 0.62 },
+        attack2: { src: "assets/demon/Demon_A_Attack02.png", frames: 7, fps: 14, w: 100, h: 100, row: 0, scaleAdj: 1.56, pivotRatio: 0.62 },
+        hurt:    { src: "assets/demon/Demon_A_Hurt.png",     frames: 4, fps: 12, w: 100, h: 100, row: 0, scaleAdj: 1.56, pivotRatio: 0.62 },
+        death:   { src: "assets/demon/Demon_A_Death.png",    frames: 4, fps: 8,  w: 100, h: 100, row: 0, scaleAdj: 1.56, pivotRatio: 0.62 }
       }
     },
-    orc: {
-      size: 24,
-      anims: {
-        idle: { srcs: fSeq("orc_warrior_idle_anim", 4), fps: 8, scaleAdj: 1.55 },
-        walk: { srcs: fSeq("orc_warrior_run_anim", 4), fps: 11, scaleAdj: 1.55 },
-        attack: { srcs: fSeq("orc_warrior_run_anim", 4), fps: 14, scaleAdj: 1.55 },
-        hurt: { srcs: fSeq("orc_warrior_idle_anim", 4), fps: 12, scaleAdj: 1.55 },
-        death: { srcs: fSeq("orc_warrior_idle_anim", 4), fps: 8, scaleAdj: 1.55 }
-      }
-    },
-    skeleton: {
-      size: 16,
-      anims: {
-        idle: { srcs: fSeq("skelet_idle_anim", 4), fps: 7, scaleAdj: 1.65 },
-        walk: { srcs: fSeq("skelet_run_anim", 4), fps: 10, scaleAdj: 1.65 },
-        attack: { srcs: fSeq("skelet_run_anim", 4), fps: 14, scaleAdj: 1.65 },
-        hurt: { srcs: fSeq("skelet_idle_anim", 4), fps: 12, scaleAdj: 1.65 },
-        death: { srcs: fSeq("skelet_idle_anim", 4), fps: 8, scaleAdj: 1.65 }
-      }
-    },
-    skeleton_mage: {
-      size: 24,
-      anims: {
-        idle: { srcs: fSeq("necromancer_anim", 4), fps: 7, scaleAdj: 1.55 },
-        walk: { srcs: fSeq("necromancer_anim", 4), fps: 10, scaleAdj: 1.55 },
-        attack: { srcs: fSeq("necromancer_anim", 4), fps: 14, scaleAdj: 1.55 },
-        hurt: { srcs: fSeq("necromancer_anim", 4), fps: 12, scaleAdj: 1.55 },
-        death: { srcs: fSeq("necromancer_anim", 4), fps: 8, scaleAdj: 1.55 }
-      }
-    },
+
+    // Town NPCs (Pixel Crawler NPCs)
     npc1: {
       size: 32,
-      anims: { idle: { srcs: sdIdle("Knight - Standard", "Knight"), fps: 6, scaleAdj: 1.15 } }
+      anims: { idle: { src: `${PC}Npc's/Knight/Idle/Idle-Sheet.png`, frames: 4, fps: 6, w: 32, h: 32, row: 0, scaleAdj: 1.05, pivotRatio: 0.85 } }
     },
     npc2: {
-      size: 32,
-      anims: { idle: { srcs: sdIdle("Alchemist", "Alchemist"), fps: 6, scaleAdj: 1.15 } }
+      size: 64,
+      anims: { idle: { src: `${PC}Npc's/Citizen_F/Tavern_A/Idle/Idle_Side-Sheet.png`, frames: 4, fps: 6, w: 64, h: 64, row: 0, scaleAdj: 1.02, pivotRatio: 0.68 } }
     },
     npc3: {
-      size: 32,
-      anims: { idle: { srcs: sdIdle("Merchant", "Merchant"), fps: 6, scaleAdj: 1.15 } }
+      size: 64,
+      anims: { idle: { src: `${PC}Npc's/Citizen_F/Tavern_B/Idle/Idle_Side-Sheet.png`, frames: 4, fps: 6, w: 64, h: 64, row: 0, scaleAdj: 1.02, pivotRatio: 0.68 } }
     },
     npc4: {
       size: 32,
-      anims: { idle: { srcs: sdIdle("Archer", "Archer"), fps: 6, scaleAdj: 1.15 } }
+      anims: { idle: { src: `${PC}Npc's/Rogue/Idle/Idle-Sheet.png`, frames: 4, fps: 6, w: 32, h: 32, row: 0, scaleAdj: 1.05, pivotRatio: 0.85 } }
     },
     npc5: {
-      size: 32,
-      anims: { idle: { srcs: sdIdle("Blacksmith", "Blacksmith"), fps: 6, scaleAdj: 1.15 } }
+      size: 64,
+      anims: { idle: { src: `${PC}Npc's/Citizen_F/Peasant_A/Idle/Idle-Sheet.png`, frames: 4, fps: 6, w: 64, h: 64, row: 0, scaleAdj: 1.02, pivotRatio: 0.68 } }
     }
   };
   manifest.hero = manifest.hero_warrior;
@@ -160,27 +112,17 @@
     loaded.entities[key] = { size: spec.size, anims: {} };
     for (const animKey of Object.keys(spec.anims)) {
       const a = spec.anims[animKey];
-      if (a.srcs) {
-        loaded.entities[key].anims[animKey] = {
-          frames: a.srcs.length,
-          fps: a.fps,
-          scaleAdj: a.scaleAdj || 1,
-          framesArr: a.srcs.map((s) => loadImg(s, () => {}))
-        };
-      } else {
-        loaded.entities[key].anims[animKey] = {
-          frames: a.frames,
-          fps: a.fps,
-          w: a.w || spec.size,
-          h: a.h || spec.size,
-          row: a.row || 0,
-          scaleAdj: a.scaleAdj || 1,
-          pivotRatio: a.pivotRatio || 0.62,
-          paletteSwap: a.paletteSwap || null,
-          srcKey: a.src,
-          img: loadImg(a.src, () => {})
-        };
-      }
+      loaded.entities[key].anims[animKey] = {
+        frames: a.frames,
+        fps: a.fps,
+        w: a.w || spec.size,
+        h: a.h || spec.size,
+        row: a.row || 0,
+        scaleAdj: a.scaleAdj || 1,
+        pivotRatio: a.pivotRatio || 0.62,
+        srcKey: a.src,
+        img: loadImg(a.src, () => {})
+      };
     }
   }
 
@@ -196,49 +138,14 @@
     return loaded.uniqueIcons[src];
   }
 
-  // Offscreen cache for OboroPixel class palette variants & pure-white 1-2 frame Hit-Flash silhouettes
-  const _recolorCache = new Map();
+  // Offscreen pure-white 1-2 frame Hit-Flash silhouette buffer
   const _whiteFlashCanvas = document.createElement("canvas");
   _whiteFlashCanvas.width = 128;
   _whiteFlashCanvas.height = 128;
   const _whiteFlashCtx = _whiteFlashCanvas.getContext("2d");
 
-  function getRecoloredSheet(img, srcKey, swapName) {
-    if (!swapName || !img || !img.complete || img.naturalWidth === 0) return img;
-    const cacheKey = `${srcKey}|${swapName}`;
-    if (_recolorCache.has(cacheKey)) return _recolorCache.get(cacheKey);
-    const map = swapName === "archer" ? ARCHER_PALETTE_MAP : swapName === "mage" ? MAGE_PALETTE_MAP : null;
-    if (!map) return img;
-    const c = document.createElement("canvas");
-    c.width = img.naturalWidth;
-    c.height = img.naturalHeight;
-    const cg = c.getContext("2d");
-    cg.imageSmoothingEnabled = false;
-    cg.drawImage(img, 0, 0);
-    try {
-      const id = cg.getImageData(0, 0, c.width, c.height);
-      const d = id.data;
-      for (let i = 0; i < d.length; i += 4) {
-        if (d[i + 3] < 8) continue;
-        const hex = ((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]).toString(16).padStart(6, "0");
-        const rep = map[hex];
-        if (rep) {
-          d[i] = rep[0];
-          d[i + 1] = rep[1];
-          d[i + 2] = rep[2];
-        }
-      }
-      cg.putImageData(id, 0, 0);
-      _recolorCache.set(cacheKey, c);
-      return c;
-    } catch (_) {
-      return img;
-    }
-  }
-
   function drawWithHitFlash(ctx, sourceImg, sx, sy, sw, sh, dx, dy, dw, dh, tint) {
     if (tint === "hitflash") {
-      // Crisp 1-2 frame pure white pixel-art flash (zero expensive CSS filter blur!)
       const rw = Math.max(1, Math.ceil(sw));
       const rh = Math.max(1, Math.ceil(sh));
       if (_whiteFlashCanvas.width < rw || _whiteFlashCanvas.height < rh) {
@@ -309,41 +216,10 @@
       const ent = loaded.entities[entityKey];
       if (!ent) return;
       const anim = ent.anims[animKey] || ent.anims.idle;
-      if (!anim) return;
+      if (!anim || !anim.img || !anim.img.complete || anim.img.naturalWidth === 0) return;
 
       const frame = Math.floor(Math.max(0, timeSec) * anim.fps) % anim.frames;
       const sAdj = anim.scaleAdj || 1;
-
-      if (anim.framesArr) {
-        const fImg = anim.framesArr[frame] || anim.framesArr[0];
-        if (!fImg || !fImg.complete || fImg.naturalWidth === 0) return;
-        const sw = fImg.naturalWidth;
-        const sh = fImg.naturalHeight;
-        const drawW = sw * scale * sAdj;
-        const drawH = sh * scale * sAdj;
-        ctx.save();
-        ctx.imageSmoothingEnabled = false;
-        ctx.translate(Math.round(x), Math.round(y));
-        if (flipX) ctx.scale(-1, 1);
-        if (tiltRad) ctx.rotate(tiltRad);
-
-        if (animKey === "block") {
-          ctx.translate(-2, 1);
-          ctx.scale(1.04, 0.94);
-        } else if (animKey === "death") {
-          ctx.globalAlpha = 0.72;
-          ctx.translate(0, 6);
-          ctx.rotate(-Math.PI / 2);
-        }
-
-        drawWithHitFlash(ctx, fImg, 0, 0, sw, sh, -drawW / 2, -drawH * 0.72, drawW, drawH, tint);
-        ctx.restore();
-        return;
-      }
-
-      if (!anim.img || !anim.img.complete || anim.img.naturalWidth === 0) return;
-
-      const srcSheet = anim.paletteSwap ? getRecoloredSheet(anim.img, anim.srcKey, anim.paletteSwap) : anim.img;
       const sw = anim.w;
       const sh = anim.h;
       const drawW = sw * scale * sAdj;
@@ -356,9 +232,14 @@
       if (flipX) ctx.scale(-1, 1);
       if (tiltRad) ctx.rotate(tiltRad);
 
+      if (animKey === "block") {
+        ctx.translate(-2, 1);
+        ctx.scale(1.04, 0.94);
+      }
+
       drawWithHitFlash(
         ctx,
-        srcSheet,
+        anim.img,
         frame * sw,
         (anim.row || 0) * sh,
         sw,
