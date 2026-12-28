@@ -202,14 +202,14 @@
       { id: "d2", x: 355, y: 195, name: "Treino Defesa", kind: "def", hurtTimer: 0, atkTimer: 0 }
     ],
     townPortal: { x: 270, y: 175 },
-    townHealer: { x: 155, y: 140 },
-    townSeller: { x: 385, y: 140 },
+    townHealer: { x: 155, y: 122 },
+    townSeller: { x: 385, y: 122 },
     npcs: [
       { id: "n_train", room: "train", sprite: "npc4", scale: 1.35, x: 260, y: 105, name: "Mestre de Treino", tip: "Ataque os bonecos para upar Skills ou fique perto de Treino Defesa!" },
-      { id: "n_potion", room: "market", sprite: "npc2", scale: 1.35, x: 155, y: 185, name: "Alquimista", tip: "Loja de Poções HP e MP (15 Ouro, até 999)! Aperte [B] para abrir." },
-      { id: "n_sell", room: "market", sprite: "npc3", scale: 1.35, x: 385, y: 185, name: "Mercador", tip: "Venda equipamentos por Ouro! Aperte [V] para abrir a janela de venda." },
-      { id: "n_smith", room: "forge", sprite: "npc5", scale: 1.35, x: 270, y: 120, name: "Ferreiro", tip: "Repare itens e encaixe Gemas Elementais! Aperte [R] ou clique em Ferreiro." },
-      { id: "n_portal", room: "plaza", sprite: "npc1", scale: 1.35, x: 195, y: 155, name: "Guardião", tip: "Entre no Portal para escolher o nível! Saídas: Oeste=Treino, Norte=Lojas, Leste=Forja." }
+      { id: "n_potion", room: "market", sprite: "npc2", scale: 1.35, x: 155, y: 170, name: "Alquimista", tip: "Poções HP e MP (15g · até 999) — [B]" },
+      { id: "n_sell", room: "market", sprite: "npc3", scale: 1.35, x: 385, y: 170, name: "Mercador", tip: "Venda equipamentos por Ouro — [V]" },
+      { id: "n_smith", room: "forge", sprite: "npc5", scale: 1.35, x: 270, y: 120, name: "Ferreiro", tip: "Reparo, Gemas e Forja de Únicos — [R]" },
+      { id: "n_portal", room: "plaza", sprite: "npc1", scale: 1.35, x: 194, y: 162, name: "Guardião", tip: "Entre no Portal p/ Masmorras! Oeste=Treino · Norte=Lojas · Leste=Forja." }
     ],
     lastNotice: "",
     daysPlayed: 1,
@@ -1181,6 +1181,36 @@
     saveProgress();
   }
 
+  function spawnDustPuff(x, y, count = 3, baseVx = 0, baseVy = -12, sizeMult = 1) {
+    const p = state.player;
+    if (!p.stepDust) p.stepDust = [];
+    if (window.RenderFX && window.RenderFX.gfxQuality === "low") return;
+    const biomeId = (state.area === "dungeon" && state.dungeon && state.dungeon.biome) ? state.dungeon.biome.id : null;
+    let rgb = "224, 198, 158";
+    if (state.area === "town" && state.townRoom === "plaza") rgb = "194, 200, 212";
+    else if (biomeId === "ruins") rgb = "238, 206, 134";
+    else if (biomeId === "ash") rgb = "120, 116, 122";
+    else if (biomeId === "frost") rgb = "220, 242, 255";
+    else if (biomeId === "magma") rgb = "196, 134, 108";
+    else if (biomeId === "forest" || biomeId === "swamp") rgb = "158, 186, 146";
+    else if (state.area === "dungeon") rgb = "182, 178, 204";
+
+    for (let i = 0; i < count; i++) {
+      if (p.stepDust.length >= 22) p.stepDust.shift();
+      const life = 0.24 + Math.random() * 0.12;
+      p.stepDust.push({
+        x: x + (Math.random() - 0.5) * 10,
+        y: y + (Math.random() - 0.5) * 4,
+        vx: baseVx + (Math.random() - 0.5) * 24,
+        vy: baseVy - Math.random() * 12,
+        size: (2.2 + Math.random() * 2.0) * sizeMult,
+        rgb,
+        life,
+        maxLife: life
+      });
+    }
+  }
+
   function performAttack(targetX, targetY) {
     const p = state.player;
     if (p.atkTimer > 0) return;
@@ -1191,19 +1221,43 @@
     if (targetX !== undefined && targetY !== undefined) {
       p.flipX = targetX < p.x;
     }
+    const aimAngle = targetX !== undefined ? Math.atan2(targetY - p.y, targetX - p.x) : (p.flipX ? Math.PI : 0);
 
     if (cls === "warrior") {
       p.atkTimer = 0.38;
-      p.anim = Math.random() < 0.5 ? "attack1" : "attack2";
+      // Alternating slash angle & OboroPixel Attack1 / Attack2 animations
+      p._slashParity = ((p._slashParity || 0) + 1) % 2;
+      p.anim = p._slashParity === 0 ? "attack1" : "attack2";
+      p.animClock = 0;
       playSfx("hit");
       const reach = 74;
       const dir = p.flipX ? -1 : 1;
-      state.effects.push({ type: "slash", x: p.x + dir * 28, y: p.y - 4, flipX: p.flipX, life: 0.22 });
+      state.effects.push({
+        type: "slash_smear",
+        x: p.x + Math.cos(aimAngle) * 18,
+        y: p.y - 6 + Math.sin(aimAngle) * 12,
+        angle: aimAngle,
+        parity: p._slashParity,
+        flipX: p.flipX,
+        radius: 30,
+        life: 0.19,
+        maxLife: 0.19
+      });
+      // Subtle heavy-swing ghost on alternating attack2 (disabled in Idle 2x/3x)
+      const blurOk = !(state.idleMode && state.idleSpeed > 1) && (!window.RenderFX || window.RenderFX.gfxQuality !== "low");
+      if (blurOk && p._slashParity === 1) {
+        if (!p.dashTrail) p.dashTrail = [];
+        p.dashTrail.push({ x: p.x - dir * 5, y: p.y, flipX: p.flipX, anim: "attack2", life: 0.11, maxLife: 0.11 });
+      }
 
       if (state.area === "town" && state.townRoom === "train") {
         for (const d of state.dummies) {
           if (Math.hypot(d.x - p.x, d.y - p.y) <= reach) {
-            d.hurtTimer = 0.18;
+            d.hurtTimer = 0.16;
+            d.hurtMax = 0.16;
+            d.hurtDir = d.x >= p.x ? 1 : -1;
+            spawnPixelFx("hit-spark", d.x, d.y - 10, { fade: 0.42, light: 0.35 });
+            spawnDustPuff(d.x, d.y + 10, 2, (d.x - p.x) * 0.25, -8, 0.9);
             addFloatText(d.x, d.y - 28, `${dmg}`, "#f8fafc");
             gainSkillXp("melee", 9);
             gainSkillXp("defense", 3);
@@ -1221,40 +1275,61 @@
     } else if (cls === "archer") {
       p.atkTimer = 0.30;
       p.anim = "attack1";
+      p.animClock = 0;
       playSfx("shoot");
-      const angle = targetX !== undefined ? Math.atan2(targetY - p.y, targetX - p.x) : (p.flipX ? Math.PI : 0);
+      const angle = aimAngle;
+      // Crisp bowstring snap flash at bow hand
+      state.effects.push({
+        type: "bow_snap",
+        x: p.x + Math.cos(angle) * 16,
+        y: p.y - 8 + Math.sin(angle) * 14,
+        angle,
+        life: 0.13,
+        maxLife: 0.13
+      });
       const projMult = hasGemCombo(getActiveGemEffects(), "weapon:forge_scalding_wind") ? 1.2 : 1.0;
       state.projectiles.push({
         from: "player",
         kind: "arrow",
         skill: "distance",
-        x: p.x,
-        y: p.y - 6,
-        vx: Math.cos(angle) * 430 * projMult,
-        vy: Math.sin(angle) * 430 * projMult,
+        x: p.x + Math.cos(angle) * 10,
+        y: p.y - 7 + Math.sin(angle) * 8,
+        vx: Math.cos(angle) * 435 * projMult,
+        vy: Math.sin(angle) * 435 * projMult,
         angle,
         dmg,
-        radius: 10,
+        radius: 9,
+        trail: [],
         life: 1.1
       });
     } else {
       p.atkTimer = 0.44;
       p.anim = "attack2";
+      p.animClock = 0;
       playSfx("shoot");
-      const angle = targetX !== undefined ? Math.atan2(targetY - p.y, targetX - p.x) : (p.flipX ? Math.PI : 0);
+      const angle = aimAngle;
+      // Arcane staff tip pulse ring when casting basic bolt
+      state.effects.push({
+        type: "staff_pulse",
+        x: p.x + Math.cos(angle) * 17,
+        y: p.y - 11 + Math.sin(angle) * 12,
+        life: 0.18,
+        maxLife: 0.18
+      });
       const projMult = hasGemCombo(getActiveGemEffects(), "weapon:forge_scalding_wind") ? 1.2 : 1.0;
       state.projectiles.push({
         from: "player",
         kind: "orb",
         skill: "magic",
-        x: p.x,
-        y: p.y - 8,
-        vx: Math.cos(angle) * 340 * projMult,
-        vy: Math.sin(angle) * 340 * projMult,
+        x: p.x + Math.cos(angle) * 12,
+        y: p.y - 9 + Math.sin(angle) * 8,
+        vx: Math.cos(angle) * 345 * projMult,
+        vy: Math.sin(angle) * 345 * projMult,
         angle,
         dmg,
-        radius: 16,
+        radius: 14,
         aoe: 56,
+        sparks: [],
         life: 1.3
       });
     }
@@ -1315,8 +1390,18 @@
     const isCrit = critChance > 0 && Math.random() < critChance;
     const finalDmg = Math.max(1, Math.round(isCrit ? scaledDmg * 1.75 : scaledDmg));
     m.hp -= finalDmg;
-    m.hurtTimer = 0.16;
-    spawnPixelFx(isCrit ? "crit-hit" : "hit-spark", m.x, m.y - 8);
+    m.hurtTimer = 0.14;
+    m.hurtMax = 0.14;
+    m.hurtDir = m.x >= state.player.x ? 1 : -1;
+    // Compact hit-spark for melee/arrows and mini arcane pop for magic!
+    if (isCrit) {
+      spawnPixelFx("crit-hit", m.x, m.y - 8, { fade: 0.56, light: 0.48 });
+    } else {
+      spawnPixelFx("hit-spark", m.x, m.y - 8, { fade: 0.44, light: 0.36 });
+    }
+    if (!_isGemProc) {
+      spawnDustPuff(m.x, m.y + 9, isCrit ? 4 : 2, m.hurtDir * 16, -9, isCrit ? 1.05 : 0.85);
+    }
     const advTag = elemMult > 1.05 ? " ✦" : "";
     addFloatText(m.x, m.y - 30, isCrit ? `CRÍTICO ${finalDmg}${advTag}!` : `${finalDmg}${advTag}`, isCrit ? "#f97316" : (elemMult > 1.05 ? "#38bdf8" : "#fde047"));
     gainSkillXp(skillKey, m.isBoss ? 14 : 8);
@@ -2387,6 +2472,8 @@
 
     if (!p.dashTrail) p.dashTrail = [];
     if (!p.stepDust) p.stepDust = [];
+    if (!p.footprints) p.footprints = [];
+    if (typeof p.animClock === "number") p.animClock += dt;
     for (let i = p.dashTrail.length - 1; i >= 0; i--) {
       p.dashTrail[i].life -= dt;
       if (p.dashTrail[i].life <= 0) p.dashTrail.splice(i, 1);
@@ -2398,6 +2485,12 @@
       ds.y += ds.vy * dt;
       if (ds.life <= 0) p.stepDust.splice(i, 1);
     }
+    for (let i = p.footprints.length - 1; i >= 0; i--) {
+      p.footprints[i].life -= dt;
+      if (p.footprints[i].life <= 0) p.footprints.splice(i, 1);
+    }
+
+    const selectiveBlurScale = (state.idleMode && state.idleSpeed > 1) ? 0 : (window.RenderFX && window.RenderFX.gfxQuality === "low" ? 0 : 1);
 
     if ((p.stunTimer || 0) > 0) {
       p.vx = 0;
@@ -2410,8 +2503,8 @@
       const dashSpd = window.tune.dash_speed * (0.55 + 0.65 * t);
       p.vx = p.dashDx * dashSpd;
       p.vy = p.dashDy * dashSpd;
-      if (p.dashTrail.length === 0 || Math.hypot(p.x - p.dashTrail[p.dashTrail.length - 1].x, p.y - p.dashTrail[p.dashTrail.length - 1].y) > 10) {
-        p.dashTrail.push({ x: p.x, y: p.y, flipX: p.flipX, life: 0.16, maxLife: 0.16 });
+      if (selectiveBlurScale > 0 && (p.dashTrail.length === 0 || Math.hypot(p.x - p.dashTrail[p.dashTrail.length - 1].x, p.y - p.dashTrail[p.dashTrail.length - 1].y) > 11)) {
+        p.dashTrail.push({ x: p.x, y: p.y, flipX: p.flipX, anim: "walk", life: 0.15, maxLife: 0.15 });
       }
     } else if (state.idleMode) {
       runIdleAI(dt);
@@ -2453,21 +2546,56 @@
     p.y += p.vy * dt;
 
     const moveSpd = Math.hypot(p.vx, p.vy);
-    if (moveSpd > 90 && p.dashTimer <= 0) {
+    if (moveSpd > 82 && p.dashTimer <= 0) {
       p._dustCd = (p._dustCd || 0) - dt;
       if (p._dustCd <= 0) {
-        p._dustCd = 0.13;
-        if (p.stepDust.length < 10) {
-          p.stepDust.push({
-            x: p.x + (Math.random() - 0.5) * 8,
-            y: p.y + 8 + (Math.random() - 0.5) * 3,
-            vx: -p.vx * 0.08 + (Math.random() - 0.5) * 12,
-            vy: -10 - Math.random() * 8,
-            size: 2 + Math.random() * 1.5,
-            life: 0.24,
-            maxLife: 0.24
-          });
+        p._dustCd = 0.14;
+        spawnDustPuff(p.x, p.y + 9, 1, -p.vx * 0.08, -9, 0.9);
+      }
+      // Subtle alternating left/right footprints on organic surfaces
+      p._fpCd = (p._fpCd || 0) - dt;
+      if (p._fpCd <= 0 && (!window.RenderFX || window.RenderFX.gfxQuality !== "low")) {
+        p._fpCd = 0.16;
+        p._fpSide = ((p._fpSide || 0) + 1) % 2;
+        const moveAng = Math.atan2(p.vy, p.vx);
+        const perp = moveAng + Math.PI * 0.5;
+        const lat = (p._fpSide === 0 ? -1 : 1) * 3.2;
+        const bId = (state.area === "dungeon" && state.dungeon && state.dungeon.biome) ? state.dungeon.biome.id : null;
+        let fpCol = "rgba(38, 26, 18, 0.42)";
+        let fpRim = "rgba(255, 236, 200, 0.25)";
+        let fpAlpha = 0.28;
+        if (state.area === "town" && state.townRoom === "plaza") {
+          fpCol = "rgba(30, 36, 48, 0.24)";
+          fpRim = "rgba(226, 232, 240, 0.18)";
+          fpAlpha = 0.18;
+        } else if (bId === "frost") {
+          fpCol = "rgba(30, 88, 138, 0.38)";
+          fpRim = "rgba(240, 249, 255, 0.42)";
+          fpAlpha = 0.34;
+        } else if (bId === "ruins") {
+          fpCol = "rgba(92, 58, 16, 0.42)";
+          fpRim = "rgba(254, 240, 138, 0.28)";
+          fpAlpha = 0.32;
+        } else if (bId === "ash") {
+          fpCol = "rgba(10, 10, 14, 0.52)";
+          fpRim = "rgba(161, 161, 170, 0.24)";
+          fpAlpha = 0.34;
+        } else if (bId === "flooded" || bId === "swamp") {
+          fpCol = "rgba(12, 42, 56, 0.38)";
+          fpRim = "rgba(125, 211, 252, 0.28)";
+          fpAlpha = 0.30;
         }
+        if (p.footprints.length >= 26) p.footprints.shift();
+        p.footprints.push({
+          x: p.x + Math.cos(perp) * lat,
+          y: p.y + 10 + Math.sin(perp) * lat,
+          angle: moveAng,
+          color: fpCol,
+          rim: fpRim,
+          alpha: fpAlpha,
+          life: 1.8,
+          maxLife: 1.8
+        });
       }
     }
 
@@ -2521,7 +2649,7 @@
       } else if (state.townRoom === "forge") {
         if (p.x <= margin + 1 && Math.abs(p.y - midY) < 40 && p.vx < -10) { state.townRoom = "plaza"; p.x = roomW - 54; p.y = midY; movedRoom = true; }
       }
-      if (movedRoom) { p.dashTrail.length = 0; p.stepDust.length = 0; }
+      if (movedRoom) { p.dashTrail.length = 0; p.stepDust.length = 0; if (p.footprints) p.footprints.length = 0; }
 
       if (!movedRoom) {
         p.x = Math.max(margin, Math.min(roomW - margin, p.x));
@@ -2577,7 +2705,7 @@
         } else if (room.doors.e && p.x >= roomW - margin - 1 && Math.abs(p.y - midY) < 40 && p.vx > 10) {
           transitionRoom(1, 0, 52, midY); transitioned = true;
         }
-        if (transitioned) { p.dashTrail.length = 0; p.stepDust.length = 0; }
+        if (transitioned) { p.dashTrail.length = 0; p.stepDust.length = 0; if (p.footprints) p.footprints.length = 0; }
       }
 
       if (!transitioned) {
@@ -2826,9 +2954,30 @@
       }
     }
 
-    // Update projectiles
+    // Update projectiles (with short arrow trail & mage orb spark trail)
     for (let i = state.projectiles.length - 1; i >= 0; i--) {
       const pr = state.projectiles[i];
+      if (pr.kind === "arrow" && Array.isArray(pr.trail)) {
+        pr.trail.push({ x: pr.x, y: pr.y });
+        if (pr.trail.length > 4) pr.trail.shift();
+      } else if (pr.kind === "orb" && Array.isArray(pr.sparks)) {
+        pr._spkAcc = (pr._spkAcc || 0) + dt;
+        if (pr._spkAcc >= 0.025) {
+          pr._spkAcc = 0;
+          pr.sparks.push({
+            x: pr.x + (Math.random() - 0.5) * 6,
+            y: pr.y + (Math.random() - 0.5) * 6,
+            r: 1.5 + Math.random() * 1.5,
+            life: 0.16,
+            maxLife: 0.16
+          });
+          if (pr.sparks.length > 7) pr.sparks.shift();
+        }
+        for (let si = pr.sparks.length - 1; si >= 0; si--) {
+          pr.sparks[si].life -= dt;
+          if (pr.sparks[si].life <= 0) pr.sparks.splice(si, 1);
+        }
+      }
       pr.x += pr.vx * dt;
       pr.y += pr.vy * dt;
       pr.life -= dt;
@@ -2838,6 +2987,15 @@
         for (const d of state.dummies) {
           if (Math.hypot(d.x - pr.x, d.y - pr.y) < 28) {
             d.hurtTimer = 0.16;
+            d.hurtMax = 0.16;
+            d.hurtDir = pr.vx >= 0 ? 1 : -1;
+            if (pr.kind === "orb") {
+              state.effects.push({ type: "magic_pop", x: pr.x, y: pr.y, radius: 22, life: 0.20, maxLife: 0.20 });
+              spawnPixelFx("arcane-orb", d.x, d.y - 8, { fade: 0.45, light: 0.42 });
+            } else {
+              spawnPixelFx("hit-spark", d.x, d.y - 8, { fade: 0.42, light: 0.35 });
+            }
+            spawnDustPuff(d.x, d.y + 10, 2, d.hurtDir * 14, -8, 0.85);
             addFloatText(d.x, d.y - 28, `${pr.dmg}`, "#f8fafc");
             gainSkillXp(pr.skill, 9);
             gainSkillXp("defense", 3);
@@ -2879,8 +3037,11 @@
           for (const m of room.monsters) {
             if (m.dead) continue;
             if (Math.hypot(m.x - pr.x, m.y - pr.y) < (m.isBoss ? 38 : 26)) {
+              if (pr.kind === "orb") {
+                state.effects.push({ type: "magic_pop", x: pr.x, y: pr.y, radius: pr.isSkill ? 30 : 24, life: 0.22, maxLife: 0.22 });
+              }
               if (pr.aoe) {
-                state.effects.push({ type: "aoe", x: pr.x, y: pr.y, radius: pr.aoe, life: 0.25 });
+                state.effects.push({ type: "aoe", x: pr.x, y: pr.y, radius: pr.aoe, life: 0.22, maxLife: 0.22 });
                 for (const m2 of room.monsters) {
                   if (!m2.dead && Math.hypot(m2.x - pr.x, m2.y - pr.y) <= pr.aoe) {
                     damageMonster(m2, pr.dmg, pr.skill, pr.extraCrit, false, !!pr.isSkill);
@@ -2964,85 +3125,97 @@
       renderDungeonRoom(roomW, roomH);
     }
 
-    // Draw player (unified 0x72 class sprite: Knight / Elf / Wizard) with shadow, step dust & dash trail
     const p = state.player;
     const heroEntity = p.cls === "archer" ? "hero_archer" : p.cls === "mage" ? "hero_mage" : "hero_warrior";
+    const blurScale = (state.idleMode && state.idleSpeed > 1) ? 0 : 1.0;
 
-    // Subtle footstep dust specks
+    // Subtle grounded footprints on floor before characters
+    if (window.RenderFX && window.RenderFX.drawFootprints && p.footprints && p.footprints.length > 0) {
+      window.RenderFX.drawFootprints(ctx, p.footprints);
+    }
+
+    // Subtle footstep & impact dust puffs
     if (p.stepDust && p.stepDust.length > 0) {
       ctx.save();
       for (const ds of p.stepDust) {
-        const a = Math.max(0, (ds.life / ds.maxLife) * 0.42);
-        ctx.fillStyle = state.area === "town" ? `rgba(226, 200, 160, ${a})` : `rgba(180, 175, 205, ${a})`;
-        ctx.fillRect(Math.round(ds.x), Math.round(ds.y), ds.size, ds.size);
+        const prog = Math.max(0, ds.life / (ds.maxLife || 0.26));
+        const a = prog * 0.44;
+        const rgb = ds.rgb || (state.area === "town" ? "224, 198, 158" : "182, 178, 204");
+        ctx.fillStyle = `rgba(${rgb}, ${a})`;
+        const r = ds.size * (1.25 - prog * 0.35);
+        ctx.beginPath();
+        ctx.arc(ds.x, ds.y, r, 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.restore();
     }
 
-    // Dash afterimage trail
-    if (p.dashTrail && p.dashTrail.length > 0) {
+    // Selective Dash & Heavy-Attack afterimage trail (automatically suppressed in Idle 2x/3x and Low quality)
+    if (p.dashTrail && p.dashTrail.length > 0 && !(state.idleMode && state.idleSpeed > 1) && (!window.RenderFX || window.RenderFX.gfxQuality !== "low")) {
       for (const tr of p.dashTrail) {
         ctx.save();
-        ctx.globalAlpha = Math.max(0, (tr.life / tr.maxLife) * 0.38);
-        window.GameAssets.drawSprite(ctx, heroEntity, "walk", simTime, tr.x, tr.y, 1.15, tr.flipX, "brightness(1.35) saturate(1.4)");
+        ctx.globalAlpha = Math.max(0, (tr.life / tr.maxLife) * 0.34);
+        window.GameAssets.drawSprite(ctx, heroEntity, tr.anim || "walk", simTime, tr.x, tr.y, 1.15, tr.flipX, null);
         ctx.restore();
       }
     }
 
-    // Grounded soft shadow + fast-run / dash motion blur under player
+    // Grounded soft shadow + player sprite (OboroPixel Character Pack with 1-2 frame pure-white Hit-Flash & hurt wobble)
     const curMoveSpd = Math.hypot(p.vx, p.vy);
     const isMoving = curMoveSpd > 14;
-    const walkBob = isMoving && p.dashTimer <= 0 ? Math.abs(Math.sin(simTime * 15)) * 1.8 : 0;
-
-    // Subtle directional motion blur ghosts when running fast (or dashing)
-    if (curMoveSpd > 155 && p.dashTimer <= 0) {
-      const nx = p.vx / curMoveSpd;
-      const ny = p.vy / curMoveSpd;
-      for (let gIdx = 2; gIdx >= 1; gIdx--) {
-        ctx.save();
-        ctx.globalAlpha = gIdx === 2 ? 0.10 : 0.18;
-        window.GameAssets.drawSprite(ctx, heroEntity, p.anim, simTime, p.x - nx * gIdx * 6, p.y - ny * gIdx * 6 - walkBob, 1.15, p.flipX, null);
-        ctx.restore();
-      }
-    }
+    const walkBob = isMoving && p.dashTimer <= 0 ? Math.abs(Math.sin(simTime * 14)) * 1.4 : 0;
 
     if (window.RenderFX) {
-      window.RenderFX.drawSoftShadow(ctx, p.x, p.y + 9, p.dashTimer > 0 ? 15 : (13 - walkBob * 0.5), 5, 0.42, 3, 2);
+      window.RenderFX.drawSoftShadow(ctx, p.x, p.y + 9, p.dashTimer > 0 ? 15 : (13 - walkBob * 0.4), 5, 0.42, 3, 2);
     } else {
       ctx.save();
       ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
       ctx.beginPath();
-      ctx.ellipse(Math.round(p.x), Math.round(p.y + 9), p.dashTimer > 0 ? 15 : (12 - walkBob * 0.6), 4.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(Math.round(p.x), Math.round(p.y + 9), p.dashTimer > 0 ? 15 : (12 - walkBob * 0.5), 4.5, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    const tint = p.hurtTimer > 0 ? "brightness(2) saturate(2)" : (p.dashTimer > 0 ? "brightness(1.35)" : null);
-    window.GameAssets.drawSprite(ctx, heroEntity, p.anim, simTime, p.x, p.y - walkBob, 1.15, p.flipX, tint);
+    const pFlash = p.hurtTimer > 0.085 ? "hitflash" : null;
+    const pShakeX = p.hurtTimer > 0 ? Math.sin(simTime * 55) * 2.2 : 0;
+    const pTilt = p.hurtTimer > 0 ? Math.sin(simTime * 42) * 0.11 : 0;
+    const pAnimClock = (p.anim === "attack1" || p.anim === "attack2") && typeof p.animClock === "number" ? p.animClock : simTime;
+    window.GameAssets.drawSprite(ctx, heroEntity, p.anim, pAnimClock, p.x + pShakeX, p.y - walkBob, 1.15, p.flipX, pFlash, pTilt);
 
-    // Draw weapon badge in hand using items_sheet.png
+    // Draw equipped weapon badge cleanly for Archer & Mage (Warrior's OboroPixel sprite already swings sword & shield!)
     const wep = p.equipped[p.cls];
-    if (wep) {
-      const handX = p.x + (p.flipX ? -22 : 10);
-      window.GameAssets.drawItemIcon(ctx, wep.col, wep.row, handX, p.y - 16 - walkBob, 18, wep.sheet, wep.iconSrc);
+    if (wep && p.cls !== "warrior") {
+      const handX = p.x + (p.flipX ? -20 : 6);
+      window.GameAssets.drawItemIcon(ctx, wep.col, wep.row, handX, p.y - 16 - walkBob, 16, wep.sheet, wep.iconSrc);
     }
 
-    // Projectiles (with directional motion blur & elemental colors for monster ranged attacks)
+    // Projectiles (with short arrow motion trail, mage orb spark trail & selective motion blur)
     const elProjPalette = {
-      fire: { outer: "#f97316", inner: "#fef08a", blur: "rgba(249, 115, 22, 0.55)" },
-      water: { outer: "#38bdf8", inner: "#e0f2fe", blur: "rgba(56, 189, 248, 0.55)" },
-      earth: { outer: "#a3e635", inner: "#ecfccb", blur: "rgba(163, 230, 53, 0.55)" },
-      air: { outer: "#c084fc", inner: "#f3e8ff", blur: "rgba(192, 132, 252, 0.55)" }
+      fire: { outer: "#f97316", inner: "#fef08a", blur: "rgba(249, 115, 22, 0.52)" },
+      water: { outer: "#38bdf8", inner: "#e0f2fe", blur: "rgba(56, 189, 248, 0.52)" },
+      earth: { outer: "#a3e635", inner: "#ecfccb", blur: "rgba(163, 230, 53, 0.52)" },
+      air: { outer: "#c084fc", inner: "#f3e8ff", blur: "rgba(192, 132, 252, 0.52)" }
     };
     for (const pr of state.projectiles) {
       const mPal = pr.from === "monster" ? (elProjPalette[pr.element] || elProjPalette.air) : null;
       if (window.RenderFX) {
         const blurCol = mPal ? mPal.blur
-          : pr.kind === "arrow" ? "rgba(253, 224, 71, 0.42)"
-          : "rgba(56, 189, 248, 0.55)";
-        window.RenderFX.drawProjectileMotionBlur(ctx, pr.x, pr.y, pr.vx, pr.vy, blurCol, pr.radius || 5);
+          : pr.kind === "arrow" ? "rgba(254, 240, 138, 0.45)"
+          : "rgba(96, 165, 250, 0.52)";
+        window.RenderFX.drawProjectileMotionBlur(ctx, pr.x, pr.y, pr.vx, pr.vy, blurCol, pr.radius || 5, blurScale);
       }
       if (pr.kind === "arrow") {
+        // Short crisp pixel motion trail behind arrow
+        if (Array.isArray(pr.trail) && pr.trail.length > 1 && blurScale > 0.25) {
+          ctx.save();
+          for (let ti = 0; ti < pr.trail.length; ti++) {
+            const tp = pr.trail[ti];
+            const ta = ((ti + 1) / (pr.trail.length + 1)) * 0.34;
+            ctx.fillStyle = `rgba(254, 249, 195, ${ta})`;
+            ctx.fillRect(Math.round(tp.x - 1), Math.round(tp.y - 1), 3, 3);
+          }
+          ctx.restore();
+        }
         window.GameAssets.drawArrow(ctx, pr.x, pr.y, pr.angle);
       } else if (pr.kind === "monster_arrow") {
         ctx.save();
@@ -3061,24 +3234,99 @@
         ctx.fillStyle = mPal ? mPal.inner : "#f5d0fe";
         ctx.beginPath(); ctx.arc(pr.x, pr.y, rad * 0.5, 0, Math.PI * 2); ctx.fill();
       } else {
+        // Mage basic / skill arcane orb + trailing pixel sparks
+        if (Array.isArray(pr.sparks) && pr.sparks.length > 0) {
+          ctx.save();
+          for (const sp of pr.sparks) {
+            const sa = Math.max(0, sp.life / sp.maxLife) * 0.85;
+            ctx.fillStyle = sa > 0.45 ? `rgba(224, 242, 254, ${sa})` : `rgba(168, 85, 247, ${sa})`;
+            ctx.fillRect(Math.round(sp.x - 1), Math.round(sp.y - 1), Math.ceil(sp.r), Math.ceil(sp.r));
+          }
+          ctx.restore();
+        }
+        ctx.fillStyle = "rgba(168, 85, 247, 0.36)";
+        ctx.beginPath(); ctx.arc(pr.x, pr.y, 8.5, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = "#38bdf8";
-        ctx.beginPath();
-        ctx.arc(pr.x, pr.y, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#e0f2fe";
-        ctx.beginPath();
-        ctx.arc(pr.x, pr.y, 3, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(pr.x, pr.y, 5.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#f0f9ff";
+        ctx.beginPath(); ctx.arc(pr.x, pr.y, 2.6, 0, Math.PI * 2); ctx.fill();
       }
     }
 
-    // Effects
+    // Combat & Class Basic-Attack Effects
     for (const ef of state.effects) {
       if (ef.vfx) {
         const prog = ef.maxLife ? 1 - (ef.life / ef.maxLife) : 0.5;
         if (window.GameAssets.drawVfx(ctx, ef.vfx, prog, ef.x, ef.y, ef.scale || 1.2, ef.flipX)) continue;
       }
-      if (ef.type === "slash") {
+      if (ef.type === "slash_smear") {
+        // Warrior pixel-art crescent slash smear alternating angle
+        const prog = 1 - (ef.life / (ef.maxLife || 0.19));
+        const alpha = Math.max(0, 1 - prog * 0.85);
+        const r = (ef.radius || 30) * (0.86 + prog * 0.22);
+        const sweep = 1.35;
+        const dirSign = ef.parity === 0 ? 1 : -1;
+        const centerA = ef.angle + (prog - 0.35) * 0.45 * dirSign;
+        const a0 = centerA - sweep * 0.5;
+        const a1 = centerA + sweep * 0.5;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.lineCap = "round";
+        ctx.strokeStyle = "rgba(147, 197, 253, 0.45)";
+        ctx.lineWidth = 6.5 * (1 - prog * 0.45);
+        ctx.beginPath(); ctx.arc(ef.x, ef.y, r, a0, a1); ctx.stroke();
+        ctx.strokeStyle = "#f8fafc";
+        ctx.lineWidth = 3.2 * (1 - prog * 0.5);
+        ctx.beginPath(); ctx.arc(ef.x, ef.y, r + 1, a0 + 0.12, a1 - 0.08); ctx.stroke();
+        ctx.restore();
+      } else if (ef.type === "bow_snap") {
+        // Archer crisp bowstring release flash
+        const prog = 1 - (ef.life / (ef.maxLife || 0.13));
+        ctx.save();
+        ctx.translate(ef.x, ef.y);
+        ctx.rotate(ef.angle);
+        ctx.globalAlpha = Math.max(0, 1 - prog);
+        ctx.strokeStyle = "#fef08a";
+        ctx.lineWidth = 2;
+        const spread = 6 + prog * 6;
+        ctx.beginPath();
+        ctx.moveTo(-2, -spread);
+        ctx.lineTo(5 + prog * 5, 0);
+        ctx.lineTo(-2, spread);
+        ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(Math.round(2 + prog * 3), -1, 3, 2);
+        ctx.restore();
+      } else if (ef.type === "staff_pulse") {
+        // Mage staff tip arcane pulse on cast
+        const prog = 1 - (ef.life / (ef.maxLife || 0.18));
+        const r = 4 + prog * 11;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, (1 - prog) * 0.85);
+        ctx.strokeStyle = "#c084fc";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(ef.x, ef.y, r, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = "#e0f2fe";
+        ctx.beginPath(); ctx.arc(ef.x, ef.y, Math.max(1.5, 4 * (1 - prog)), 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      } else if (ef.type === "magic_pop") {
+        // Mini arcane burst on projectile impact
+        const prog = 1 - (ef.life / (ef.maxLife || 0.22));
+        const r = (ef.radius || 24) * (0.35 + prog * 0.75);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - prog);
+        ctx.fillStyle = "rgba(192, 132, 252, 0.24)";
+        ctx.beginPath(); ctx.arc(ef.x, ef.y, r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#7dd3fc";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(ef.x, ef.y, r * 0.82, 0, Math.PI * 2); ctx.stroke();
+        for (let k = 0; k < 6; k++) {
+          const ka = (k / 6) * Math.PI * 2 + prog * 0.7;
+          ctx.fillStyle = k % 2 === 0 ? "#fef08a" : "#e0f2fe";
+          ctx.fillRect(Math.round(ef.x + Math.cos(ka) * r) - 1, Math.round(ef.y + Math.sin(ka) * r) - 1, 2, 2);
+        }
+        ctx.restore();
+      } else if (ef.type === "slash") {
         ctx.strokeStyle = "rgba(255, 255, 255, 0.50)";
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -3086,13 +3334,18 @@
         ctx.arc(ef.x, ef.y, 24, start, start + Math.PI * 0.7);
         ctx.stroke();
       } else if (ef.type === "aoe") {
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
-        ctx.fillStyle = "rgba(56, 189, 248, 0.10)";
-        ctx.lineWidth = 1.5;
+        const ml = ef.maxLife || 0.25;
+        const prog = Math.max(0, Math.min(1, 1 - ef.life / ml));
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - prog);
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.60)";
+        ctx.fillStyle = "rgba(56, 189, 248, 0.14)";
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.arc(ef.x, ef.y, ef.radius * (1 - ef.life * 1.5), 0, Math.PI * 2);
+        ctx.arc(ef.x, ef.y, ef.radius * (0.45 + prog * 0.55), 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+        ctx.restore();
       }
     }
 
@@ -3128,11 +3381,16 @@
         const lights = [];
         if (state.area === "town") {
           if (state.townRoom === "plaza") {
-            lights.push({ x: state.townPortal.x, y: state.townPortal.y, r: Math.round(78 * nightGlowMult), rgb: "147, 112, 255", alpha: 0.24 * nightGlowMult, flicker: 5, speed: 4 });
-            lights.push({ x: 198, y: 296, r: Math.round(76 * nightGlowMult), rgb: "255, 168, 76", alpha: 0.24 * nightGlowMult, flicker: 6, speed: 9 });
-            if (cycleVis.nightFactor > 0.1 || cycleVis.duskFactor > 0.2) {
-              lights.push({ x: 204, y: 38, r: 58, rgb: "255, 176, 84", alpha: 0.26 * (cycleVis.nightFactor + cycleVis.duskFactor * 0.6), flicker: 5, speed: 8 });
-              lights.push({ x: 336, y: 38, r: 58, rgb: "255, 176, 84", alpha: 0.26 * (cycleVis.nightFactor + cycleVis.duskFactor * 0.6), flicker: 5, speed: 8 });
+            lights.push({ x: state.townPortal.x, y: state.townPortal.y, r: Math.round(80 * nightGlowMult), rgb: "147, 112, 255", alpha: 0.25 * nightGlowMult, flicker: 5, speed: 4 });
+            // 4 wrought-iron street lamps around the cobblestone plaza
+            const lampAlpha = (0.14 + cycleVis.nightFactor * 0.22 + cycleVis.duskFactor * 0.14);
+            for (const [lx, ly] of [[152, 86], [388, 86], [152, 232], [388, 232]]) {
+              lights.push({ x: lx, y: ly, r: Math.round(68 * nightGlowMult), rgb: "255, 192, 104", alpha: lampAlpha, flicker: 4, speed: 7 });
+            }
+            if (cycleVis.nightFactor > 0.08 || cycleVis.duskFactor > 0.18) {
+              const gateA = 0.24 * (cycleVis.nightFactor + cycleVis.duskFactor * 0.6);
+              lights.push({ x: 224, y: 22, r: 52, rgb: "255, 176, 84", alpha: gateA, flicker: 4, speed: 8 });
+              lights.push({ x: 316, y: 22, r: 52, rgb: "255, 176, 84", alpha: gateA, flicker: 4, speed: 8 });
             }
           } else if (state.townRoom === "train") {
             lights.push({ x: 260, y: 115, r: Math.round(82 * nightGlowMult), rgb: "255, 224, 150", alpha: 0.18 * nightGlowMult, flicker: 3, speed: 4 });
@@ -3226,9 +3484,10 @@
       window.PixelFX.draw(ctx, VIEW_W, VIEW_H);
     }
 
-    // Final Color Grading & soft cinematic vignette (before crisp HUD/Minimap)
+    // Final Color Grading & soft cinematic vignette per biome & time-of-day (before crisp HUD/Minimap)
     if (window.RenderFX && window.RenderFX.enabled !== false) {
-      window.RenderFX.applyColorGrading(ctx, VIEW_W, VIEW_H, renderEnv);
+      const curBiomeId = (state.area === "dungeon" && state.dungeon && state.dungeon.biome) ? state.dungeon.biome.id : null;
+      window.RenderFX.applyColorGrading(ctx, VIEW_W, VIEW_H, renderEnv, curBiomeId, cycleVis.phase);
     }
 
     // Minimap in dungeon OR town (rendered into dedicated non-overlapping HUD canvas when available)
@@ -3371,55 +3630,134 @@
     mctx.restore();
   }
 
-  function renderTown(w, h) {
+  function drawCrispMapLabel(text, x, y, fillCol = "#fef3c7", fontSpec = "bold 14px 'Segoe UI', Tahoma, monospace") {
+    ctx.save();
+    ctx.font = fontSpec;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const rx = Math.round(x), ry = Math.round(y);
+    ctx.lineWidth = 3;
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(8, 10, 16, 0.92)";
+    ctx.strokeText(text, rx, ry);
+    ctx.fillStyle = fillCol;
+    ctx.fillText(text, rx, ry);
+    ctx.restore();
+  }
+
+  const _townFloorCache = new Map();
+  function getTownFloorCanvas(tr, w, h) {
+    const gfxKey = window.RenderFX ? window.RenderFX.gfxQuality : "high";
+    const key = `${tr}|${w}x${h}|${gfxKey}`;
+    if (_townFloorCache.has(key)) return _townFloorCache.get(key);
     const T = window.TileMap.TILE;
     const cols = Math.ceil(w / T);
     const rows = Math.ceil(h / T);
-    const tr = state.townRoom;
+    const grid = [];
 
-    // 1. Unified Raven Forest outdoor tilemap across all 4 Town rooms
+    for (let gy = 0; gy < rows; gy++) {
+      const rowArr = [];
+      for (let gx = 0; gx < cols; gx++) {
+        let isPath = false;
+        if (tr === "train") {
+          const isArena = (gx >= 3 && gx <= cols - 4 && gy >= 3 && gy <= rows - 3);
+          const isEastPath = (gx >= cols - 4 && Math.abs(gy - 5) <= 1);
+          isPath = isArena || isEastPath;
+        } else if (tr === "market") {
+          const isMarketYard = (gx >= 3 && gx <= cols - 4 && gy >= 4 && gy <= rows - 3);
+          const isSouthPath = (Math.abs(gx - 8) <= 1 && gy >= rows - 4);
+          isPath = isSouthPath || isMarketYard;
+        } else if (tr === "forge") {
+          const isForgeYard = (gx >= 5 && gx <= cols - 5 && gy >= 4 && gy <= rows - 3);
+          const isWestPath = (gx <= 5 && Math.abs(gy - 5) <= 1);
+          isPath = isWestPath || isForgeYard;
+        } else {
+          // Urban Plaza: octagonal/circular paved cobblestone central square + stone streets to North (Lojas), West (Treino), East (Forja)
+          const dx = Math.abs(gx - 8);
+          const dy = Math.abs(gy - 5.2);
+          const octDist = dx + dy * 1.15;
+          const isOctagonSquare = (dx <= 3.6 && dy <= 2.9 && octDist <= 5.2);
+          const isNorthAve = (Math.abs(gx - 8) <= 1 && gy <= 5);
+          const isWestEastAve = (Math.abs(gy - 5) <= 1 && gx >= 0 && gx <= cols - 1);
+          const isSouthCourt = (Math.abs(gx - 5) <= 2 && gy >= 6 && gy <= 8); // Stone patio for benches & fountain
+          isPath = isOctagonSquare || isNorthAve || isWestEastAve || isSouthCourt;
+        }
+        rowArr.push(isPath ? 1 : 0);
+      }
+      grid.push(rowArr);
+    }
+
+    const off = document.createElement("canvas");
+    off.width = w;
+    off.height = h;
+    const octx = off.getContext("2d");
+    octx.imageSmoothingEnabled = false;
+
     for (let gy = 0; gy < rows; gy++) {
       for (let gx = 0; gx < cols; gx++) {
         const px = gx * T;
         const py = gy * T;
-        const v = Math.floor(window.TileMap.hash(gx, gy) * 4);
-
-        if (tr === "train") {
-          const isArena = (gx >= 3 && gx <= cols - 4 && gy >= 3 && gy <= rows - 3);
-          const isEastPath = (gx >= cols - 4 && Math.abs(gy - 5) <= 1);
-          ctx.drawImage((isArena || isEastPath) ? window.TileMap.getDirtTile(v) : window.TileMap.getGrassTile(v), px, py);
-        } else if (tr === "market") {
-          const isMarketYard = (gx >= 3 && gx <= cols - 4 && gy >= 4 && gy <= rows - 3);
-          const isSouthPath = (Math.abs(gx - 8) <= 1 && gy >= rows - 4);
-          ctx.drawImage((isSouthPath || isMarketYard) ? window.TileMap.getDirtTile(v) : window.TileMap.getGrassTile(v), px, py);
-        } else if (tr === "forge") {
-          const isForgeYard = (gx >= 5 && gx <= cols - 5 && gy >= 4 && gy <= rows - 3);
-          const isWestPath = (gx <= 5 && Math.abs(gy - 5) <= 1);
-          ctx.drawImage((isWestPath || isForgeYard) ? window.TileMap.getDirtTile(v) : window.TileMap.getGrassTile(v), px, py);
+        const v = Math.floor(window.TileMap.hash(gx, gy) * 6);
+        if (grid[gy][gx]) {
+          octx.drawImage(tr === "plaza" ? window.TileMap.getCobbleTile(v) : window.TileMap.getDirtTile(v), px, py);
         } else {
-          // Plaza: organic Raven Forest dirt paths + rich green forest grass
-          const distPortal = Math.hypot(gx - 8, gy - 5);
-          const isRoad = (Math.abs(gx - 8) <= 1 && gy <= 7) || (Math.abs(gy - 5) <= 1) || (distPortal < 2.2);
-          ctx.drawImage(isRoad ? window.TileMap.getDirtTile(v) : window.TileMap.getGrassTile(v), px, py);
+          octx.drawImage(window.TileMap.getGrassTile(v), px, py);
         }
       }
     }
 
-    // Clean rustic road marker between Town areas (lightweight, no heavy box)
-    const drawTownDoor = (dx, dy, dw, dh, lbl, lx, ly) => {
+    // Soft organic autotiling borders (rounded corners, grass tufts, curb stones & pebbles)
+    if (window.TileMap.drawAutotileTransitions) {
+      window.TileMap.drawAutotileTransitions(octx, grid, cols, rows, tr === "plaza" ? "cobble" : "dirt");
+    }
+
+    // Subtle FastNoise Lite organic variation baked into the cached Town floor
+    if (window.RenderFX && window.RenderFX.fbm2D) {
+      const seed = tr === "plaza" ? 101 : tr === "market" ? 203 : tr === "forge" ? 307 : 409;
+      for (let py = 0; py < h; py += 16) {
+        for (let px = 0; px < w; px += 16) {
+          const n = window.RenderFX.fbm2D(px * 0.025, py * 0.025, seed, 2);
+          if (n > 0.65) {
+            octx.fillStyle = tr === "plaza" ? "rgba(255, 250, 235, 0.045)" : "rgba(255, 232, 185, 0.05)";
+            octx.fillRect(px, py, 16, 16);
+          } else if (n < 0.33) {
+            octx.fillStyle = "rgba(12, 20, 18, 0.055)";
+            octx.fillRect(px, py, 16, 16);
+          }
+        }
+      }
+    }
+
+    // Only keep in cache once core tileset images have finished loading
+    if (window.GameAssets && window.GameAssets.isReady && window.GameAssets.isReady()) {
+      if (_townFloorCache.size > 12) _townFloorCache.clear();
+      _townFloorCache.set(key, off);
+    }
+    return off;
+  }
+
+  function renderTown(w, h) {
+    const tr = state.townRoom;
+    const cycleNow = getDayCycleInfo();
+    const lampGlowStrength = Math.min(1, (cycleNow.nightFactor || 0) + (cycleNow.duskFactor || 0) * 0.6 + 0.18);
+
+    // 1. Cached Autotiled Town Floor (Cobblestone Plaza + Organic Dirt Yards)
+    ctx.drawImage(getTownFloorCanvas(tr, w, h), 0, 0);
+
+    // Clean stone/timber road threshold between Town areas
+    const drawTownDoor = (dx, dy, dw, dh, lbl, lx, ly, stoneStyle = false) => {
       ctx.save();
       ctx.imageSmoothingEnabled = false;
       const horiz = dw > dh;
 
-      // Subtle wooden stepping planks
-      ctx.fillStyle = "rgba(18, 24, 20, 0.28)";
+      ctx.fillStyle = "rgba(12, 16, 20, 0.34)";
       ctx.fillRect(Math.round(dx - 1), Math.round(dy - 1), Math.round(dw + 2), Math.round(dh + 2));
-      ctx.fillStyle = "#6b4226";
+      ctx.fillStyle = stoneStyle ? "#4b5563" : "#6b4226";
       ctx.fillRect(Math.round(dx), Math.round(dy), Math.round(dw), Math.round(dh));
-      ctx.fillStyle = "#8c5a37";
+      ctx.fillStyle = stoneStyle ? "#7c8596" : "#8c5a37";
       ctx.fillRect(Math.round(dx + 2), Math.round(dy + 2), Math.round(dw - 4), Math.round(dh - 4));
 
-      ctx.fillStyle = "#472a16";
+      ctx.fillStyle = stoneStyle ? "#374151" : "#472a16";
       if (horiz) {
         for (let sx = dx + 12; sx < dx + dw - 6; sx += 12) {
           ctx.fillRect(Math.round(sx), Math.round(dy + 2), 2, Math.round(dh - 4));
@@ -3429,62 +3767,65 @@
           ctx.fillRect(Math.round(dx + 2), Math.round(sy), Math.round(dw - 4), 2);
         }
       }
-
-      // Clean floating label with crisp drop shadow (no heavy plaque)
-      ctx.font = "bold 17px monospace";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillStyle = "rgba(15, 12, 10, 0.85)";
-      ctx.fillText(lbl, Math.round(lx) + 1, Math.round(ly) + 1);
-      ctx.fillStyle = "#fef3c7";
-      ctx.fillText(lbl, Math.round(lx), Math.round(ly));
       ctx.restore();
+
+      drawCrispMapLabel(lbl, lx, ly, "#fef3c7", "bold 13.5px 'Segoe UI', Tahoma, monospace");
     };
 
     const drawAreaTitle = (title) => {
-      ctx.save();
-      ctx.font = "bold 18px monospace";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillStyle = "rgba(15, 12, 10, 0.85)";
-      ctx.fillText(title, w / 2 + 1, 40);
-      ctx.fillStyle = "#fef08a";
-      ctx.fillText(title, w / 2, 39);
-      ctx.restore();
+      drawCrispMapLabel(title, w / 2, 37, "#fef08a", "bold 15px 'Segoe UI', Tahoma, monospace");
     };
 
     if (tr === "plaza") {
-      // Decorative forest pond in lower-right (clean, minimal)
-      window.TileMap.drawWater(ctx, 376, 252, 122, 86, simTime);
-      window.TileMap.drawBridge(ctx, 360, 268, 2);
-      window.TileMap.drawReeds(ctx, 486, 330, true);
+      // Lower-right pond finished with a carved stone masonry border (no stacked crates!)
+      if (window.TileMap.drawStonePond) {
+        window.TileMap.drawStonePond(ctx, 384, 256, 114, 78, simTime);
+      } else {
+        window.TileMap.drawWater(ctx, 384, 256, 114, 78, simTime);
+      }
+      window.TileMap.drawReeds(ctx, 492, 328, true);
 
-      // Perimeter wooden fences
-      window.TileMap.drawFence(ctx, 42, 6, 7);
-      window.TileMap.drawFence(ctx, 310, 6, 7);
-      window.TileMap.drawFence(ctx, 42, h - 28, 16);
+      // Low carved stone perimeter walls with pillars framing the North exit (replaces wooden fences)
+      window.TileMap.drawStoneLowWall(ctx, 34, 6, 7, true, true);
+      window.TileMap.drawStoneLowWall(ctx, 310, 6, 7, true, true);
+      window.TileMap.drawStoneLowWall(ctx, 34, h - 26, 17, true, true);
 
-      drawTownDoor(0, h / 2 - 28, 24, 56, "← Treino", 54, h / 2);
-      drawTownDoor(w / 2 - 28, 0, 56, 24, "↑ Lojas", w / 2, 38);
-      drawTownDoor(w - 24, h / 2 - 28, 24, 56, "Forja →", w - 54, h / 2);
+      // North gate pillar lanterns
+      window.TileMap.drawTorch(ctx, 224, 20, simTime);
+      window.TileMap.drawTorch(ctx, 316, 20, simTime);
 
-      // 4 corner trees for breathing room
+      drawTownDoor(0, h / 2 - 28, 22, 56, "← Treino", 56, h / 2, true);
+      drawTownDoor(w / 2 - 28, 0, 56, 22, "↑ Lojas", w / 2, 35, true);
+      drawTownDoor(w - 22, h / 2 - 28, 22, 56, "Forja →", w - 56, h / 2, true);
+
+      // Lush healthy corner trees (removed dead dry tree from lower-left!)
       window.TileMap.drawTree(ctx, 64, 86, "green");
       window.TileMap.drawTree(ctx, 476, 86, "autumn");
-      window.TileMap.drawTree(ctx, 56, 326, "dry1");
-      window.TileMap.drawTree(ctx, 496, 340, "green");
+      window.TileMap.drawTree(ctx, 62, 328, "green");
 
-      // Camp corner (tent + campfire only)
-      window.TileMap.drawTent(ctx, 118, 276, false);
-      window.TileMap.drawCampfire(ctx, 198, 304, simTime);
+      // Reimagined Lower-Left Civic Courtyard (replaces tent & ground campfire):
+      // Small stone fountain + Adventurer Notice Board + 2 Wooden Benches
+      window.TileMap.drawNoticeBoard(ctx, 116, 246);
+      window.TileMap.drawPlazaFountain(ctx, 176, 286, simTime);
+      window.TileMap.drawWoodenBench(ctx, 122, 314);
+      window.TileMap.drawWoodenBench(ctx, 244, 294);
 
-      // Minimal natural accents
-      window.TileMap.drawRock(ctx, 74, 134, true);
-      window.TileMap.drawFlower(ctx, 164, 122, "sunflower");
-      window.TileMap.drawFlower(ctx, 374, 128, "pink");
+      // 4 Wrought-Iron Street Lampposts around the octagonal cobblestone plaza
+      window.TileMap.drawIronLampPost(ctx, 152, 124, simTime, lampGlowStrength);
+      window.TileMap.drawIronLampPost(ctx, 388, 124, simTime, lampGlowStrength);
+      window.TileMap.drawIronLampPost(ctx, 152, 268, simTime, lampGlowStrength);
+      window.TileMap.drawIronLampPost(ctx, 388, 268, simTime, lampGlowStrength);
 
-      // Dungeon Portal in center-top of Plaza
+      // Natural garden accents
+      window.TileMap.drawBush(ctx, 94, 134, 0);
+      window.TileMap.drawFlower(ctx, 128, 124, "sunflower");
+      window.TileMap.drawFlower(ctx, 416, 126, "pink");
+
+      // Circular Stone Dais with Subtle Glowing Runes beneath the Dungeon Portal
       const px = state.townPortal.x, py = state.townPortal.y;
+      if (window.TileMap.drawPortalRunePedestal) {
+        window.TileMap.drawPortalRunePedestal(ctx, px, py, simTime);
+      }
       if (!window.GameAssets.drawPortal(ctx, px, py, simTime)) {
         ctx.fillStyle = "#4b5563";
         ctx.beginPath(); ctx.arc(px, py, 34, 0, Math.PI * 2); ctx.fill();
@@ -3496,112 +3837,105 @@
         ctx.beginPath(); ctx.arc(px, py, pulse, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = "#ddd6fe"; ctx.lineWidth = 2; ctx.stroke();
       }
-      ctx.fillStyle = "#f5f3ff";
-      ctx.font = "bold 18px monospace"; ctx.textAlign = "center";
-      ctx.fillText(`PORTAL MASMORRA`, px, py - 46);
-      ctx.fillStyle = "#c4b5fd";
-      ctx.font = "11px monospace";
-      ctx.fillText(`Nível ${state.selectedLevel}`, px, py + 42);
+      drawCrispMapLabel("PORTAL MASMORRA", px, py - 46, "#f5f3ff", "bold 14.5px 'Segoe UI', Tahoma, monospace");
+      drawCrispMapLabel(`Nível ${state.selectedLevel}`, px, py + 41, "#e9d5ff", "bold 12px 'Segoe UI', Tahoma, monospace");
     } else if (tr === "train") {
-      // Clean outdoor training yard
       window.TileMap.drawFence(ctx, 38, 6, 16);
       window.TileMap.drawFence(ctx, 38, h - 28, 16);
 
-      // 4 corner trees
       window.TileMap.drawTree(ctx, 56, 84, "green");
       window.TileMap.drawTree(ctx, 484, 84, "autumn");
       window.TileMap.drawTree(ctx, 56, 324, "autumn");
       window.TileMap.drawTree(ctx, 484, 324, "green");
 
-      // Subtle banners flanking the Training Master (260, 105) + 2 supply crates
       window.TileMap.drawDungeonBanner(ctx, 206, 68, 0, simTime);
       window.TileMap.drawDungeonBanner(ctx, 314, 68, 1, simTime);
       window.TileMap.drawCrate(ctx, 118, 304);
       window.TileMap.drawCrate(ctx, 140, 312);
 
-      drawTownDoor(w - 24, h / 2 - 28, 24, 56, "Praça →", w - 54, h / 2);
+      drawTownDoor(w - 24, h / 2 - 28, 24, 56, "Praça →", w - 56, h / 2);
       drawAreaTitle("CAMPO DE TREINAMENTO");
 
       for (const d of state.dummies) {
         ctx.save();
-        if (d.hurtTimer > 0) ctx.translate((Math.random() - 0.5) * 4, 0);
-        ctx.fillStyle = "rgba(0,0,0,0.35)";
-        ctx.beginPath(); ctx.ellipse(d.x, d.y + 14, 16, 6, 0, 0, Math.PI * 2); ctx.fill();
+        if (window.RenderFX) {
+          window.RenderFX.drawSoftShadow(ctx, d.x, d.y + 14, 17, 6, 0.40, 4, 2);
+        } else {
+          ctx.fillStyle = "rgba(0,0,0,0.35)";
+          ctx.beginPath(); ctx.ellipse(d.x, d.y + 14, 16, 6, 0, 0, Math.PI * 2); ctx.fill();
+        }
+        const hurtProg = d.hurtTimer > 0 ? (d.hurtTimer / (d.hurtMax || 0.16)) : 0;
+        if (hurtProg > 0) {
+          ctx.translate(d.x + Math.sin(hurtProg * Math.PI * 3) * 3 * (d.hurtDir || 1), d.y);
+          ctx.rotate(Math.sin(hurtProg * Math.PI * 2) * 0.12 * (d.hurtDir || 1));
+          if (d.hurtTimer > 0.08) ctx.filter = "brightness(2.4)";
+        } else {
+          ctx.translate(d.x, d.y);
+        }
         const dummySrc = d.kind === "def" ? "assets/dummy_v2/dummy_def.png" : "assets/dummy_v2/dummy_atk.png";
-        window.GameAssets.drawItemIcon(ctx, 0, 0, d.x - 20, d.y - 34, 42, null, dummySrc);
+        window.GameAssets.drawItemIcon(ctx, 0, 0, -20, -34, 42, null, dummySrc);
         ctx.restore();
-        ctx.font = "bold 17px monospace";
-        ctx.textAlign = "center";
-        ctx.fillStyle = "rgba(15, 12, 10, 0.85)";
-        ctx.fillText(d.name, d.x + 1, d.y + 29);
-        ctx.fillStyle = d.kind === "def" ? "#93c5fd" : "#fef3c7";
-        ctx.fillText(d.name, d.x, d.y + 28);
+        drawCrispMapLabel(d.name, d.x, d.y + 28, d.kind === "def" ? "#93c5fd" : "#fef3c7", "bold 12.5px 'Segoe UI', Tahoma, monospace");
       }
     } else if (tr === "market") {
-      // Clean village market square
       window.TileMap.drawFence(ctx, 38, 6, 16);
       window.TileMap.drawFence(ctx, 38, h - 28, 7);
       window.TileMap.drawFence(ctx, 310, h - 28, 7);
 
-      // 2 village houses behind the stalls
-      window.TileMap.drawHouse(ctx, 155, 78, false);
-      window.TileMap.drawHouse(ctx, 385, 78, true);
+      window.TileMap.drawHouse(ctx, 155, 74, false);
+      window.TileMap.drawHouse(ctx, 385, 74, true);
 
-      // 2 trees at lower corners + 2 crates beside stalls + 2 flowers
       window.TileMap.drawTree(ctx, 56, 322, "green");
       window.TileMap.drawTree(ctx, 484, 322, "autumn");
-      window.TileMap.drawCrate(ctx, 98, 152);
-      window.TileMap.drawCrate(ctx, 442, 152);
+      window.TileMap.drawCrate(ctx, 98, 146);
+      window.TileMap.drawCrate(ctx, 442, 146);
       window.TileMap.drawFlower(ctx, 134, 304, "sunflower");
       window.TileMap.drawFlower(ctx, 406, 304, "pink");
+      window.TileMap.drawIronLampPost(ctx, 224, 326, simTime, lampGlowStrength);
+      window.TileMap.drawIronLampPost(ctx, 316, 326, simTime, lampGlowStrength);
 
-      drawTownDoor(w / 2 - 28, h - 24, 56, 24, "↓ Praça", w / 2, h - 38);
+      // Keep "↓ Praça" label right next to the south exit (h - 32), well clear of any HUD action pill
+      drawTownDoor(w / 2 - 28, h - 22, 56, 22, "↓ Praça", w / 2, h - 32);
       drawAreaTitle("MERCADO DA CIDADE");
 
-      window.TileMap.drawStall(ctx, 155, 130, "Loja de Poções (B)", "#b91c1c");
-      window.GameAssets.drawItemIcon(ctx, 0, 25, 144, 120, 22);
+      window.TileMap.drawStall(ctx, 155, 122, "Poções (B)", "#b91c1c");
+      window.GameAssets.drawItemIcon(ctx, 0, 25, 144, 112, 22);
 
-      window.TileMap.drawStall(ctx, 385, 130, "Venda de Itens (V)", "#1d4ed8");
-      window.GameAssets.drawItemIcon(ctx, 3, 0, 374, 120, 22);
+      window.TileMap.drawStall(ctx, 385, 122, "Vender Itens (V)", "#1d4ed8");
+      window.GameAssets.drawItemIcon(ctx, 3, 0, 374, 112, 22);
     } else if (tr === "forge") {
-      // Clean blacksmith clearing
       window.TileMap.drawFence(ctx, 38, 6, 16);
       window.TileMap.drawFence(ctx, 38, h - 28, 16);
 
-      // Blacksmith cottage in the back
       window.TileMap.drawHouse(ctx, 270, 74, false);
 
-      // 4 corner trees
       window.TileMap.drawTree(ctx, 58, 86, "green");
       window.TileMap.drawTree(ctx, 482, 86, "autumn");
-      window.TileMap.drawTree(ctx, 58, 324, "dry1");
+      window.TileMap.drawTree(ctx, 58, 324, "green");
       window.TileMap.drawTree(ctx, 482, 324, "green");
 
-      // Minimal workshop props: 2 crates + 1 rock
       window.TileMap.drawCrate(ctx, 356, 178);
       window.TileMap.drawCrate(ctx, 374, 192);
       window.TileMap.drawRock(ctx, 132, 298, false);
 
-      // Forge fire + anvil (clear focal point)
+      const nearForge = Math.hypot(state.player.x - 270, state.player.y - 180) < 92;
       window.TileMap.drawCampfire(ctx, 192, 198, simTime);
-      window.TileMap.drawAnvil(ctx, 270, 195);
+      window.TileMap.drawAnvil(ctx, 270, 195, nearForge);
 
-      drawTownDoor(0, h / 2 - 28, 24, 56, "← Praça", 54, h / 2);
+      drawTownDoor(0, h / 2 - 28, 24, 56, "← Praça", 56, h / 2);
       drawAreaTitle("FORJA DO FERREIRO");
     }
 
-    // Draw ONLY NPCs belonging to the current Town Room + nearest speech bubble
+    // Draw ONLY NPCs belonging to the current Town Room (with soft shadow & crisp outlined label) + compact speech bubble
     let nearestNpc = null;
-    let nearestDist = 76;
+    let nearestDist = 72;
     for (const npc of state.npcs) {
       if (npc.room !== tr) continue;
+      if (window.RenderFX) {
+        window.RenderFX.drawSoftShadow(ctx, npc.x, npc.y + 10, 13, 4.5, 0.40, 3, 2);
+      }
       window.GameAssets.drawSprite(ctx, npc.sprite, "idle", simTime, npc.x, npc.y, npc.scale, npc.x > state.player.x, null);
-      ctx.font = "bold 15px monospace";
-      ctx.textAlign = "center";
-      ctx.fillStyle = "rgba(15, 12, 10, 0.85)";
-      ctx.fillText(npc.name, npc.x + 1, npc.y + 23);
-      ctx.fillStyle = "#fde68a";
-      ctx.fillText(npc.name, npc.x, npc.y + 22);
+      drawCrispMapLabel(npc.name, npc.x, npc.y + 21, "#fde68a", "bold 12px 'Segoe UI', Tahoma, monospace");
 
       const d = Math.hypot(state.player.x - npc.x, state.player.y - npc.y);
       if (d < nearestDist) {
@@ -3611,13 +3945,13 @@
     }
     if (nearestNpc) {
       ctx.save();
-      const padX = 10;
-      const padY = 6;
-      const maxBoxW = Math.min(360, w - 20);
+      const padX = 8;
+      const padY = 4;
+      const maxBoxW = Math.min(248, w - 24);
       const maxTextW = maxBoxW - padX * 2;
-      const fontSize = 15;
+      const fontSize = 11.5;
       const lineH = 14;
-      ctx.font = `${fontSize}px monospace`;
+      ctx.font = `600 ${fontSize}px 'Segoe UI', Tahoma, sans-serif`;
 
       const words = nearestNpc.tip.split(" ");
       const lines = [];
@@ -3637,15 +3971,15 @@
       const bw = Math.min(maxBoxW, Math.ceil(maxLineW + padX * 2));
       const bh = lines.length * lineH + padY * 2;
       const bx = Math.max(10, Math.min(w - bw - 10, Math.round(nearestNpc.x - bw / 2)));
-      let by = Math.round(nearestNpc.y - 34 - bh);
+      let by = Math.round(nearestNpc.y - 30 - bh);
       if (by < 10) by = Math.round(nearestNpc.y + 30);
-      by = Math.max(10, Math.min(h - bh - 10, by));
+      by = Math.max(10, Math.min(h - bh - 44, by));
 
-      ctx.fillStyle = "rgba(15, 23, 42, 0.94)";
+      ctx.fillStyle = "rgba(15, 23, 42, 0.90)";
       ctx.fillRect(bx, by, bw, bh);
-      ctx.strokeStyle = "#fbbf24";
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(bx, by, bw, bh);
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.88)";
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
 
       ctx.fillStyle = "#f8fafc";
       ctx.textAlign = "center";
@@ -3717,7 +4051,8 @@
     const rows = Math.ceil(h / T);
     const theme = room.type === "boss" ? "boss" : room.type === "chest" ? "chest" : "normal";
 
-    // 1. Dungeon stone slab floor & directional 2.5D brick walls (pixel-poem Dungeon_Tileset)
+    // 1. Dungeon stone slab floor & directional 2.5D brick walls themed across ALL 10 Biomes
+    const bId = biome ? biome.id : "crypt";
     for (let gy = 0; gy < rows; gy++) {
       for (let gx = 0; gx < cols; gx++) {
         const px = gx * T;
@@ -3737,12 +4072,12 @@
           else if (isBot) pos = "b";
           else if (isLeft) pos = "l";
           else if (isRight) pos = "r";
-          ctx.drawImage(window.TileMap.getDungeonWallTile(pos, theme, v), px, py);
+          ctx.drawImage(window.TileMap.getDungeonWallTile(pos, theme, v, bId), px, py);
         } else if (gy === 1 && gx > 0 && gx < cols - 1) {
-          // Front brick wall depth row (pixel-poem 2.5D dungeon style)
-          ctx.drawImage(window.TileMap.getDungeonWallTile("front", theme, v), px, py);
+          // Front brick wall depth row (pixel-poem 2.5D dungeon style, biome-styled)
+          ctx.drawImage(window.TileMap.getDungeonWallTile("front", theme, v, bId), px, py);
         } else {
-          ctx.drawImage(window.TileMap.getDungeonFloorTile(v, theme), px, py);
+          ctx.drawImage(window.TileMap.getDungeonFloorTile(v, theme, bId), px, py);
         }
       }
     }
@@ -3810,12 +4145,19 @@
     window.TileMap.drawDungeonBanner(ctx, 155, 14, bannerIdx, simTime);
     window.TileMap.drawDungeonBanner(ctx, w - 155, 14, bannerIdx, simTime);
 
-    // Doors (iron-bound wooden gates when locked, open stone arch when cleared)
+    // Doors (stylized biome-themed gates when active, or sealed/cracked masonry alcoves on inactive walls!)
     const locked = !room.cleared;
-    if (room.doors.n) window.TileMap.drawDungeonDoor(ctx, w / 2 - 28, 0, 56, 30, locked, true);
-    if (room.doors.s) window.TileMap.drawDungeonDoor(ctx, w / 2 - 28, h - 30, 56, 30, locked, true);
-    if (room.doors.w) window.TileMap.drawDungeonDoor(ctx, 0, h / 2 - 28, 30, 56, locked, false);
-    if (room.doors.e) window.TileMap.drawDungeonDoor(ctx, w - 30, h / 2 - 28, 30, 56, locked, false);
+    if (room.doors.n) window.TileMap.drawDungeonDoor(ctx, w / 2 - 28, 0, 56, 30, locked, true, bId);
+    else if (window.TileMap.drawSealedWallNiche) window.TileMap.drawSealedWallNiche(ctx, w / 2 - 28, 4, 56, 26, true, roomSeed + 1, bId);
+
+    if (room.doors.s) window.TileMap.drawDungeonDoor(ctx, w / 2 - 28, h - 30, 56, 30, locked, true, bId);
+    else if (window.TileMap.drawSealedWallNiche) window.TileMap.drawSealedWallNiche(ctx, w / 2 - 28, h - 28, 56, 24, true, roomSeed + 2, bId);
+
+    if (room.doors.w) window.TileMap.drawDungeonDoor(ctx, 0, h / 2 - 28, 30, 56, locked, false, bId);
+    else if (window.TileMap.drawSealedWallNiche) window.TileMap.drawSealedWallNiche(ctx, 2, h / 2 - 28, 26, 56, false, roomSeed + 3, bId);
+
+    if (room.doors.e) window.TileMap.drawDungeonDoor(ctx, w - 30, h / 2 - 28, 30, 56, locked, false, bId);
+    else if (window.TileMap.drawSealedWallNiche) window.TileMap.drawSealedWallNiche(ctx, w - 28, h / 2 - 28, 26, 56, false, roomSeed + 4, bId);
 
     // Spike traps
     if (room.traps) {
@@ -3938,18 +4280,27 @@
           ctx.fill();
           ctx.restore();
         }
-        ctx.fillStyle = "rgba(0,0,0,0.42)";
-        ctx.beginPath();
-        ctx.ellipse(m.x, m.y + 12, m.isBoss ? 22 : 14, m.isBoss ? 8 : 5, 0, 0, Math.PI * 2);
-        ctx.fill();
+          if (window.RenderFX) {
+            window.RenderFX.drawSoftShadow(ctx, m.x, m.y + 12, m.isBoss ? 24 : 15, m.isBoss ? 8.5 : 5.5, 0.44, 4, 2);
+          } else {
+            ctx.fillStyle = "rgba(0,0,0,0.42)";
+            ctx.beginPath();
+            ctx.ellipse(m.x, m.y + 12, m.isBoss ? 22 : 14, m.isBoss ? 8 : 5, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
       }
-      const tint = m.hurtTimer > 0 ? "brightness(2.2)" : null;
+      // 1-2 frame pure-white pixel Hit-Flash + recoil tilt/shake on impact
+      const hurtMax = m.hurtMax || 0.14;
+      const hurtProg = m.hurtTimer > 0 ? (m.hurtTimer / hurtMax) : 0;
+      const tint = m.hurtTimer > 0.075 ? "hitflash" : null;
+      const recoilX = hurtProg > 0 ? Math.sin(hurtProg * Math.PI * 2) * 3.2 * (m.hurtDir || 1) : 0;
+      const recoilTilt = hurtProg > 0 ? Math.sin(hurtProg * Math.PI * 2) * 0.14 * (m.hurtDir || 1) : 0;
       const lungeAng = typeof m.atkAngle === "number" ? m.atkAngle : (m.flipX ? Math.PI : 0);
       const lungeAmt = m.windupTimer > 0 && m.windupTimer < 0.16 && m.atkPattern !== "ranged" ? 6 : 0;
-      const lungeX = Math.cos(lungeAng) * lungeAmt;
+      const lungeX = Math.cos(lungeAng) * lungeAmt + recoilX;
       const lungeY = Math.sin(lungeAng) * lungeAmt;
       const animClock = m.anim === "attack" ? m.animTimer : simTime;
-      window.GameAssets.drawSprite(ctx, m.sprite, m.anim, animClock, m.x + lungeX, m.y + lungeY, m.scale, m.flipX, tint);
+      window.GameAssets.drawSprite(ctx, m.sprite, m.anim, animClock, m.x + lungeX, m.y + lungeY, m.scale, m.flipX, tint, recoilTilt);
       if (!m.dead) {
         const bw = m.isBoss ? 72 : 40;
         const barY = m.y - (m.isBoss ? 54 : 38);
@@ -4334,6 +4685,7 @@
       p.dashDx = p.flipX ? -1 : 1;
       p.dashDy = 0;
     }
+    spawnDustPuff(p.x, p.y + 10, 5, -p.dashDx * 28, -10, 1.15);
   }
 
   window.addEventListener("blur", () => {

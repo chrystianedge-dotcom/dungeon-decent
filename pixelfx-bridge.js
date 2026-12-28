@@ -309,22 +309,27 @@ function drawDayNightScene(frameObj, st) {
     drewAny = true;
     const tr = st.townRoom || "plaza";
     if (tr === "plaza") {
-      // Arcane Portal glow
+      // Arcane Portal & Runic Dais glow
       const px = (st.portalX || 270) * SCALE;
       const py = (st.portalY || 175) * SCALE;
-      p.glow(px, py, Math.round(36 * (0.85 + nightF * 0.3)), PORTAL_PAL[1], 0.32 * flick(3.4, 0.5));
+      p.glow(px, py, Math.round(38 * (0.85 + nightF * 0.32)), PORTAL_PAL[1], 0.34 * flick(3.4, 0.5));
       p.glow(px, py, 14, PORTAL_PAL[3], 0.28 * flick(5.1, 1.2));
-      // Campfire warm hearth
-      const fx = 198 * SCALE, fy = 296 * SCALE;
-      p.glow(fx, fy, Math.round(38 * nightLampK), TORCH_PAL[1], 0.34 * nightLampK * flick(8.5, 0.2));
-      p.glow(fx, fy, 13, TORCH_PAL[3], 0.30 * nightLampK * flick(12.0, 1.8));
-      // North gate torches ignite warmly at Dusk/Night
-      const gateK = Math.max(0, nightF + duskF * 0.65 + dawnF * 0.25);
-      if (gateK > 0.06) {
-        for (const [tx, ty, ph] of [[204 * SCALE, 38 * SCALE, 0.7], [336 * SCALE, 38 * SCALE, 2.4]]) {
-          p.glow(tx, ty, 26, TORCH_PAL[1], 0.34 * gateK * flick(7.8, ph));
-          p.glow(tx, ty, 8, TORCH_PAL[3], 0.32 * gateK * flick(11.2, ph));
-        }
+      // 4 Wrought-Iron Plaza Street Lamps (warm additive golden pools)
+      const lampPosts = [
+        [152 * SCALE, 86 * SCALE, 0.4],
+        [388 * SCALE, 86 * SCALE, 1.7],
+        [152 * SCALE, 232 * SCALE, 2.3],
+        [388 * SCALE, 232 * SCALE, 3.1]
+      ];
+      for (const [lx, ly, ph] of lampPosts) {
+        p.glow(lx, ly, Math.round(32 * nightLampK), TORCH_PAL[1], 0.30 * nightLampK * flick(6.4, ph));
+        p.glow(lx, ly, 10, TORCH_PAL[3], 0.28 * nightLampK * flick(9.5, ph));
+      }
+      // North exit stone gate lanterns ignite warmly at Dusk/Night
+      const gateK = Math.max(0.18, nightF + duskF * 0.65 + dawnF * 0.25);
+      for (const [tx, ty, ph] of [[224 * SCALE, 22 * SCALE, 0.7], [316 * SCALE, 22 * SCALE, 2.4]]) {
+        p.glow(tx, ty, 22, TORCH_PAL[1], 0.28 * gateK * flick(7.8, ph));
+        p.glow(tx, ty, 7, TORCH_PAL[3], 0.26 * gateK * flick(11.2, ph));
       }
     } else if (tr === "market") {
       const winK = Math.max(0.15, nightF + duskF * 0.6);

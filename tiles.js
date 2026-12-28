@@ -125,18 +125,52 @@
   }
 
   function getCobbleTile(variant) {
-    const v = Math.abs(Math.floor(variant || 0));
-    const pebble = v % 7 === 0 ? (1 + (v % 4)) : 0;
-    return makeTile("cobble_mw2_" + pebble, (g) => {
-      g.fillStyle = "#9c7252";
+    const v = Math.abs(Math.floor(variant || 0)) % 6;
+    return makeTile("stone_cobble_v3_" + v, (g) => {
+      // Crisp pixel-art paved stone cobblestone (cool-warm slate & limestone blocks with mortar joints)
+      g.fillStyle = "#525866"; // recessed mortar base
       g.fillRect(0, 0, TILE, TILE);
-      if (mwPlains.complete && mwPlains.naturalWidth > 0) {
-        g.drawImage(mwPlains, 32, 16, 16, 16, 0, 0, TILE, TILE);
-        if (pebble > 0 && mwDecor.complete && mwDecor.naturalWidth > 0) {
-          g.drawImage(mwDecor, (pebble - 1) * 16, 64, 16, 16, 4, 4, 24, 24);
-        }
+
+      const stones = [
+        // Row 0
+        [1, 1, 14, 7, 0], [17, 1, 14, 7, 1],
+        // Row 1 (offset bond)
+        [0, 9, 8, 7, 2], [10, 9, 13, 7, 0], [25, 9, 7, 7, 1],
+        // Row 2
+        [1, 17, 13, 7, 1], [16, 17, 15, 7, 2],
+        // Row 3 (offset bond)
+        [0, 25, 9, 6, 0], [11, 25, 12, 6, 2], [25, 25, 7, 6, 1]
+      ];
+      const pal = [
+        ["#848c9c", "#99a2b3", "#6a7282"],
+        ["#7c8494", "#9199aa", "#636b7a"],
+        ["#8b909e", "#a0a6b5", "#6f7584"]
+      ];
+      for (let i = 0; i < stones.length; i++) {
+        const [sx, sy, sw, sh, pIdx] = stones[i];
+        const tone = pal[(pIdx + v + i) % pal.length];
+        g.fillStyle = tone[0];
+        g.fillRect(sx, sy, sw, sh);
+        // Top-left bevel highlight
+        g.fillStyle = tone[1];
+        g.fillRect(sx, sy, sw - 1, 1);
+        g.fillRect(sx, sy, 1, sh - 1);
+        // Bottom-right bevel shadow
+        g.fillStyle = tone[2];
+        g.fillRect(sx + 1, sy + sh - 1, sw - 1, 1);
+        g.fillRect(sx + sw - 1, sy + 1, 1, sh - 1);
       }
-      if (window.RenderFX) window.RenderFX.applySurfacePBR(g, TILE, TILE, "cobble", pebble + 23);
+      // Subtle moss or weathered crack variation on select variants
+      if (v === 2 || v === 5) {
+        g.fillStyle = "rgba(86, 125, 92, 0.45)";
+        g.fillRect(9, 8, 3, 2);
+        g.fillRect(23, 24, 3, 2);
+      } else if (v === 3) {
+        g.fillStyle = "rgba(42, 46, 56, 0.55)";
+        g.fillRect(19, 4, 2, 3);
+        g.fillRect(20, 6, 2, 2);
+      }
+      if (window.RenderFX) window.RenderFX.applySurfacePBR(g, TILE, TILE, "cobble", v + 23);
     });
   }
 
@@ -171,20 +205,64 @@
     [6, 2], [7, 2], [8, 2], [9, 2]
   ];
 
-  function getDungeonFloorTile(variant, theme) {
-    const idx = variant % 5 === 0 ? (Math.abs(variant) % PP_FLOOR_COORDS.length) : 0;
-    return makeTile(`dfloor_pp2_${theme}_${idx}`, (g) => {
+  const BIOME_SURFACE_TINT = {
+    crypt:   { floor: "rgba(30, 41, 59, 0.16)",    wall: "rgba(22, 30, 46, 0.22)",    doorArch: ["#272e3d", "#455066", "#6f7e99"], doorWood: ["#4a3222", "#6b4832"] },
+    forest:  { floor: "rgba(20, 83, 45, 0.28)",    wall: "rgba(18, 66, 36, 0.34)",    doorArch: ["#1f3528", "#355e44", "#5c916d"], doorWood: ["#4f351e", "#734e2c"] },
+    flooded: { floor: "rgba(12, 74, 110, 0.30)",   wall: "rgba(10, 58, 92, 0.36)",    doorArch: ["#16324a", "#26587d", "#4f94c4"], doorWood: ["#374c5e", "#52708a"] },
+    magma:   { floor: "rgba(124, 34, 14, 0.34)",   wall: "rgba(92, 22, 10, 0.40)",    doorArch: ["#361712", "#63281c", "#a3462c"], doorWood: ["#3d1c14", "#632d1f"] },
+    frost:   { floor: "rgba(125, 211, 252, 0.28)", wall: "rgba(86, 176, 232, 0.32)",  doorArch: ["#244866", "#4682b0", "#93d0f7"], doorWood: ["#3e6485", "#6292ba"] },
+    ruins:   { floor: "rgba(161, 104, 24, 0.32)",  wall: "rgba(133, 82, 18, 0.36)",   doorArch: ["#4a3519", "#7d5b2b", "#b58947"], doorWood: ["#61411f", "#8a5e2e"] },
+    swamp:   { floor: "rgba(54, 83, 20, 0.32)",    wall: "rgba(42, 66, 16, 0.38)",    doorArch: ["#273618", "#47612b", "#779c4c"], doorWood: ["#3f4722", "#5d6933"] },
+    arcane:  { floor: "rgba(76, 29, 149, 0.30)",   wall: "rgba(59, 18, 122, 0.36)",   doorArch: ["#2c1a4d", "#51308a", "#8e62d9"], doorWood: ["#3b2463", "#5c3996"] },
+    ash:     { floor: "rgba(16, 16, 20, 0.48)",    wall: "rgba(12, 12, 15, 0.56)",    doorArch: ["#1c1c21", "#34343d", "#565663"], doorWood: ["#2b2222", "#453636"] },
+    citadel: { floor: "rgba(115, 22, 32, 0.32)",   wall: "rgba(88, 16, 24, 0.38)",    doorArch: ["#3d1620", "#732638", "#c9963b"], doorWood: ["#4f1d28", "#7a2e3e"] }
+  };
+
+  function getDungeonFloorTile(variant, theme, biomeId) {
+    const idx = variant % 5 === 0 ? (Math.abs(variant) % PP_FLOOR_COORDS.length) : (Math.abs(variant) % 4);
+    const bKey = biomeId || "crypt";
+    const bStyle = BIOME_SURFACE_TINT[bKey] || BIOME_SURFACE_TINT.crypt;
+    return makeTile(`dfloor_pp4_${theme}_${bKey}_${idx}`, (g) => {
       if (envImgs.v2Tileset.complete && envImgs.v2Tileset.naturalWidth > 0) {
         const [col, row] = PP_FLOOR_COORDS[idx];
         g.drawImage(envImgs.v2Tileset, col * 16, row * 16, 16, 16, 0, 0, TILE, TILE);
+        if (bStyle && bStyle.floor) {
+          g.fillStyle = bStyle.floor;
+          g.fillRect(0, 0, TILE, TILE);
+        }
+        // Biome-specific pixel accents baked once into cached tile!
+        if (bKey === "magma" && idx % 3 === 1) {
+          g.fillStyle = "rgba(251, 146, 60, 0.55)";
+          g.fillRect(7, 15, 5, 1);
+          g.fillRect(11, 16, 4, 1);
+        } else if (bKey === "frost" && idx % 2 === 0) {
+          g.fillStyle = "rgba(224, 242, 254, 0.42)";
+          g.fillRect(5, 6, 6, 2);
+          g.fillRect(20, 22, 5, 2);
+        } else if (bKey === "forest" && idx % 2 === 1) {
+          g.fillStyle = "rgba(74, 222, 128, 0.28)";
+          g.fillRect(2, 2, 5, 3);
+          g.fillRect(24, 26, 5, 3);
+        } else if (bKey === "ruins" && idx % 2 === 0) {
+          g.fillStyle = "rgba(253, 224, 71, 0.20)";
+          g.fillRect(3, 24, 9, 3);
+          g.fillRect(18, 5, 8, 2);
+        } else if (bKey === "arcane" && idx % 3 === 0) {
+          g.fillStyle = "rgba(216, 180, 254, 0.35)";
+          g.fillRect(15, 15, 2, 2);
+        } else if (bKey === "citadel" && idx % 2 === 0) {
+          g.fillStyle = "rgba(251, 191, 36, 0.22)";
+          g.fillRect(0, 0, TILE, 1);
+          g.fillRect(0, 0, 1, TILE);
+        }
         if (theme === "boss") {
-          g.fillStyle = "rgba(153, 27, 27, 0.24)";
+          g.fillStyle = "rgba(153, 27, 27, 0.22)";
           g.fillRect(0, 0, TILE, TILE);
         } else if (theme === "chest" || theme === "treasure") {
           g.fillStyle = "rgba(161, 98, 7, 0.16)";
           g.fillRect(0, 0, TILE, TILE);
         }
-        if (window.RenderFX) window.RenderFX.applySurfacePBR(g, TILE, TILE, "dungeon", idx + 59);
+        if (window.RenderFX) window.RenderFX.applySurfacePBR(g, TILE, TILE, bKey, idx + 59);
         return;
       }
       g.fillStyle = "#2b1e33";
@@ -192,9 +270,11 @@
     });
   }
 
-  function getDungeonWallTile(pos, theme, variant = 0) {
+  function getDungeonWallTile(pos, theme, variant = 0, biomeId = "crypt") {
     const v = Math.abs(variant) % 4;
-    return makeTile(`dwall_pp2_${pos}_${theme}_${v}`, (g) => {
+    const bKey = biomeId || "crypt";
+    const bStyle = BIOME_SURFACE_TINT[bKey] || BIOME_SURFACE_TINT.crypt;
+    return makeTile(`dwall_pp4_${pos}_${theme}_${bKey}_${v}`, (g) => {
       g.fillStyle = "#1c1322";
       g.fillRect(0, 0, TILE, TILE);
       if (envImgs.v2Tileset.complete && envImgs.v2Tileset.naturalWidth > 0) {
@@ -209,11 +289,33 @@
         else if (pos === "r") { sx = 80; sy = (1 + (v % 3)) * 16; }
         else if (pos === "front") { sx = (v % 4) * 16; sy = 80; }
         g.drawImage(envImgs.v2Tileset, sx, sy, 16, 16, 0, 0, TILE, TILE);
-        if (theme === "boss") {
-          g.fillStyle = "rgba(127, 29, 29, 0.24)";
+        if (bStyle && bStyle.wall) {
+          g.fillStyle = bStyle.wall;
           g.fillRect(0, 0, TILE, TILE);
         }
-        if (window.RenderFX) window.RenderFX.applySurfacePBR(g, TILE, TILE, "wall", v + 73);
+        // Biome wall trim details on front wall face
+        if (pos === "front") {
+          if (bKey === "forest" || bKey === "swamp") {
+            g.fillStyle = bKey === "swamp" ? "rgba(132, 204, 22, 0.35)" : "rgba(34, 197, 94, 0.35)";
+            g.fillRect(4 + v * 5, 2, 3, 9 + (v % 2) * 5);
+            g.fillRect(18, 3, 2, 7);
+          } else if (bKey === "frost") {
+            g.fillStyle = "rgba(224, 242, 254, 0.60)";
+            g.fillRect(3 + v * 4, 0, 3, 7);
+            g.fillRect(19, 0, 2, 9);
+          } else if (bKey === "magma" && v % 2 === 0) {
+            g.fillStyle = "rgba(249, 115, 22, 0.55)";
+            g.fillRect(10, 18, 3, 12);
+          } else if (bKey === "citadel") {
+            g.fillStyle = "rgba(251, 191, 36, 0.38)";
+            g.fillRect(0, 2, TILE, 2);
+          }
+        }
+        if (theme === "boss") {
+          g.fillStyle = "rgba(127, 29, 29, 0.22)";
+          g.fillRect(0, 0, TILE, TILE);
+        }
+        if (window.RenderFX) window.RenderFX.applySurfacePBR(g, TILE, TILE, bKey === "frost" || bKey === "flooded" ? bKey : "wall", v + 73);
       }
     });
   }
@@ -323,23 +425,79 @@
     ctx.restore();
   }
 
-  function drawRock(ctx, x, y, moss = false) {
+  const _themedRockCache = {};
+  const ROCK_THEME_PROFILES = {
+    basalt:    { mul: [1.06, 0.98, 1.00], add: [8, 6, 7],    scale: 112, gamma: 1.28, rim: "rgba(248, 113, 113, 0.18)" },
+    magma:     { mul: [1.22, 0.82, 0.72], add: [18, 6, 4],   scale: 120, gamma: 1.22, rim: "rgba(251, 146, 60, 0.34)" },
+    sandstone: { mul: [1.32, 1.08, 0.68], add: [28, 18, 6],  scale: 188, gamma: 0.95, rim: "rgba(253, 224, 71, 0.16)" },
+    frost:     { mul: [0.84, 1.18, 1.38], add: [18, 36, 52], scale: 196, gamma: 0.92, rim: "rgba(224, 242, 254, 0.38)" },
+    flooded:   { mul: [0.78, 1.12, 1.25], add: [8, 22, 32],  scale: 156, gamma: 1.06, rim: "rgba(56, 189, 248, 0.25)" },
+    swamp:     { mul: [0.96, 1.18, 0.72], add: [10, 20, 6],  scale: 145, gamma: 1.08, rim: "rgba(163, 230, 53, 0.24)" },
+    arcane:    { mul: [1.14, 0.88, 1.36], add: [20, 10, 36], scale: 162, gamma: 1.04, rim: "rgba(192, 132, 252, 0.28)" },
+    citadel:   { mul: [1.25, 0.84, 0.90], add: [22, 8, 12],  scale: 152, gamma: 1.08, rim: "rgba(251, 191, 36, 0.26)" }
+  };
+
+  function getThemedRockCanvas(moss, variant) {
+    const prof = ROCK_THEME_PROFILES[variant];
+    if (!prof) return null;
+    const key = `${variant}_${moss ? "moss" : "plain"}`;
+    if (_themedRockCache[key]) return _themedRockCache[key];
+    if (!ravenForest.complete || ravenForest.naturalWidth === 0) return null;
+    const sw = 28, sh = moss ? 26 : 28;
+    const sy = moss ? 34 : 2;
+    const c = document.createElement("canvas");
+    c.width = sw;
+    c.height = sh;
+    const cg = c.getContext("2d");
+    cg.imageSmoothingEnabled = false;
+    cg.drawImage(ravenForest, 98, sy, sw, sh, 0, 0, sw, sh);
+    try {
+      const img = cg.getImageData(0, 0, sw, sh);
+      const d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 10) continue;
+        const lum = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+        const base = Math.pow(lum / 255, prof.gamma) * prof.scale;
+        d[i]     = Math.max(12, Math.min(250, Math.round(base * prof.mul[0] + prof.add[0])));
+        d[i + 1] = Math.max(12, Math.min(250, Math.round(base * prof.mul[1] + prof.add[1])));
+        d[i + 2] = Math.max(12, Math.min(255, Math.round(base * prof.mul[2] + prof.add[2])));
+      }
+      cg.putImageData(img, 0, 0);
+      _themedRockCache[key] = c;
+    } catch (_) {
+      return null;
+    }
+    return c;
+  }
+
+  function drawRock(ctx, x, y, moss = false, variant = "normal") {
     if (!ravenForest.complete || ravenForest.naturalWidth === 0) return;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     if (window.RenderFX) {
-      window.RenderFX.drawSoftShadow(ctx, x, y + 4, 22, 7, 0.36, 5, 3);
+      window.RenderFX.drawSoftShadow(ctx, x, y + 4, 22, 7, 0.40, 5, 3);
     } else {
       ctx.fillStyle = "rgba(18, 28, 22, 0.30)";
       ctx.beginPath();
       ctx.ellipse(Math.round(x), Math.round(y + 4), 20, 6, 0, 0, Math.PI * 2);
       ctx.fill();
     }
+    if (variant && variant !== "normal") {
+      const bSpr = getThemedRockCanvas(moss, variant);
+      if (bSpr) {
+        ctx.drawImage(bSpr, 0, 0, bSpr.width, bSpr.height, Math.round(x - 21), Math.round(y - (moss ? 34 : 36)), 42, moss ? 39 : 42);
+        const rimCol = ROCK_THEME_PROFILES[variant] && ROCK_THEME_PROFILES[variant].rim;
+        if (rimCol) {
+          ctx.fillStyle = rimCol;
+          ctx.fillRect(Math.round(x - 10), Math.round(y - 4), 7, 2);
+        }
+        ctx.restore();
+        return;
+      }
+    }
     if (moss) {
-      // sx=98, sy=34, sw=28, sh=26
       ctx.drawImage(ravenForest, 98, 34, 28, 26, Math.round(x - 21), Math.round(y - 34), 42, 39);
     } else {
-      // sx=98, sy=2, sw=28, sh=28
       ctx.drawImage(ravenForest, 98, 2, 28, 28, Math.round(x - 21), Math.round(y - 36), 42, 42);
     }
     ctx.restore();
@@ -530,7 +688,41 @@
     ctx.restore();
   }
 
-  function drawDungeonPillar(ctx, x, y) {
+  const _pillarCache = {};
+  function getThemedPillarCanvas(biomeId) {
+    const bKey = biomeId || "crypt";
+    if (_pillarCache[bKey]) return _pillarCache[bKey];
+    if (!envImgs.v2Tileset.complete || envImgs.v2Tileset.naturalWidth === 0) return null;
+    const c = document.createElement("canvas");
+    c.width = 24;
+    c.height = 48;
+    const cg = c.getContext("2d");
+    cg.imageSmoothingEnabled = false;
+    cg.drawImage(envImgs.v2Tileset, 80, 0, 16, 16, 0, 0, 24, 24);
+    cg.drawImage(envImgs.v2Tileset, 80, 64, 16, 16, 0, 22, 24, 24);
+    const bStyle = BIOME_SURFACE_TINT[bKey];
+    if (bStyle && bStyle.wall) {
+      cg.globalCompositeOperation = "source-atop";
+      cg.fillStyle = bStyle.wall;
+      cg.fillRect(0, 0, 24, 48);
+      if (bKey === "citadel") {
+        cg.fillStyle = "rgba(251, 191, 36, 0.45)";
+        cg.fillRect(2, 4, 20, 2);
+        cg.fillRect(2, 42, 20, 2);
+      } else if (bKey === "frost") {
+        cg.fillStyle = "rgba(224, 242, 254, 0.45)";
+        cg.fillRect(2, 0, 20, 3);
+      } else if (bKey === "arcane") {
+        cg.fillStyle = "rgba(216, 180, 254, 0.45)";
+        cg.fillRect(10, 18, 4, 10);
+      }
+      cg.globalCompositeOperation = "source-over";
+    }
+    _pillarCache[bKey] = c;
+    return c;
+  }
+
+  function drawDungeonPillar(ctx, x, y, biomeId = "crypt") {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     if (window.RenderFX) {
@@ -539,8 +731,10 @@
       ctx.fillStyle = "rgba(0,0,0,0.45)";
       ctx.beginPath(); ctx.ellipse(x, y + 12, 14, 6, 0, 0, Math.PI * 2); ctx.fill();
     }
-    if (envImgs.v2Tileset.complete && envImgs.v2Tileset.naturalWidth > 0) {
-      // Top cap + stone shaft from pixel-poem Dungeon_Tileset.png
+    const pSpr = getThemedPillarCanvas(biomeId);
+    if (pSpr) {
+      ctx.drawImage(pSpr, Math.round(x - 12), Math.round(y - 34));
+    } else if (envImgs.v2Tileset.complete && envImgs.v2Tileset.naturalWidth > 0) {
       ctx.drawImage(envImgs.v2Tileset, 80, 0, 16, 16, Math.round(x - 12), Math.round(y - 34), 24, 24);
       ctx.drawImage(envImgs.v2Tileset, 80, 64, 16, 16, Math.round(x - 12), Math.round(y - 12), 24, 24);
     }
@@ -570,7 +764,7 @@
     ctx.restore();
   }
 
-  function drawAnvil(ctx, x, y) {
+  function drawAnvil(ctx, x, y, showFullLabel = false) {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     if (window.RenderFX) {
@@ -584,12 +778,29 @@
     if (envImgs.anvil.complete && envImgs.anvil.naturalWidth > 0) {
       ctx.drawImage(envImgs.anvil, 0, 20, 68, 56, Math.round(x - 28), Math.round(y - 26), 56, 46);
     }
-    ctx.font = "bold 16px monospace";
-    ctx.textAlign = "center";
-    ctx.fillStyle = "rgba(15, 12, 10, 0.85)";
-    ctx.fillText("Ferreiro (Reparo · Gemas · Forja)", x + 1, y - 29);
-    ctx.fillStyle = "#fde047";
-    ctx.fillText("Ferreiro (Reparo · Gemas · Forja)", x, y - 30);
+    if (showFullLabel) {
+      const lbl = "Ferreiro [R] · Reparo · Gemas · Forja";
+      ctx.font = "bold 11.5px 'Segoe UI', Tahoma, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const tw = Math.ceil(ctx.measureText(lbl).width + 12);
+      ctx.fillStyle = "rgba(15, 18, 28, 0.86)";
+      ctx.fillRect(Math.round(x - tw / 2), Math.round(y - 42), tw, 16);
+      ctx.strokeStyle = "rgba(245, 158, 11, 0.85)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(Math.round(x - tw / 2) + 0.5, Math.round(y - 42) + 0.5, tw - 1, 15);
+      ctx.fillStyle = "#fde047";
+      ctx.fillText(lbl, x, y - 34);
+    } else {
+      const lbl = "Ferreiro [R]";
+      ctx.font = "bold 11px 'Segoe UI', Tahoma, monospace";
+      ctx.textAlign = "center";
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = "rgba(10, 12, 18, 0.9)";
+      ctx.strokeText(lbl, x, y - 28);
+      ctx.fillStyle = "rgba(253, 230, 138, 0.88)";
+      ctx.fillText(lbl, x, y - 28);
+    }
     ctx.restore();
   }
 
@@ -601,10 +812,14 @@
     const mainRoof = roofColor || "#b91c1c";
 
     // Soft grounded shadow
-    ctx.fillStyle = "rgba(18, 28, 22, 0.40)";
-    ctx.beginPath();
-    ctx.ellipse(rx, ry + 18, 42, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
+    if (window.RenderFX) {
+      window.RenderFX.drawSoftShadow(ctx, rx, ry + 18, 44, 10, 0.44, 5, 3);
+    } else {
+      ctx.fillStyle = "rgba(18, 28, 22, 0.40)";
+      ctx.beginPath();
+      ctx.ellipse(rx, ry + 18, 42, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Wooden support posts (left & right)
     ctx.fillStyle = "#3b2212";
@@ -619,17 +834,14 @@
     ctx.fillRect(rx - 36, ry - 6, 72, 24);
     ctx.fillStyle = "#6e4324";
     ctx.fillRect(rx - 34, ry - 4, 68, 20);
-    // Horizontal plank seams
     ctx.fillStyle = "#4d2d17";
     ctx.fillRect(rx - 34, ry + 3, 68, 2);
     ctx.fillRect(rx - 34, ry + 10, 68, 2);
-    // Highlighted wooden tabletop
     ctx.fillStyle = "#a47148";
     ctx.fillRect(rx - 36, ry - 8, 72, 6);
     ctx.fillStyle = "#c69263";
     ctx.fillRect(rx - 34, ry - 7, 68, 2);
 
-    // Small decorative goods on counter edges (center stays clear for item icon)
     ctx.fillStyle = "#d97706";
     ctx.fillRect(rx - 30, ry - 12, 7, 5);
     ctx.fillStyle = "#fef3c7";
@@ -639,7 +851,6 @@
     ctx.fillStyle = "#38bdf8";
     ctx.fillRect(rx + 24, ry - 14, 4, 2);
 
-    // Awning / roof shadow on counter
     ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
     ctx.fillRect(rx - 36, ry - 10, 72, 4);
 
@@ -652,7 +863,6 @@
     for (let sx = rx - 31; sx < rx + 35; sx += 16) {
       ctx.fillRect(sx, ry - 30, 8, 18);
     }
-    // Top roof highlight & scalloped pixel valance
     ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
     ctx.fillRect(rx - 39, ry - 30, 78, 3);
     for (let sx = rx - 39, i = 0; sx < rx + 39; sx += 8, i++) {
@@ -663,17 +873,18 @@
     }
 
     if (label) {
-      ctx.font = "bold 16px monospace";
+      ctx.font = "bold 12px 'Segoe UI', Tahoma, monospace";
       ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
       const tw = ctx.measureText(label).width;
       const pw = Math.ceil(tw + 12);
-      ctx.fillStyle = "rgba(24, 16, 12, 0.82)";
+      ctx.fillStyle = "rgba(18, 14, 14, 0.88)";
       ctx.fillRect(Math.round(rx - pw / 2), ry - 48, pw, 15);
-      ctx.strokeStyle = "#b45309";
+      ctx.strokeStyle = "#d97706";
       ctx.lineWidth = 1;
-      ctx.strokeRect(Math.round(rx - pw / 2), ry - 48, pw, 15);
+      ctx.strokeRect(Math.round(rx - pw / 2) + 0.5, ry - 47.5, pw - 1, 14);
       ctx.fillStyle = "#fef08a";
-      ctx.fillText(label, rx, ry - 37);
+      ctx.fillText(label, rx, ry - 40);
     }
     ctx.restore();
   }
@@ -749,25 +960,578 @@
     ctx.restore();
   }
 
-  function drawDungeonDoor(ctx, dx, dy, dw, dh, locked, horizontal) {
+  function drawDungeonDoor(ctx, dx, dy, dw, dh, locked, horizontal, biomeId = "crypt") {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = "#1c1618";
-    ctx.fillRect(dx, dy, dw, dh);
+    const rx = Math.round(dx), ry = Math.round(dy), rw = Math.round(dw), rh = Math.round(dh);
+    const bStyle = BIOME_SURFACE_TINT[biomeId] || BIOME_SURFACE_TINT.crypt;
+    const [archDark, archMid, archHi] = bStyle.doorArch;
+    const [woodDark, woodMid] = bStyle.doorWood;
 
-    if (horizontal && envImgs.v2Tileset.complete && envImgs.v2Tileset.naturalWidth > 0) {
-      const sy = locked ? 48 : 96;
-      ctx.drawImage(envImgs.v2Tileset, 96, sy, 32, 16, dx, dy - 2, dw, dh + 4);
+    if (horizontal) {
+      ctx.fillStyle = "#161119";
+      ctx.fillRect(rx, ry, rw, rh);
+      if (envImgs.v2Tileset.complete && envImgs.v2Tileset.naturalWidth > 0) {
+        const sy = locked ? 48 : 96;
+        ctx.drawImage(envImgs.v2Tileset, 96, sy, 32, 16, rx, ry - 2, rw, rh + 4);
+        // Subtle biome arch keystone trim
+        ctx.fillStyle = archHi;
+        ctx.globalAlpha = 0.42;
+        ctx.fillRect(rx + 2, ry, 6, 4);
+        ctx.fillRect(rx + rw - 8, ry, 6, 4);
+        ctx.restore();
+        return;
+      }
+      ctx.strokeStyle = locked ? "#dc2626" : archMid;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
       ctx.restore();
       return;
     }
 
-    ctx.strokeStyle = locked ? "#dc2626" : "#78716c";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(dx, dy, dw, dh);
-    if (locked) {
-      ctx.fillStyle = "#94a3b8";
-      for (let by = dy + 8; by < dy + dh - 4; by += 10) ctx.fillRect(dx, by, dw, 3);
+    // Stylized vertical side doors (West / East) themed per biome
+    const isWest = rx < 100;
+    ctx.fillStyle = archDark;
+    ctx.fillRect(rx, ry - 4, rw, rh + 8);
+    ctx.fillStyle = archMid;
+    ctx.fillRect(rx + 1, ry - 4, rw - 2, 7);
+    ctx.fillRect(rx + 1, ry + rh - 3, rw - 2, 7);
+    ctx.fillStyle = archHi;
+    ctx.fillRect(rx + 2, ry - 3, rw - 4, 2);
+    ctx.fillRect(rx + 2, ry + rh - 2, rw - 4, 2);
+
+    if (!locked) {
+      ctx.fillStyle = "#0b0810";
+      ctx.fillRect(rx + 2, ry + 3, rw - 4, rh - 6);
+      const stepX = isWest ? rx + rw - 8 : rx + 2;
+      ctx.fillStyle = archDark;
+      ctx.fillRect(stepX, ry + 5, 6, rh - 10);
+      ctx.fillStyle = archMid;
+      ctx.fillRect(stepX + 1, ry + 8, 4, 14);
+      ctx.fillRect(stepX + 1, ry + rh - 22, 4, 14);
+      ctx.fillStyle = archHi;
+      ctx.globalAlpha = 0.55;
+      ctx.fillRect(isWest ? rx + 8 : rx + rw - 11, Math.round(ry + rh / 2 - 2), 3, 4);
+    } else {
+      ctx.fillStyle = "#140e12";
+      ctx.fillRect(rx + 2, ry + 3, rw - 4, rh - 6);
+      ctx.fillStyle = woodMid;
+      ctx.fillRect(rx + 4, ry + 4, rw - 8, rh - 8);
+      ctx.fillStyle = woodDark;
+      ctx.fillRect(rx + 10, ry + 4, 2, rh - 8);
+      ctx.fillRect(rx + 18, ry + 4, 2, rh - 8);
+      for (const strapY of [ry + 10, ry + Math.round(rh / 2) - 2, ry + rh - 14]) {
+        ctx.fillStyle = archDark;
+        ctx.fillRect(rx + 3, strapY, rw - 6, 4);
+        ctx.fillStyle = archHi;
+        ctx.fillRect(rx + 5, strapY + 1, 2, 2);
+        ctx.fillRect(rx + rw - 7, strapY + 1, 2, 2);
+      }
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(rx + Math.round(rw / 2) - 2, ry + Math.round(rh / 2) - 2, 5, 5);
+      ctx.fillStyle = "#fecaca";
+      ctx.fillRect(rx + Math.round(rw / 2) - 1, ry + Math.round(rh / 2) - 1, 2, 2);
+    }
+    ctx.restore();
+  }
+
+  // Stylized sealed/cracked wall alcove on dungeon walls that have NO door (themed per biome!)
+  function drawSealedWallNiche(ctx, dx, dy, dw, dh, horizontal, seed = 0, biomeId = "crypt") {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    const rx = Math.round(dx), ry = Math.round(dy), rw = Math.round(dw), rh = Math.round(dh);
+    const bStyle = BIOME_SURFACE_TINT[biomeId] || BIOME_SURFACE_TINT.crypt;
+    const [archDark, archMid, archHi] = bStyle.doorArch;
+    if (horizontal) {
+      ctx.fillStyle = "rgba(10, 8, 14, 0.55)";
+      ctx.fillRect(rx + 6, ry + 4, rw - 12, rh - 8);
+      ctx.strokeStyle = archMid;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(rx + 6.5, ry + 4.5, rw - 13, rh - 9);
+      ctx.fillStyle = archDark;
+      ctx.fillRect(rx + 16, ry + 7, 2, 8);
+      ctx.fillRect(rx + 18, ry + 13, 4, 2);
+      ctx.fillRect(rx + rw - 20, ry + 9, 2, 9);
+      if (biomeId === "magma") {
+        ctx.fillStyle = "rgba(251, 146, 60, 0.45)";
+        ctx.fillRect(rx + 17, ry + 9, 1, 5);
+      } else if (biomeId === "arcane") {
+        ctx.fillStyle = "rgba(192, 132, 252, 0.45)";
+        ctx.fillRect(rx + Math.round(rw / 2) - 2, ry + 11, 4, 4);
+      }
+    } else {
+      ctx.fillStyle = "rgba(10, 8, 14, 0.52)";
+      ctx.fillRect(rx + 5, ry + 6, rw - 10, rh - 12);
+      ctx.fillStyle = archMid;
+      ctx.fillRect(rx + 4, ry + 4, rw - 8, 3);
+      ctx.fillRect(rx + 4, ry + rh - 7, rw - 8, 3);
+      ctx.fillStyle = archHi;
+      ctx.globalAlpha = 0.35;
+      ctx.fillRect(rx + 5, ry + 4, rw - 10, 1);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "rgba(10, 7, 14, 0.72)";
+      for (let by = ry + 14; by < ry + rh - 10; by += 10) {
+        ctx.fillRect(rx + 6, by, rw - 12, 1);
+      }
+      if ((Math.abs(seed) % 2) === 0) {
+        ctx.fillRect(rx + 11, ry + 16, 2, 7);
+        ctx.fillRect(rx + 13, ry + 22, 2, 6);
+      }
+    }
+    ctx.restore();
+  }
+
+  // ========== Urban Town Plaza & Autotiling Architecture ==========
+
+  // Organic autotiling transition between Grass (0) and Paved Stone / Dirt (1)
+  function drawAutotileTransitions(ctx, grid, cols, rows, pathType = "dirt") {
+    const isStone = pathType === "cobble";
+    const grassMain = "#4d785d";
+    const grassHi = "#659373";
+    const grassDark = "#385b46";
+    const trimCol = isStone ? "#687080" : "#b86b35";
+    const trimHi = isStone ? "#969fb0" : "#dfa066";
+    const pebbleCol = isStone ? "#7f8798" : "#9c5c30";
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    const at = (x, y) => {
+      if (x < 0 || y < 0 || x >= cols || y >= rows) return grid[Math.max(0, Math.min(rows - 1, y))][Math.max(0, Math.min(cols - 1, x))];
+      return grid[y][x];
+    };
+
+    for (let gy = 0; gy < rows; gy++) {
+      for (let gx = 0; gx < cols; gx++) {
+        if (!at(gx, gy)) continue; // Only decorate path tiles bordering grass
+        const px = gx * TILE;
+        const py = gy * TILE;
+        const hVal = hash(gx * 13 + 5, gy * 29 + 7);
+        const nGrass = !at(gx, gy - 1);
+        const sGrass = !at(gx, gy + 1);
+        const wGrass = !at(gx - 1, gy);
+        const eGrass = !at(gx + 1, gy);
+
+        // Soft scalloped grass overhang + stone/earth curb pebbles along straight edges
+        if (nGrass) {
+          ctx.fillStyle = grassDark;
+          ctx.fillRect(px, py, TILE, 3);
+          ctx.fillStyle = grassMain;
+          for (let ox = 0; ox < TILE; ox += 4) {
+            const jut = 2 + Math.floor(hash(gx * 7 + ox, gy * 3) * 4);
+            ctx.fillRect(px + ox, py, 3, jut);
+          }
+          if (isStone) {
+            ctx.fillStyle = trimHi;
+            ctx.fillRect(px + 3, py + 4, 8, 2);
+            ctx.fillRect(px + 18, py + 4, 9, 2);
+          }
+        }
+        if (sGrass) {
+          ctx.fillStyle = grassDark;
+          ctx.fillRect(px, py + TILE - 3, TILE, 3);
+          ctx.fillStyle = grassHi;
+          for (let ox = 1; ox < TILE; ox += 4) {
+            const jut = 2 + Math.floor(hash(gx * 11 + ox, gy * 5) * 4);
+            ctx.fillRect(px + ox, py + TILE - jut, 3, jut);
+          }
+          if (isStone) {
+            ctx.fillStyle = trimCol;
+            ctx.fillRect(px + 4, py + TILE - 5, 9, 2);
+            ctx.fillRect(px + 19, py + TILE - 5, 8, 2);
+          }
+        }
+        if (wGrass) {
+          ctx.fillStyle = grassDark;
+          ctx.fillRect(px, py, 3, TILE);
+          ctx.fillStyle = grassMain;
+          for (let oy = 0; oy < TILE; oy += 4) {
+            const jut = 2 + Math.floor(hash(gx * 5, gy * 13 + oy) * 4);
+            ctx.fillRect(px, py + oy, jut, 3);
+          }
+        }
+        if (eGrass) {
+          ctx.fillStyle = grassDark;
+          ctx.fillRect(px + TILE - 3, py, 3, TILE);
+          ctx.fillStyle = grassHi;
+          for (let oy = 1; oy < TILE; oy += 4) {
+            const jut = 2 + Math.floor(hash(gx * 9, gy * 17 + oy) * 4);
+            ctx.fillRect(px + TILE - jut, py + oy, jut, 3);
+          }
+        }
+
+        // Rounded outer corners when two adjacent sides are grass
+        if (nGrass && wGrass) {
+          ctx.fillStyle = grassMain;
+          ctx.fillRect(px, py, 9, 6);
+          ctx.fillRect(px, py, 6, 9);
+          ctx.fillStyle = grassHi;
+          ctx.fillRect(px + 2, py + 2, 4, 4);
+        }
+        if (nGrass && eGrass) {
+          ctx.fillStyle = grassMain;
+          ctx.fillRect(px + TILE - 9, py, 9, 6);
+          ctx.fillRect(px + TILE - 6, py, 6, 9);
+          ctx.fillStyle = grassHi;
+          ctx.fillRect(px + TILE - 6, py + 2, 4, 4);
+        }
+        if (sGrass && wGrass) {
+          ctx.fillStyle = grassMain;
+          ctx.fillRect(px, py + TILE - 6, 9, 6);
+          ctx.fillRect(px, py + TILE - 9, 6, 9);
+          ctx.fillStyle = grassHi;
+          ctx.fillRect(px + 2, py + TILE - 6, 4, 4);
+        }
+        if (sGrass && eGrass) {
+          ctx.fillStyle = grassMain;
+          ctx.fillRect(px + TILE - 9, py + TILE - 6, 9, 6);
+          ctx.fillRect(px + TILE - 6, py + TILE - 9, 6, 9);
+          ctx.fillStyle = grassHi;
+          ctx.fillRect(px + TILE - 6, py + TILE - 6, 4, 4);
+        }
+
+        // Inner diagonal grass tufts & scattered border pebbles
+        if (!nGrass && !wGrass && !at(gx - 1, gy - 1)) {
+          ctx.fillStyle = grassMain;
+          ctx.fillRect(px, py, 5, 4);
+          ctx.fillRect(px, py, 4, 5);
+        }
+        if (!nGrass && !eGrass && !at(gx + 1, gy - 1)) {
+          ctx.fillStyle = grassMain;
+          ctx.fillRect(px + TILE - 5, py, 5, 4);
+          ctx.fillRect(px + TILE - 4, py, 4, 5);
+        }
+        if (!sGrass && !wGrass && !at(gx - 1, gy + 1)) {
+          ctx.fillStyle = grassMain;
+          ctx.fillRect(px, py + TILE - 4, 5, 4);
+          ctx.fillRect(px, py + TILE - 5, 4, 5);
+        }
+        if (!sGrass && !eGrass && !at(gx + 1, gy + 1)) {
+          ctx.fillStyle = grassMain;
+          ctx.fillRect(px + TILE - 5, py + TILE - 4, 5, 4);
+          ctx.fillRect(px + TILE - 4, py + TILE - 5, 4, 5);
+        }
+
+        if ((nGrass || sGrass || wGrass || eGrass) && hVal > 0.42) {
+          const pxOff = 6 + Math.floor(hVal * 18);
+          const pyOff = nGrass ? 6 : sGrass ? TILE - 8 : 10 + Math.floor(hVal * 10);
+          ctx.fillStyle = pebbleCol;
+          ctx.fillRect(px + pxOff, py + pyOff, 3, 2);
+          ctx.fillStyle = trimHi;
+          ctx.fillRect(px + pxOff, py + pyOff, 2, 1);
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  // Low carved stone perimeter wall with pillars (replaces wooden fence in the urban Plaza)
+  function drawStoneLowWall(ctx, x, y, len = 6, capLeft = true, capRight = true) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    const segW = 28;
+    const totalW = len * segW;
+    const rx = Math.round(x), ry = Math.round(y);
+
+    if (window.RenderFX) {
+      window.RenderFX.drawSoftShadow(ctx, rx + totalW * 0.5, ry + 20, totalW * 0.52, 6, 0.34, 4, 3);
+    } else {
+      ctx.fillStyle = "rgba(12, 18, 16, 0.30)";
+      ctx.fillRect(rx + 2, ry + 17, totalW, 5);
+    }
+
+    // Main masonry wall body
+    ctx.fillStyle = "#2d333f";
+    ctx.fillRect(rx, ry + 3, totalW, 16);
+    ctx.fillStyle = "#646d7e";
+    ctx.fillRect(rx + 1, ry + 4, totalW - 2, 5);
+    // Top coping stone slabs + highlight
+    ctx.fillStyle = "#8e97a8";
+    ctx.fillRect(rx + 1, ry + 4, totalW - 2, 2);
+    // Front ashlar stone courses
+    ctx.fillStyle = "#4c5463";
+    ctx.fillRect(rx + 1, ry + 9, totalW - 2, 9);
+    ctx.fillStyle = "#363c48";
+    ctx.fillRect(rx + 1, ry + 13, totalW - 2, 1);
+    for (let sx = rx + 14; sx < rx + totalW - 6; sx += 14) {
+      ctx.fillRect(sx, ry + 4, 1, 5);
+      ctx.fillRect(sx - 7, ry + 9, 1, 4);
+      ctx.fillRect(sx, ry + 14, 1, 4);
+    }
+
+    const drawPillar = (px) => {
+      ctx.fillStyle = "#262b36";
+      ctx.fillRect(px - 7, ry - 2, 14, 23);
+      ctx.fillStyle = "#768094";
+      ctx.fillRect(px - 6, ry - 1, 12, 6);
+      ctx.fillStyle = "#a3adbf";
+      ctx.fillRect(px - 6, ry - 1, 12, 2);
+      ctx.fillStyle = "#596273";
+      ctx.fillRect(px - 5, ry + 6, 10, 13);
+      ctx.fillStyle = "#3d4452";
+      ctx.fillRect(px - 5, ry + 12, 10, 1);
+    };
+    if (capLeft) drawPillar(rx + 4);
+    if (capRight) drawPillar(rx + totalW - 4);
+    ctx.restore();
+  }
+
+  // Wrought-iron street lamppost with warm glowing glass lantern
+  function drawIronLampPost(ctx, x, y, timeSec = 0, nightStrength = 0.4) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    const rx = Math.round(x), ry = Math.round(y);
+    if (window.RenderFX) {
+      window.RenderFX.drawSoftShadow(ctx, rx, ry + 3, 11, 4.5, 0.40, 4, 2);
+    }
+    // Stone plinth & cast-iron post
+    ctx.fillStyle = "#4b5563";
+    ctx.fillRect(rx - 5, ry - 3, 10, 6);
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillRect(rx - 4, ry - 3, 8, 1);
+    ctx.fillStyle = "#1e242d";
+    ctx.fillRect(rx - 2, ry - 32, 4, 30);
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(rx - 1, ry - 31, 1, 28);
+    // Crossbar & lantern housing
+    ctx.fillStyle = "#1e242d";
+    ctx.fillRect(rx - 5, ry - 34, 10, 2);
+    ctx.fillRect(rx - 5, ry - 44, 10, 10);
+    ctx.fillRect(rx - 3, ry - 47, 6, 3);
+    ctx.fillRect(rx - 1, ry - 49, 2, 2);
+    // Warm flickering lantern glass
+    const pulse = 0.88 + 0.12 * Math.sin(timeSec * 6.5 + x * 0.17);
+    const glowR = Math.round((28 + nightStrength * 22) * pulse);
+    const glowA = (0.18 + nightStrength * 0.28) * pulse;
+    const g = ctx.createRadialGradient(rx, ry - 39, 2, rx, ry - 39, glowR);
+    g.addColorStop(0, `rgba(255, 214, 125, ${glowA})`);
+    g.addColorStop(0.5, `rgba(251, 146, 60, ${glowA * 0.45})`);
+    g.addColorStop(1, "rgba(251, 146, 60, 0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(rx, ry - 39, glowR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#fb923c";
+    ctx.fillRect(rx - 3, ry - 42, 6, 6);
+    ctx.fillStyle = "#fef08a";
+    ctx.fillRect(rx - 2, ry - 41, 4, 4);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(rx - 1, ry - 40, 2, 2);
+    ctx.restore();
+  }
+
+  // Park wooden bench with wrought-iron armrests
+  function drawWoodenBench(ctx, x, y) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    const rx = Math.round(x), ry = Math.round(y);
+    if (window.RenderFX) {
+      window.RenderFX.drawSoftShadow(ctx, rx, ry + 6, 22, 6, 0.38, 4, 2);
+    }
+    // Iron legs
+    ctx.fillStyle = "#1e242d";
+    ctx.fillRect(rx - 17, ry - 6, 3, 12);
+    ctx.fillRect(rx + 14, ry - 6, 3, 12);
+    // Backrest slats
+    ctx.fillStyle = "#4a2c18";
+    ctx.fillRect(rx - 19, ry - 14, 38, 9);
+    ctx.fillStyle = "#8c5835";
+    ctx.fillRect(rx - 18, ry - 13, 36, 3);
+    ctx.fillRect(rx - 18, ry - 9, 36, 3);
+    ctx.fillStyle = "#b57a50";
+    ctx.fillRect(rx - 18, ry - 13, 36, 1);
+    // Seat planks
+    ctx.fillStyle = "#3b2212";
+    ctx.fillRect(rx - 20, ry - 4, 40, 7);
+    ctx.fillStyle = "#9c6640";
+    ctx.fillRect(rx - 19, ry - 3, 38, 5);
+    ctx.fillStyle = "#c68b5e";
+    ctx.fillRect(rx - 19, ry - 3, 38, 1);
+    // Iron armrests
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(rx - 20, ry - 8, 3, 6);
+    ctx.fillRect(rx + 17, ry - 8, 3, 6);
+    ctx.restore();
+  }
+
+  // Adventurer Guild Notice Board with pinned parchment scrolls
+  function drawNoticeBoard(ctx, x, y) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    const rx = Math.round(x), ry = Math.round(y);
+    if (window.RenderFX) {
+      window.RenderFX.drawSoftShadow(ctx, rx, ry + 5, 19, 5.5, 0.40, 4, 2);
+    }
+    // Timber posts
+    ctx.fillStyle = "#3b2212";
+    ctx.fillRect(rx - 15, ry - 26, 4, 30);
+    ctx.fillRect(rx + 11, ry - 26, 4, 30);
+    // Backing board
+    ctx.fillStyle = "#4a2c18";
+    ctx.fillRect(rx - 17, ry - 28, 34, 20);
+    ctx.fillStyle = "#6e4324";
+    ctx.fillRect(rx - 15, ry - 26, 30, 16);
+    // Pitched shingle roof cap
+    ctx.fillStyle = "#2b180d";
+    ctx.fillRect(rx - 20, ry - 33, 40, 6);
+    ctx.fillStyle = "#7c4a28";
+    ctx.fillRect(rx - 18, ry - 32, 36, 4);
+    ctx.fillStyle = "#a46a42";
+    ctx.fillRect(rx - 18, ry - 32, 36, 1);
+    // Pinned parchment notices & wax seals
+    ctx.fillStyle = "#fef3c7";
+    ctx.fillRect(rx - 12, ry - 24, 8, 10);
+    ctx.fillRect(rx - 2, ry - 23, 7, 8);
+    ctx.fillRect(rx + 7, ry - 24, 6, 11);
+    ctx.fillStyle = "#dc2626";
+    ctx.fillRect(rx - 9, ry - 24, 2, 2);
+    ctx.fillStyle = "#2563eb";
+    ctx.fillRect(rx + 1, ry - 23, 2, 2);
+    ctx.fillStyle = "#92400e";
+    ctx.fillRect(rx - 11, ry - 20, 6, 1);
+    ctx.fillRect(rx - 11, ry - 18, 5, 1);
+    ctx.fillRect(rx + 8, ry - 20, 4, 1);
+    ctx.restore();
+  }
+
+  // Small carved stone courtyard fountain with animated water jet & ripples
+  function drawPlazaFountain(ctx, x, y, timeSec = 0) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    const rx = Math.round(x), ry = Math.round(y);
+    if (window.RenderFX) {
+      window.RenderFX.drawSoftShadow(ctx, rx, ry + 6, 26, 11, 0.42, 5, 3);
+    }
+    // Outer stone basin rim
+    ctx.fillStyle = "#4b5563";
+    ctx.beginPath();
+    ctx.ellipse(rx, ry, 23, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#8e97a8";
+    ctx.beginPath();
+    ctx.ellipse(rx, ry - 2, 23, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Animated clear water pool
+    ctx.fillStyle = "#0284c7";
+    ctx.beginPath();
+    ctx.ellipse(rx, ry - 2, 18, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const rip = 7 + Math.sin(timeSec * 4) * 3;
+    ctx.strokeStyle = "rgba(186, 230, 253, 0.65)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(rx, ry - 2, rip, rip * 0.48, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // Center stone pedestal & water spout
+    ctx.fillStyle = "#646d7e";
+    ctx.fillRect(rx - 4, ry - 14, 8, 12);
+    ctx.fillStyle = "#a3adbf";
+    ctx.fillRect(rx - 6, ry - 15, 12, 3);
+    const jetH = 5 + Math.round(Math.abs(Math.sin(timeSec * 7)) * 3);
+    ctx.fillStyle = "#7dd3fc";
+    ctx.fillRect(rx - 2, ry - 15 - jetH, 4, jetH);
+    ctx.fillStyle = "#e0f2fe";
+    ctx.fillRect(rx - 1, ry - 15 - jetH, 2, 2);
+    const dropOff = Math.floor(timeSec * 10) % 4;
+    ctx.fillRect(rx - 6 - dropOff, ry - 12 + dropOff, 2, 2);
+    ctx.fillRect(rx + 5 + dropOff, ry - 12 + dropOff, 2, 2);
+    ctx.restore();
+  }
+
+  // Carved stone masonry coping border around the Plaza pond (clean finished look, no stacked crates)
+  function drawStonePond(ctx, x, y, w, h, timeSec = 0) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    const rx = Math.round(x), ry = Math.round(y), rw = Math.round(w), rh = Math.round(h);
+    if (window.RenderFX) {
+      window.RenderFX.drawSoftShadow(ctx, rx + rw * 0.5, ry + rh * 0.5 + 4, rw * 0.54, rh * 0.52, 0.34, 4, 3);
+    }
+    // Outer stone curb base
+    ctx.fillStyle = "#3b4252";
+    ctx.fillRect(rx - 4, ry - 4, rw + 8, rh + 8);
+    ctx.fillStyle = "#7c8596";
+    ctx.fillRect(rx - 3, ry - 3, rw + 6, rh + 5);
+    ctx.fillStyle = "#9aa3b5";
+    ctx.fillRect(rx - 3, ry - 3, rw + 6, 2);
+
+    // Inner pond water
+    drawWater(ctx, rx + 3, ry + 3, rw - 6, rh - 6, timeSec);
+
+    // Carved stone coping blocks around the 4 edges
+    ctx.fillStyle = "#4c566a";
+    for (let sx = rx + 8; sx < rx + rw - 4; sx += 14) {
+      ctx.fillRect(sx, ry - 3, 1, 6);
+      ctx.fillRect(sx, ry + rh - 3, 1, 6);
+    }
+    for (let sy = ry + 8; sy < ry + rh - 4; sy += 14) {
+      ctx.fillRect(rx - 3, sy, 6, 1);
+      ctx.fillRect(rx + rw - 3, sy, 6, 1);
+    }
+    // Corner bollards
+    for (const [cx, cy] of [[rx - 4, ry - 4], [rx + rw - 4, ry - 4], [rx - 4, ry + rh - 4], [rx + rw - 4, ry + rh - 4]]) {
+      ctx.fillStyle = "#646d7e";
+      ctx.fillRect(cx, cy, 8, 8);
+      ctx.fillStyle = "#adb6c7";
+      ctx.fillRect(cx + 1, cy + 1, 6, 2);
+    }
+    ctx.restore();
+  }
+
+  // Circular carved stone Dais with subtle glowing arcane runes beneath the Dungeon Portal
+  function drawPortalRunePedestal(ctx, x, y, timeSec = 0) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    const rx = Math.round(x), ry = Math.round(y + 10);
+
+    if (window.RenderFX) {
+      window.RenderFX.drawSoftShadow(ctx, rx, ry + 5, 58, 25, 0.42, 4, 3);
+    }
+
+    // Outer octagonal/circular stepped stone dais
+    ctx.fillStyle = "#333947";
+    ctx.beginPath();
+    ctx.ellipse(rx, ry + 3, 54, 24, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#667085";
+    ctx.beginPath();
+    ctx.ellipse(rx, ry, 52, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "#98a2b3";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(rx, ry - 0.5, 50, 20.5, 0, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.stroke();
+
+    // Inner recessed dark slate rune ring
+    ctx.fillStyle = "#3f4656";
+    ctx.beginPath();
+    ctx.ellipse(rx, ry, 40, 16.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "#252a36";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(rx, ry, 40, 16.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Subtle pulsing arcane rune glyphs around the stone ring
+    const runePulse = 0.36 + 0.24 * Math.sin(timeSec * 2.6);
+    ctx.strokeStyle = `rgba(167, 139, 250, ${runePulse * 0.75})`;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(rx, ry, 32, 13, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 + timeSec * 0.12;
+      const gx = Math.round(rx + Math.cos(ang) * 35);
+      const gy = Math.round(ry + Math.sin(ang) * 14.2);
+      const localA = runePulse * (0.75 + 0.25 * Math.sin(timeSec * 3.4 + i * 1.3));
+      ctx.fillStyle = `rgba(196, 181, 253, ${localA})`;
+      ctx.fillRect(gx - 2, gy - 1, 4, 2);
+      ctx.fillRect(gx - 1, gy - 2, 2, 4);
     }
     ctx.restore();
   }
@@ -878,85 +1642,96 @@
       if (h1 > 0.35) drawBush(ctx, w - 116, h - 54, 1);
       if (h2 > 0.45) drawFlower(ctx, 138, 102, "purple");
     } else if (id === "flooded") {
-      // Catacumbas Submersas: poças d'água, juncos, pedras molhadas e pilares
+      // Catacumbas Submersas: poças d'água, juncos, pedras molhadas azuladas e pilares submersos
       drawWater(ctx, 44, 72, 74, 52, timeSec);
       drawWater(ctx, w - 118, h - 98, 74, 52, timeSec);
       drawReeds(ctx, 52, 118, false);
       drawReeds(ctx, w - 54, h - 54, false);
-      drawDungeonPillar(ctx, w - 52, 78);
-      drawDungeonPillar(ctx, 52, h - 50);
-      drawRock(ctx, 126, 94, true);
-      drawRock(ctx, w - 130, h - 56, true);
+      drawDungeonPillar(ctx, w - 52, 78, "flooded");
+      drawDungeonPillar(ctx, 52, h - 50, "flooded");
+      drawRock(ctx, 126, 94, true, "flooded");
+      drawRock(ctx, w - 130, h - 56, true, "flooded");
     } else if (id === "magma") {
-      // Forja Magmática: poças de lava brilhantes, fogueiras e pedras vulcânicas
-      drawHazardPool(ctx, 74, 98, 28, 16, "rgba(234, 88, 12, 0.72)", "rgba(124, 45, 18, 0.85)", "#fde047", timeSec);
-      drawHazardPool(ctx, w - 76, h - 62, 30, 17, "rgba(234, 88, 12, 0.72)", "rgba(124, 45, 18, 0.85)", "#fde047", timeSec + 1.2);
+      // Forja Magmática: poças de lava brilhantes, fogueiras, pilares vulcânicos e rochas incandescentes
+      drawHazardPool(ctx, 74, 98, 28, 16, "rgba(234, 88, 12, 0.75)", "rgba(124, 45, 18, 0.88)", "#fde047", timeSec);
+      drawHazardPool(ctx, w - 76, h - 62, 30, 17, "rgba(234, 88, 12, 0.75)", "rgba(124, 45, 18, 0.88)", "#fde047", timeSec + 1.2);
+      drawDungeonPillar(ctx, 48, 68, "magma");
+      drawDungeonPillar(ctx, w - 48, h - 46, "magma");
       drawCampfire(ctx, w - 64, 92, timeSec);
       drawCampfire(ctx, 64, h - 56, timeSec + 0.7);
-      drawRock(ctx, 122, 92, false);
-      drawRock(ctx, w - 124, h - 56, false);
+      drawRock(ctx, 122, 92, false, "magma");
+      drawRock(ctx, w - 124, h - 56, false, "magma");
     } else if (id === "frost") {
-      // Caverna Glacial: cristais de gelo brilhantes, poças congeladas e árvores secas
-      drawCrystal(ctx, 64, 96, "#38bdf8", "#e0f2fe", "125, 211, 252", timeSec);
-      drawCrystal(ctx, w - 64, 96, "#0ea5e9", "#bae6fd", "125, 211, 252", timeSec + 1.1);
+      // Caverna Glacial: cristais de gelo brilhantes, pilares congelados, poças de gelo e rochas glaciais
+      drawDungeonPillar(ctx, 48, 68, "frost");
+      drawDungeonPillar(ctx, w - 48, 68, "frost");
+      drawCrystal(ctx, 78, 98, "#38bdf8", "#e0f2fe", "125, 211, 252", timeSec);
+      drawCrystal(ctx, w - 78, 98, "#0ea5e9", "#bae6fd", "125, 211, 252", timeSec + 1.1);
       drawCrystal(ctx, 64, h - 54, "#0284c7", "#e0f2fe", "125, 211, 252", timeSec + 2.2);
       drawCrystal(ctx, w - 64, h - 54, "#38bdf8", "#e0f2fe", "125, 211, 252", timeSec + 0.5);
-      drawHazardPool(ctx, 114, h - 60, 26, 14, "rgba(147, 197, 253, 0.45)", "rgba(186, 230, 253, 0.65)", "#ffffff", timeSec);
-      if (h1 > 0.4) drawTree(ctx, w - 112, 96, "dry2");
-      drawRock(ctx, 112, 92, false);
+      drawHazardPool(ctx, 118, h - 60, 26, 14, "rgba(147, 197, 253, 0.48)", "rgba(224, 242, 254, 0.72)", "#ffffff", timeSec);
+      drawRock(ctx, 118, 92, false, "frost");
+      drawRock(ctx, w - 118, h - 58, false, "frost");
     } else if (id === "ruins") {
-      // Ruínas Áridas: árvores secas, pedras de arenito, pilares quebrados e caixotes antigos
-      drawDungeonPillar(ctx, 50, 74);
-      drawDungeonPillar(ctx, w - 50, 74);
+      // Ruínas Áridas: pilares e rochas de arenito dourado, árvores secas e caixotes antigos
+      drawDungeonPillar(ctx, 50, 74, "ruins");
+      drawDungeonPillar(ctx, w - 50, 74, "ruins");
       drawTree(ctx, 66, h - 46, "dry2");
       drawTree(ctx, w - 66, h - 46, "dry1");
-      drawRock(ctx, 108, 92, false);
-      drawRock(ctx, w - 110, 92, false);
+      drawRock(ctx, 108, 92, false, "sandstone");
+      drawRock(ctx, w - 110, 92, false, "sandstone");
       drawCrate(ctx, 108, h - 58);
       drawCrate(ctx, w - 108, h - 58);
     } else if (id === "swamp") {
-      // Pântano Venenoso: poças tóxicas borbulhantes, juncos, arbustos, pedras com musgo e árvores secas
-      drawHazardPool(ctx, 76, 98, 28, 16, "rgba(101, 163, 13, 0.70)", "rgba(54, 83, 20, 0.85)", "#bef264", timeSec);
-      drawHazardPool(ctx, w - 78, h - 62, 30, 17, "rgba(101, 163, 13, 0.70)", "rgba(54, 83, 20, 0.85)", "#bef264", timeSec + 1.5);
+      // Pântano Venenoso: poças tóxicas borbulhantes, juncos, arbustos, rochas pantanosas e árvores secas
+      drawHazardPool(ctx, 76, 98, 28, 16, "rgba(101, 163, 13, 0.74)", "rgba(54, 83, 20, 0.88)", "#bef264", timeSec);
+      drawHazardPool(ctx, w - 78, h - 62, 30, 17, "rgba(101, 163, 13, 0.74)", "rgba(54, 83, 20, 0.88)", "#bef264", timeSec + 1.5);
       drawTree(ctx, w - 64, 96, "dry1");
       drawTree(ctx, 64, h - 46, "dry2");
       drawReeds(ctx, 108, 102, true);
       drawReeds(ctx, w - 114, h - 52, false);
       drawBush(ctx, 118, h - 56, 0);
-      drawRock(ctx, w - 118, 92, true);
+      drawRock(ctx, w - 118, 92, true, "swamp");
     } else if (id === "arcane") {
-      // Santuário Arcano: cristais arcanos brilhantes e castiçais
-      drawCrystal(ctx, 62, 96, "#a855f7", "#f3e8ff", "192, 132, 252", timeSec);
-      drawCrystal(ctx, w - 62, 96, "#8b5cf6", "#ede9fe", "167, 139, 250", timeSec + 1.3);
+      // Santuário Arcano: pilares rúnicos violetas, cristais arcanos brilhantes, rochas místicas e castiçais
+      drawDungeonPillar(ctx, 48, 68, "arcane");
+      drawDungeonPillar(ctx, w - 48, 68, "arcane");
+      drawCrystal(ctx, 78, 98, "#a855f7", "#f3e8ff", "192, 132, 252", timeSec);
+      drawCrystal(ctx, w - 78, 98, "#8b5cf6", "#ede9fe", "167, 139, 250", timeSec + 1.3);
       drawCrystal(ctx, 62, h - 54, "#7c3aed", "#f3e8ff", "192, 132, 252", timeSec + 2.1);
       drawCrystal(ctx, w - 62, h - 54, "#a855f7", "#ede9fe", "167, 139, 250", timeSec + 0.6);
-      drawDungeonProp(ctx, "candle", 104, 82, timeSec);
-      drawDungeonProp(ctx, "candle", w - 104, 82, timeSec);
+      drawRock(ctx, 118, h - 58, false, "arcane");
+      drawDungeonProp(ctx, "candle", 112, 82, timeSec);
+      drawDungeonProp(ctx, "candle", w - 112, 82, timeSec);
     } else if (id === "ash") {
-      // Bastião das Cinzas: árvores queimadas/secas, fogueiras e pedras carbonizadas
-      drawTree(ctx, 62, 96, "dry1");
-      drawTree(ctx, w - 62, 96, "dry2");
+      // Bastião das Cinzas: pilares carbonizados, árvores queimadas, fogueiras e rochas de basalto/grafite
+      drawDungeonPillar(ctx, 48, 68, "ash");
+      drawDungeonPillar(ctx, w - 48, 68, "ash");
+      drawTree(ctx, 66, 102, "dry1");
+      drawTree(ctx, w - 66, 102, "dry2");
       drawCampfire(ctx, 64, h - 56, timeSec);
       drawCampfire(ctx, w - 64, h - 56, timeSec + 1.0);
-      drawRock(ctx, 114, 92, false);
-      drawRock(ctx, w - 114, h - 56, false);
+      drawRock(ctx, 116, 92, false, "basalt");
+      drawRock(ctx, w - 116, h - 56, false, "basalt");
+      drawRock(ctx, w - 118, 94, true, "basalt");
       drawDungeonProp(ctx, "rubble", 112, h - 56, timeSec);
     } else if (id === "citadel") {
-      // Cidadela do Marco: pilares majestosos, cristais rubi e castiçais reais
-      drawDungeonPillar(ctx, 48, 66);
-      drawDungeonPillar(ctx, w - 48, 66);
-      drawDungeonPillar(ctx, 48, h - 46);
-      drawDungeonPillar(ctx, w - 48, h - 46);
+      // Cidadela do Marco: pilares reais carmesim/ouro, cristais rubi, rochas de mármore rubro e castiçais
+      drawDungeonPillar(ctx, 48, 66, "citadel");
+      drawDungeonPillar(ctx, w - 48, 66, "citadel");
+      drawDungeonPillar(ctx, 48, h - 46, "citadel");
+      drawDungeonPillar(ctx, w - 48, h - 46, "citadel");
       drawCrystal(ctx, 90, 92, "#e11d48", "#ffe4e6", "244, 63, 94", timeSec);
       drawCrystal(ctx, w - 90, 92, "#e11d48", "#ffe4e6", "244, 63, 94", timeSec + 1.2);
+      drawRock(ctx, 126, h - 56, false, "citadel");
       drawDungeonProp(ctx, "candle", 90, h - 56, timeSec);
       drawDungeonProp(ctx, "candle", w - 90, h - 56, timeSec);
     } else {
-      // Cripta de Pedra (padrão): pilares clássicos + caixotes/escombros
-      drawDungeonPillar(ctx, 48, 66);
-      drawDungeonPillar(ctx, w - 48, 66);
-      drawDungeonPillar(ctx, 48, h - 46);
-      drawDungeonPillar(ctx, w - 48, h - 46);
+      // Cripta de Pedra: pilares clássicos de cripta + caixotes/rochas
+      drawDungeonPillar(ctx, 48, 66, "crypt");
+      drawDungeonPillar(ctx, w - 48, 66, "crypt");
+      drawDungeonPillar(ctx, 48, h - 46, "crypt");
+      drawDungeonPillar(ctx, w - 48, h - 46, "crypt");
       if (h1 > 0.45) drawCrate(ctx, 92, 92);
       if (h2 > 0.45) drawRock(ctx, w - 92, h - 56, false);
     }
@@ -995,6 +1770,15 @@
     drawDungeonProp,
     drawDungeonDoor,
     drawDungeonChest,
+    drawSealedWallNiche,
+    drawAutotileTransitions,
+    drawStoneLowWall,
+    drawIronLampPost,
+    drawWoodenBench,
+    drawNoticeBoard,
+    drawPlazaFountain,
+    drawStonePond,
+    drawPortalRunePedestal,
     drawTrap,
     drawStairs,
     drawKey,

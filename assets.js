@@ -1,57 +1,68 @@
-// Sprite sheet loader and pixel-art renderer (unified 0x72 DungeonTileset II)
+// Sprite sheet loader and pixel-art renderer
+// Primary Hero & Slime character animations: OboroPixel "Characters Animations Asset Pack" (96x96 No_Shadows sheets)
+// with cached offscreen pixel-palette swaps for Archer & Mage classes + 1-2 frame Pure White Hit-Flash & Tilt!
 (function () {
   const OX = "assets/0x72/0x72_DungeonTilesetII_v1.7/frames/";
   const fSeq = (prefix, count = 4) => Array.from({ length: count }, (_, i) => `${OX}${prefix}_f${i}.png`);
 
   const SD_NPC = "assets/superdark_npcs/Fantasy RPG NPCs - Individuel Frames/";
   const sdIdle = (folder, prefix) => [1, 2, 3, 4].map((i) => `${SD_NPC}${folder}/${prefix}_Idle_${i}.png`);
-  const MW_SLIME = "assets/moonlighter_v2/mystic_woods/sprites/characters/slime.png";
+
+  const OBORO_HERO = "assets/hero/no_shadow/Human_Soldier_Sword_Shield";
+  const OBORO_SLIME = "assets/slime/no_shadow/Monster_Slime";
+
+  function makeOboroHeroAnims(paletteSwap) {
+    return {
+      idle:    { src: `${OBORO_HERO}_Idle-Sheet.png`,    frames: 6,  fps: 9,  w: 96, h: 96, row: 0, scaleAdj: 1.72, pivotRatio: 0.60, paletteSwap },
+      walk:    { src: `${OBORO_HERO}_Walk-Sheet.png`,    frames: 8,  fps: 13, w: 96, h: 96, row: 0, scaleAdj: 1.72, pivotRatio: 0.60, paletteSwap },
+      attack1: { src: `${OBORO_HERO}_Attack1-Sheet.png`, frames: 8,  fps: 20, w: 96, h: 96, row: 0, scaleAdj: 1.72, pivotRatio: 0.60, paletteSwap },
+      attack2: { src: `${OBORO_HERO}_Attack2-Sheet.png`, frames: 8,  fps: 20, w: 96, h: 96, row: 0, scaleAdj: 1.72, pivotRatio: 0.60, paletteSwap },
+      block:   { src: `${OBORO_HERO}_Block-Sheet.png`,   frames: 6,  fps: 12, w: 96, h: 96, row: 0, scaleAdj: 1.72, pivotRatio: 0.60, paletteSwap },
+      hurt:    { src: `${OBORO_HERO}_Hurt-Sheet.png`,    frames: 4,  fps: 14, w: 96, h: 96, row: 0, scaleAdj: 1.72, pivotRatio: 0.60, paletteSwap },
+      death:   { src: `${OBORO_HERO}_Death-Sheet.png`,   frames: 10, fps: 11, w: 96, h: 96, row: 0, scaleAdj: 1.72, pivotRatio: 0.60, paletteSwap }
+    };
+  }
+
+  // Exact OboroPixel pixel-art palette remaps (keeps skin #F4CCA1/#EEA160 and outline #302C2E crisp!)
+  const ARCHER_PALETTE_MAP = {
+    "9badb7": [134, 214, 126], // hood/tunic highlight (emerald ranger)
+    "6f828d": [68, 148, 82],   // hood/tunic mid
+    "425c6b": [38, 92, 54],    // hood/tunic shadow
+    "564064": [146, 98, 52],   // leather quiver/buckler mid
+    "39314b": [92, 58, 30],    // leather shadow
+    "dff6f5": [238, 248, 198]  // blade/feather gleam
+  };
+
+  const MAGE_PALETTE_MAP = {
+    "9badb7": [192, 132, 252], // arcane hood/robe highlight (violet)
+    "6f828d": [126, 58, 212],  // arcane robe mid
+    "425c6b": [76, 29, 149],   // arcane robe shadow
+    "564064": [56, 189, 248],  // crystal tome/orb mid
+    "39314b": [3, 105, 161],   // crystal shadow
+    "dff6f5": [254, 240, 138]  // golden rune gleam
+  };
 
   const manifest = {
     hero_warrior: {
-      size: 24,
-      anims: {
-        idle: { srcs: fSeq("knight_m_idle_anim", 4), fps: 8, scaleAdj: 1.65 },
-        walk: { srcs: fSeq("knight_m_run_anim", 4), fps: 11, scaleAdj: 1.65 },
-        attack1: { srcs: fSeq("knight_m_run_anim", 4), fps: 15, scaleAdj: 1.65 },
-        attack2: { srcs: fSeq("knight_m_run_anim", 4), fps: 15, scaleAdj: 1.65 },
-        block: { srcs: fSeq("knight_m_idle_anim", 4), fps: 8, scaleAdj: 1.65 },
-        hurt: { srcs: fSeq("knight_m_hit_anim", 1), fps: 10, scaleAdj: 1.65 },
-        death: { srcs: fSeq("knight_m_hit_anim", 1), fps: 8, scaleAdj: 1.65 }
-      }
+      size: 96,
+      anims: makeOboroHeroAnims(null)
     },
     hero_archer: {
-      size: 24,
-      anims: {
-        idle: { srcs: fSeq("elf_m_idle_anim", 4), fps: 8, scaleAdj: 1.65 },
-        walk: { srcs: fSeq("elf_m_run_anim", 4), fps: 11, scaleAdj: 1.65 },
-        attack1: { srcs: fSeq("elf_m_run_anim", 4), fps: 15, scaleAdj: 1.65 },
-        attack2: { srcs: fSeq("elf_m_run_anim", 4), fps: 15, scaleAdj: 1.65 },
-        block: { srcs: fSeq("elf_m_idle_anim", 4), fps: 8, scaleAdj: 1.65 },
-        hurt: { srcs: fSeq("elf_m_hit_anim", 1), fps: 10, scaleAdj: 1.65 },
-        death: { srcs: fSeq("elf_m_hit_anim", 1), fps: 8, scaleAdj: 1.65 }
-      }
+      size: 96,
+      anims: makeOboroHeroAnims("archer")
     },
     hero_mage: {
-      size: 24,
-      anims: {
-        idle: { srcs: fSeq("wizzard_m_idle_anim", 4), fps: 8, scaleAdj: 1.65 },
-        walk: { srcs: fSeq("wizzard_m_run_anim", 4), fps: 11, scaleAdj: 1.65 },
-        attack1: { srcs: fSeq("wizzard_m_run_anim", 4), fps: 15, scaleAdj: 1.65 },
-        attack2: { srcs: fSeq("wizzard_m_run_anim", 4), fps: 15, scaleAdj: 1.65 },
-        block: { srcs: fSeq("wizzard_m_idle_anim", 4), fps: 8, scaleAdj: 1.65 },
-        hurt: { srcs: fSeq("wizzard_m_hit_anim", 1), fps: 10, scaleAdj: 1.65 },
-        death: { srcs: fSeq("wizzard_m_hit_anim", 1), fps: 8, scaleAdj: 1.65 }
-      }
+      size: 96,
+      anims: makeOboroHeroAnims("mage")
     },
     slime: {
-      size: 32,
+      size: 96,
       anims: {
-        idle: { src: MW_SLIME, frames: 4, fps: 7, w: 32, h: 32, row: 1, scaleAdj: 1.2 },
-        walk: { src: MW_SLIME, frames: 6, fps: 10, w: 32, h: 32, row: 4, scaleAdj: 1.2 },
-        attack: { src: MW_SLIME, frames: 7, fps: 14, w: 32, h: 32, row: 7, scaleAdj: 1.2 },
-        hurt: { src: MW_SLIME, frames: 3, fps: 12, w: 32, h: 32, row: 10, scaleAdj: 1.2 },
-        death: { src: MW_SLIME, frames: 5, fps: 8, w: 32, h: 32, row: 12, scaleAdj: 1.2 }
+        idle:   { src: `${OBORO_SLIME}_Idle-Sheet.png`,    frames: 6,  fps: 8,  w: 96, h: 96, row: 0, scaleAdj: 1.58, pivotRatio: 0.60 },
+        walk:   { src: `${OBORO_SLIME}_Walk-Sheet.png`,    frames: 8,  fps: 12, w: 96, h: 96, row: 0, scaleAdj: 1.58, pivotRatio: 0.60 },
+        attack: { src: `${OBORO_SLIME}_Attack1-Sheet.png`, frames: 8,  fps: 15, w: 96, h: 96, row: 0, scaleAdj: 1.58, pivotRatio: 0.60 },
+        hurt:   { src: `${OBORO_SLIME}_Hurt-Sheet.png`,    frames: 4,  fps: 14, w: 96, h: 96, row: 0, scaleAdj: 1.58, pivotRatio: 0.60 },
+        death:  { src: `${OBORO_SLIME}_Death-Sheet.png`,   frames: 10, fps: 11, w: 96, h: 96, row: 0, scaleAdj: 1.58, pivotRatio: 0.60 }
       }
     },
     blood_monster: {
@@ -129,15 +140,18 @@
   manifest.hero = manifest.hero_warrior;
 
   const loaded = { items: null, entities: {} };
+  const sharedImgPool = {};
   let totalToLoad = 0;
   let loadedCount = 0;
 
   function loadImg(src, onDone, track = true) {
+    if (sharedImgPool[src]) return sharedImgPool[src];
     if (track) totalToLoad++;
     const img = new Image();
-    img.onload = () => { if (track) loadedCount++; onDone(img); };
-    img.onerror = () => { if (track) loadedCount++; onDone(null); };
+    img.onload = () => { if (track) loadedCount++; if (onDone) onDone(img); };
+    img.onerror = () => { if (track) loadedCount++; if (onDone) onDone(null); };
     img.src = src;
+    sharedImgPool[src] = img;
     return img;
   }
 
@@ -161,6 +175,9 @@
           h: a.h || spec.size,
           row: a.row || 0,
           scaleAdj: a.scaleAdj || 1,
+          pivotRatio: a.pivotRatio || 0.62,
+          paletteSwap: a.paletteSwap || null,
+          srcKey: a.src,
           img: loadImg(a.src, () => {})
         };
       }
@@ -177,6 +194,75 @@
       loaded.uniqueIcons[src] = loadImg(src, () => {}, false);
     }
     return loaded.uniqueIcons[src];
+  }
+
+  // Offscreen cache for OboroPixel class palette variants & pure-white 1-2 frame Hit-Flash silhouettes
+  const _recolorCache = new Map();
+  const _whiteFlashCanvas = document.createElement("canvas");
+  _whiteFlashCanvas.width = 128;
+  _whiteFlashCanvas.height = 128;
+  const _whiteFlashCtx = _whiteFlashCanvas.getContext("2d");
+
+  function getRecoloredSheet(img, srcKey, swapName) {
+    if (!swapName || !img || !img.complete || img.naturalWidth === 0) return img;
+    const cacheKey = `${srcKey}|${swapName}`;
+    if (_recolorCache.has(cacheKey)) return _recolorCache.get(cacheKey);
+    const map = swapName === "archer" ? ARCHER_PALETTE_MAP : swapName === "mage" ? MAGE_PALETTE_MAP : null;
+    if (!map) return img;
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const cg = c.getContext("2d");
+    cg.imageSmoothingEnabled = false;
+    cg.drawImage(img, 0, 0);
+    try {
+      const id = cg.getImageData(0, 0, c.width, c.height);
+      const d = id.data;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 8) continue;
+        const hex = ((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]).toString(16).padStart(6, "0");
+        const rep = map[hex];
+        if (rep) {
+          d[i] = rep[0];
+          d[i + 1] = rep[1];
+          d[i + 2] = rep[2];
+        }
+      }
+      cg.putImageData(id, 0, 0);
+      _recolorCache.set(cacheKey, c);
+      return c;
+    } catch (_) {
+      return img;
+    }
+  }
+
+  function drawWithHitFlash(ctx, sourceImg, sx, sy, sw, sh, dx, dy, dw, dh, tint) {
+    if (tint === "hitflash") {
+      // Crisp 1-2 frame pure white pixel-art flash (zero expensive CSS filter blur!)
+      const rw = Math.max(1, Math.ceil(sw));
+      const rh = Math.max(1, Math.ceil(sh));
+      if (_whiteFlashCanvas.width < rw || _whiteFlashCanvas.height < rh) {
+        _whiteFlashCanvas.width = Math.max(128, rw);
+        _whiteFlashCanvas.height = Math.max(128, rh);
+      }
+      _whiteFlashCtx.clearRect(0, 0, rw, rh);
+      _whiteFlashCtx.imageSmoothingEnabled = false;
+      _whiteFlashCtx.globalCompositeOperation = "source-over";
+      _whiteFlashCtx.drawImage(sourceImg, sx, sy, sw, sh, 0, 0, rw, rh);
+      _whiteFlashCtx.globalCompositeOperation = "source-in";
+      _whiteFlashCtx.fillStyle = "#ffffff";
+      _whiteFlashCtx.fillRect(0, 0, rw, rh);
+      _whiteFlashCtx.globalCompositeOperation = "source-over";
+
+      ctx.drawImage(sourceImg, sx, sy, sw, sh, dx, dy, dw, dh);
+      ctx.save();
+      ctx.globalAlpha = 0.86;
+      ctx.drawImage(_whiteFlashCanvas, 0, 0, rw, rh, dx, dy, dw, dh);
+      ctx.restore();
+      return;
+    }
+    if (tint) ctx.filter = tint;
+    ctx.drawImage(sourceImg, sx, sy, sw, sh, dx, dy, dw, dh);
   }
 
   const VFX_META = {
@@ -219,13 +305,13 @@
       ctx.drawImage(img, -5, -14, 10, 28);
       ctx.restore();
     },
-    drawSprite(ctx, entityKey, animKey, timeSec, x, y, scale, flipX, tint) {
+    drawSprite(ctx, entityKey, animKey, timeSec, x, y, scale, flipX, tint, tiltRad = 0) {
       const ent = loaded.entities[entityKey];
       if (!ent) return;
       const anim = ent.anims[animKey] || ent.anims.idle;
       if (!anim) return;
 
-      const frame = Math.floor(timeSec * anim.fps) % anim.frames;
+      const frame = Math.floor(Math.max(0, timeSec) * anim.fps) % anim.frames;
       const sAdj = anim.scaleAdj || 1;
 
       if (anim.framesArr) {
@@ -239,20 +325,9 @@
         ctx.imageSmoothingEnabled = false;
         ctx.translate(Math.round(x), Math.round(y));
         if (flipX) ctx.scale(-1, 1);
+        if (tiltRad) ctx.rotate(tiltRad);
 
-        if (animKey === "attack1" || animKey === "attack2") {
-          const swing = Math.sin(((timeSec * anim.fps) % anim.frames) / anim.frames * Math.PI);
-          if (entityKey === "hero_archer") {
-            ctx.translate(Math.round(-swing * 3), 0);
-            ctx.rotate(-swing * 0.08);
-          } else if (entityKey === "hero_mage") {
-            ctx.translate(0, Math.round(-swing * 3));
-            ctx.rotate(swing * 0.07);
-          } else {
-            ctx.translate(Math.round(swing * 4), 0);
-            ctx.rotate(swing * (animKey === "attack2" ? 0.16 : 0.12));
-          }
-        } else if (animKey === "block") {
+        if (animKey === "block") {
           ctx.translate(-2, 1);
           ctx.scale(1.04, 0.94);
         } else if (animKey === "death") {
@@ -261,31 +336,38 @@
           ctx.rotate(-Math.PI / 2);
         }
 
-        if (tint) ctx.filter = tint;
-        ctx.drawImage(fImg, 0, 0, sw, sh, -drawW / 2, -drawH * 0.72, drawW, drawH);
+        drawWithHitFlash(ctx, fImg, 0, 0, sw, sh, -drawW / 2, -drawH * 0.72, drawW, drawH, tint);
         ctx.restore();
         return;
       }
 
       if (!anim.img || !anim.img.complete || anim.img.naturalWidth === 0) return;
 
+      const srcSheet = anim.paletteSwap ? getRecoloredSheet(anim.img, anim.srcKey, anim.paletteSwap) : anim.img;
       const sw = anim.w;
       const sh = anim.h;
       const drawW = sw * scale * sAdj;
       const drawH = sh * scale * sAdj;
+      const pivotY = anim.pivotRatio || 0.62;
 
       ctx.save();
       ctx.imageSmoothingEnabled = false;
       ctx.translate(Math.round(x), Math.round(y));
       if (flipX) ctx.scale(-1, 1);
+      if (tiltRad) ctx.rotate(tiltRad);
 
-      if (tint) {
-        ctx.filter = tint;
-      }
-      ctx.drawImage(
-        anim.img,
-        frame * sw, (anim.row || 0) * sh, sw, sh,
-        -drawW / 2, -drawH * 0.62, drawW, drawH
+      drawWithHitFlash(
+        ctx,
+        srcSheet,
+        frame * sw,
+        (anim.row || 0) * sh,
+        sw,
+        sh,
+        -drawW / 2,
+        -drawH * pivotY,
+        drawW,
+        drawH,
+        tint
       );
       ctx.restore();
     },

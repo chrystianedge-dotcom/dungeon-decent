@@ -93,10 +93,11 @@
       align-self: stretch;
       display: flex;
       flex-direction: column;
-      justify-content: flex-end;
+      justify-content: flex-start;
       align-items: center;
       min-width: 0;
       min-height: 0;
+      padding-top: 6px;
       padding-bottom: 4px;
       pointer-events: none;
     }
@@ -1059,7 +1060,7 @@
               <button id="btnTouchToggle">Touch</button>
               <button id="btnMusic">Música: ON</button>
               <button id="btnMute">Som: ON</button>
-              <button id="btnVisualFx" class="active">Visual PBR: ON</button>
+              <button id="btnVisualFx" class="active">Gráficos: Alto</button>
               <button id="btnTacticalHud" class="active" style="grid-column:1 / -1;">Painéis Táticos HUD: ON</button>
             </div>
           </div>
@@ -1332,18 +1333,19 @@
       }
       const btnVisualFxEl = document.getElementById("btnVisualFx");
       if (btnVisualFxEl && window.RenderFX) {
-        try {
-          if (localStorage.getItem("rucoy_descent_vfx_off") === "1") window.RenderFX.enabled = false;
-        } catch (_) {}
+        const qLabels = { high: "Gráficos: Alto", medium: "Gráficos: Médio", low: "Gráficos: Baixo" };
         const syncVfxBtn = () => {
-          const on = window.RenderFX.enabled !== false;
-          btnVisualFxEl.textContent = on ? "Visual PBR: ON" : "Visual PBR: OFF";
-          btnVisualFxEl.className = on ? "active" : "";
+          const q = window.RenderFX.getQuality ? window.RenderFX.getQuality() : (window.RenderFX.enabled !== false ? "high" : "low");
+          btnVisualFxEl.textContent = qLabels[q] || "Gráficos: Alto";
+          btnVisualFxEl.className = q !== "low" ? "active" : "";
         };
         syncVfxBtn();
         btnVisualFxEl.onclick = () => {
-          window.RenderFX.enabled = window.RenderFX.enabled === false;
-          try { localStorage.setItem("rucoy_descent_vfx_off", window.RenderFX.enabled ? "0" : "1"); } catch (_) {}
+          if (window.RenderFX.cycleQuality) {
+            window.RenderFX.cycleQuality();
+          } else {
+            window.RenderFX.enabled = window.RenderFX.enabled === false;
+          }
           syncVfxBtn();
         };
       }
@@ -1814,12 +1816,12 @@
         let nearAction = null;
         if (st.area === "town" && !st.modal && !openDrawerId) {
           if (st.townRoom === "market") {
-            if (Math.hypot(p.x - 155, p.y - 185) < 76) nearAction = { label: "Loja de Poções (B)", fn: "window.game.openPotionShop()" };
-            else if (Math.hypot(p.x - 385, p.y - 185) < 76) nearAction = { label: "Vender Itens (V)", fn: "window.game.openShop()" };
-          } else if (st.townRoom === "forge" && Math.hypot(p.x - 270, p.y - 160) < 90) {
-            nearAction = { label: "Abrir Ferreiro (Reparo · Gemas · Forja)", fn: "window.game.openBlacksmith()" };
+            if (Math.hypot(p.x - 155, p.y - 170) < 72) nearAction = { label: "🧪 Loja de Poções (B)", fn: "window.game.openPotionShop()" };
+            else if (Math.hypot(p.x - 385, p.y - 170) < 72) nearAction = { label: "💰 Vender Itens (V)", fn: "window.game.openShop()" };
+          } else if (st.townRoom === "forge" && Math.hypot(p.x - 270, p.y - 165) < 88) {
+            nearAction = { label: "⚒ Ferreiro (Reparo · Gemas · Forja)", fn: "window.game.openBlacksmith()" };
           } else if (st.townRoom === "plaza" && Math.hypot(p.x - st.townPortal.x, p.y - st.townPortal.y) < 72) {
-            nearAction = { label: "Escolher Masmorra", fn: "window.game.state.modal={type:'levelSelect'}" };
+            nearAction = { label: "🌀 Escolher Masmorra", fn: "window.game.state.modal={type:'levelSelect'}" };
           }
         }
         if (nearAction) {
