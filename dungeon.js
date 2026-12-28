@@ -248,18 +248,18 @@
     necklace: `${ARSENAL_DIR}rings_and_necklaces/rpg_icons17.png`
   };
 
-  function buildItemFromTemplate(cat, level, tier, forceEnchant) {
+  function buildItemFromTemplate(cat, level, tier, forceEnchant, isEpic = false) {
     const pool = ITEM_POOL[cat];
     const template = pool[tier];
     const isWeapon = cat === "sword" || cat === "bow" || cat === "staff";
-    const levelBonus = Math.floor((level - 1) * (tier === 3 ? 3 : 1.5));
+    const levelBonus = Math.floor((level - 1) * (tier === 3 ? 3 : isEpic ? 2.1 : 1.5));
 
-    const enchantChance = forceEnchant ? 1.0 : (tier === 3 ? 0.65 : Math.min(0.45, 0.08 + level * 0.03 + tier * 0.06));
+    const enchantChance = forceEnchant ? 1.0 : (tier === 3 ? 0.65 : isEpic ? 0.45 : Math.min(0.45, 0.08 + level * 0.03 + tier * 0.06));
     const enchant = Math.random() < enchantChance
       ? ENCHANT_POOL[Math.floor(Math.random() * ENCHANT_POOL.length)]
       : null;
 
-    const maxDur = tier === 3 ? 280 : tier === 2 ? 220 : tier === 1 ? 175 : 140;
+    const maxDur = tier === 3 ? 280 : isEpic ? 250 : tier === 2 ? 220 : tier === 1 ? 175 : 140;
     const iconSrc = (tier === 3 && UNIQUE_ARSENAL_ICONS[cat]) ? UNIQUE_ARSENAL_ICONS[cat] : (template.iconSrc || null);
     let reqAttr = null;
     if (tier === 3) {
@@ -271,25 +271,30 @@
       else if (cat === "necklace") reqAttr = { attr: "wis", label: "SAB", val: 10 + level * 2 };
       else reqAttr = { attr: "con", label: "CON", val: 10 + level * 2 };
     }
+    const baseAtk = template.atk + (isWeapon ? levelBonus : Math.floor(levelBonus * 0.3));
+    const baseDef = template.def + (!isWeapon ? levelBonus : Math.floor(levelBonus * 0.2));
+    const finalAtk = isEpic ? Math.max(baseAtk + 1, Math.round(baseAtk * 1.45)) : baseAtk;
+    const finalDef = isEpic ? (baseDef > 0 ? Math.max(baseDef + 1, Math.round(baseDef * 1.45)) : 0) : baseDef;
+    const finalSpd = template.spd ? (isEpic ? Math.round(template.spd * 1.35) : template.spd) : 0;
     return {
       id: "item_" + Date.now() + "_" + Math.floor(Math.random() * 9999),
       slot: isWeapon ? "weapon" : cat,
       weaponClass: cat === "sword" ? "warrior" : cat === "bow" ? "archer" : cat === "staff" ? "mage" : null,
-      name: template.name + (level > 1 && tier >= 2 ? ` +${level - 1}` : "") + (enchant ? ` [${enchant.name}]` : ""),
+      name: (isEpic ? `${template.name} Épico` : template.name) + (level > 1 && (tier >= 2 || isEpic) ? ` +${level - 1}` : "") + (enchant ? ` [${enchant.name}]` : ""),
       col: template.col,
       row: template.row,
       sheet: template.sheet || "items",
       iconSrc,
       reqAttr,
-      atk: template.atk + (isWeapon ? levelBonus : Math.floor(levelBonus * 0.3)),
-      def: template.def + (!isWeapon ? levelBonus : Math.floor(levelBonus * 0.2)),
-      spd: template.spd || 0,
+      atk: finalAtk,
+      def: finalDef,
+      spd: finalSpd,
       dur: maxDur,
       maxDur,
       enchant: enchant ? { ...enchant } : null,
-      rarity: template.rarity,
+      rarity: isEpic ? "epic" : template.rarity,
       tier: tier,
-      gemSlots: tier === 3 ? 3 : 0,
+      gemSlots: tier === 3 ? 3 : (isEpic ? 1 : 0),
       gems: [],
       embeddedGem: false,
       level: level
@@ -309,6 +314,10 @@
     }
     const categories = ["sword", "bow", "staff", "armor", "helmet", "boots", "shield", "legs", "gloves", "ring", "necklace"];
     const cat = categories[Math.floor(Math.random() * categories.length)];
+    const epicChance = Math.min(0.18, 0.05 + level * 0.012) * (fromBossChest ? 1.4 : 1.0);
+    if (Math.random() < epicChance) {
+      return buildItemFromTemplate(cat, level, 2, false, true);
+    }
     const r = Math.random();
     let tier = 0;
     if (r < Math.min(0.40, 0.12 + level * 0.04)) {
@@ -318,7 +327,7 @@
     } else {
       tier = 0; // Common
     }
-    const item = buildItemFromTemplate(cat, level, tier, false);
+    const item = buildItemFromTemplate(cat, level, tier, false, false);
     const embedChance = (typeof window !== "undefined" && window.GemSystem) ? window.GemSystem.COMMON_EMBED_CHANCE : 0.00005;
     if (tier < 3 && Math.random() < embedChance) {
       const elements = ["fire", "water", "earth", "air"];

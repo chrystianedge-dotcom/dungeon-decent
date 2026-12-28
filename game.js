@@ -407,7 +407,8 @@
             state.player.equipped[k].gems = [];
           }
           if (state.player.equipped[k] && typeof state.player.equipped[k].gemSlots !== "number") {
-            state.player.equipped[k].gemSlots = state.player.equipped[k].rarity === "unique" ? 3 : 0;
+            const rEq = state.player.equipped[k].rarity;
+            state.player.equipped[k].gemSlots = rEq === "unique" ? 3 : rEq === "epic" ? 1 : 0;
           }
         }
       }
@@ -417,7 +418,7 @@
           dur: typeof it.dur === "number" ? it.dur : 140,
           maxDur: typeof it.maxDur === "number" ? it.maxDur : 140,
           gems: Array.isArray(it.gems) ? it.gems : [],
-          gemSlots: typeof it.gemSlots === "number" ? it.gemSlots : (it.rarity === "unique" ? 3 : 0)
+          gemSlots: typeof it.gemSlots === "number" ? it.gemSlots : (it.rarity === "unique" ? 3 : it.rarity === "epic" ? 1 : 0)
         }));
       }
       recalcMaxHp();
@@ -2838,7 +2839,7 @@
             addFloatText(p.x, p.y - 24, `+1 Chave`, "#fde047");
           } else if (dr.type === "item") {
             state.runLoot.push(dr.item);
-            addFloatText(p.x, p.y - 30, dr.item.name, dr.item.rarity === "unique" ? "#f59e0b" : "#93c5fd");
+            addFloatText(p.x, p.y - 30, dr.item.name, dr.item.rarity === "unique" ? "#f59e0b" : dr.item.rarity === "epic" ? "#c084fc" : "#93c5fd");
           } else if (dr.type === "gem") {
             if (!state.gems) state.gems = { fire: 0, water: 0, earth: 0, air: 0 };
             state.gems[dr.element] = (state.gems[dr.element] || 0) + 1;
@@ -4339,6 +4340,9 @@
         if (dr.item.rarity === "unique") {
           ctx.fillStyle = "rgba(245, 158, 11, 0.35)";
           ctx.beginPath(); ctx.arc(dr.x, dr.y, 16, 0, Math.PI * 2); ctx.fill();
+        } else if (dr.item.rarity === "epic") {
+          ctx.fillStyle = "rgba(168, 85, 247, 0.32)";
+          ctx.beginPath(); ctx.arc(dr.x, dr.y, 15, 0, Math.PI * 2); ctx.fill();
         }
         window.GameAssets.drawItemIcon(ctx, dr.item.col, dr.item.row, dr.x - 12, dr.y - 12, 24, dr.item.sheet, dr.item.iconSrc);
       } else if (dr.type === "gem") {
@@ -4902,7 +4906,7 @@
       if (!item || typeof item.dur !== "number") return 0;
       const missing = Math.max(0, (item.maxDur || 140) - item.dur);
       if (missing === 0) return 0;
-      const rarMult = item.rarity === "unique" ? 2.0 : item.rarity === "rare" ? 1.5 : item.rarity === "uncommon" ? 1.2 : 1.0;
+      const rarMult = item.rarity === "unique" ? 2.0 : item.rarity === "epic" ? 1.75 : item.rarity === "rare" ? 1.5 : item.rarity === "uncommon" ? 1.2 : 1.0;
       return Math.max(3, Math.ceil(missing * 1.15 * rarMult));
     },
     repairSlot(slotKey) {
@@ -4955,10 +4959,12 @@
         item = state.inventory.find(it => it && it.id === itemId) || null;
       }
       if (!item) return { ok: false, msg: "Item não encontrado." };
-      if (!window.GemSystem.isUniqueItem(item)) return { ok: false, msg: "Apenas itens Únicos aceitam encaixe." };
+      const maxSlots = window.GemSystem.getGemSlots ? window.GemSystem.getGemSlots(item) : (window.GemSystem.isUniqueItem(item) ? 3 : 0);
+      if (maxSlots <= 0) return { ok: false, msg: "Apenas itens Épicos (1 slot) ou Únicos (3 slots) aceitam encaixe." };
+      if (idx >= maxSlots) return { ok: false, msg: `Este item possui apenas ${maxSlots} slot(s) de gema.` };
 
       if (!Array.isArray(item.gems)) item.gems = [];
-      item.gemSlots = 3;
+      item.gemSlots = maxSlots;
       if (item.gems[idx]) return { ok: false, msg: "Slot já ocupado! Remova a gema primeiro." };
 
       if (!state.gems) state.gems = { fire: 0, water: 0, earth: 0, air: 0 };
@@ -5019,8 +5025,9 @@
         item = state.inventory.find(it => it && it.id === itemId) || null;
       }
       if (!item) return { ok: false, msg: "Item não encontrado." };
-      if (!window.GemSystem.isUniqueItem(item)) return { ok: false, msg: "Apenas itens Únicos podem ter gemas removidas." };
-      if (!Array.isArray(item.gems) || !item.gems[idx]) return { ok: false, msg: "Slot já está vazio." };
+      const maxSlots = window.GemSystem.getGemSlots ? window.GemSystem.getGemSlots(item) : (window.GemSystem.isUniqueItem(item) ? 3 : 0);
+      if (maxSlots <= 0) return { ok: false, msg: "Apenas itens Épicos ou Únicos podem ter gemas removidas." };
+      if (idx >= maxSlots || !Array.isArray(item.gems) || !item.gems[idx]) return { ok: false, msg: "Slot já está vazio." };
 
       const removedEl = item.gems[idx];
       const info = window.GemSystem.getElementInfo(removedEl);
@@ -5101,8 +5108,8 @@
       return muted;
     },
     getSellPrice(item) {
-      const mult = item.rarity === "unique" ? 14 : item.rarity === "rare" ? 8 : item.rarity === "uncommon" ? 5 : 3;
-      const base = item.rarity === "unique" ? 180 : item.rarity === "rare" ? 60 : item.rarity === "uncommon" ? 25 : 10;
+      const mult = item.rarity === "unique" ? 14 : item.rarity === "epic" ? 11 : item.rarity === "rare" ? 8 : item.rarity === "uncommon" ? 5 : 3;
+      const base = item.rarity === "unique" ? 180 : item.rarity === "epic" ? 110 : item.rarity === "rare" ? 60 : item.rarity === "uncommon" ? 25 : 10;
       return base + ((item.atk || 0) + (item.def || 0)) * mult;
     },
     sellItem(invIdx) {
@@ -5116,13 +5123,15 @@
       saveProgress();
       return price;
     },
-    sellByRarity(maxTier) {
-      // maxTier: 'common' or 'non_unique'
+    sellByRarity(targetRarity) {
+      // targetRarity: 'common' | 'uncommon' | 'rare' | 'epic' (Unique sempre manual um a um!)
       const keep = [];
       let total = 0;
       let count = 0;
       for (const item of state.inventory) {
-        const shouldSell = maxTier === "common" ? item.rarity === "common" : item.rarity !== "unique";
+        const shouldSell = item.rarity !== "unique" && (
+          targetRarity === "non_unique" ? true : item.rarity === targetRarity
+        );
         if (shouldSell) {
           total += this.getSellPrice(item);
           count++;

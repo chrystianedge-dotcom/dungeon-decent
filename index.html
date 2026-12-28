@@ -504,6 +504,7 @@
     .rucoy-slot.rarity-common { border-color: #64748b; background: #182030; }
     .rucoy-slot.rarity-uncommon { border-color: #22c55e; background: #132a20; }
     .rucoy-slot.rarity-rare { border-color: #3b82f6; background: #13223a; }
+    .rucoy-slot.rarity-epic { border-color: #a855f7; background: #2b1246; box-shadow: inset 0 0 7px rgba(192, 132, 252, 0.35); }
     .rucoy-slot.rarity-unique { border-color: #f59e0b; background: #3b2809; box-shadow: inset 0 0 8px rgba(245, 158, 11, 0.45); }
     .rucoy-slot.active-cls { box-shadow: 0 0 0 2px #60a5fa; }
     .rucoy-slot img { width: 30px; height: 30px; image-rendering: pixelated; }
@@ -547,6 +548,7 @@
     }
     .rarity-uncommon { border-left-color: #22c55e; color: #86efac; }
     .rarity-rare { border-left-color: #3b82f6; color: #93c5fd; }
+    .rarity-epic { border-left-color: #a855f7; color: #c084fc; font-weight: 600; }
     .rarity-unique { border-left-color: #f59e0b; color: #fde047; font-weight: 700; }
     .dur-bar {
       position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: #0f172a;
@@ -2132,10 +2134,13 @@
             }).join("");
             setHtmlIfChanged("modal", modalContent, `
               <h2 style="margin-top:0;color:#fbbf24;font-size:18px;">Mercador · Vender Itens · Ouro: ${st.gold}</h2>
-              <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:8px;">
+              <div style="display:flex;gap:5px;justify-content:center;flex-wrap:wrap;margin-bottom:8px;">
                 <button onclick="window.game.sellByRarity('common')" style="background:#475569;">Vender Comuns</button>
-                <button onclick="window.game.sellByRarity('non_unique')" style="background:#b45309;border-color:#f59e0b;">Vender Tudo (-Únicos)</button>
+                <button onclick="window.game.sellByRarity('uncommon')" style="background:#166534;border-color:#22c55e;">Vender Incomuns</button>
+                <button onclick="window.game.sellByRarity('rare')" style="background:#1d4ed8;border-color:#3b82f6;">Vender Raros</button>
+                <button onclick="window.game.sellByRarity('epic')" style="background:#6b21a8;border-color:#a855f7;">Vender Épicos</button>
               </div>
+              <div style="font-size:10px;color:#fbbf24;margin-bottom:6px;">Itens Únicos são protegidos e devem ser vendidos manualmente um a um.</div>
               <div style="max-height:210px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;margin-bottom:10px;text-align:left;">
                 ${rows || '<div style="color:#94a3b8;font-size:12px;text-align:center;">Nenhum item guardado para vender.</div>'}
               </div>
@@ -2171,22 +2176,27 @@
             const uniqueItems = [];
             for (const k of Object.keys(p.equipped)) {
               const it = p.equipped[k];
-              if (it && gs && gs.isUniqueItem(it)) uniqueItems.push({ item: it, loc: `Equip. (${slotLabels[k] || k})` });
+              if (it && gs && gs.isSocketableItem(it)) uniqueItems.push({ item: it, loc: `Equip. (${slotLabels[k] || k})` });
             }
             for (const it of st.inventory) {
-              if (it && gs && gs.isUniqueItem(it)) uniqueItems.push({ item: it, loc: "Mochila" });
+              if (it && gs && gs.isSocketableItem(it)) uniqueItems.push({ item: it, loc: "Mochila" });
             }
 
             const gemRows = uniqueItems.map(({ item, loc }) => {
               const gems = Array.isArray(item.gems) ? item.gems : [];
-              const combo = gs.resolveCombo(gems, item);
+              const isUniq = gs.isUniqueItem(item);
+              const totalSlots = gs.getGemSlots(item);
+              const combo = isUniq ? gs.resolveCombo(gems, item) : null;
               const sGrp = gs.getSlotGroup ? gs.getSlotGroup(item) : "weapon";
               const grpTag = sGrp === "weapon" ? "⚔ Efeito de Arma" : sGrp === "accessory" ? "💍 Efeito de Acessório" : "🛡 Efeito de Armadura";
-              const slotsHtml = [0, 1, 2].map(idx => {
-                const isCore = idx === 0;
-                const slotName = isCore ? "★ Slot 1 (NÚCLEO)" : `Slot ${idx + 1} (Catalisador)`;
+              const slotIndices = Array.from({ length: totalSlots }, (_, idx) => idx);
+              const slotsHtml = slotIndices.map(idx => {
+                const isCore = isUniq && idx === 0;
+                const slotName = !isUniq ? "◆ Slot Elemental (Épico)" : isCore ? "★ Slot 1 (NÚCLEO)" : `Slot ${idx + 1} (Catalisador)`;
                 const rowStyle = isCore
                   ? "background:rgba(180,83,9,0.22);border:1px solid #f59e0b;"
+                  : !isUniq
+                  ? "background:rgba(107,33,168,0.20);border:1px solid #a855f7;"
                   : "background:#1e293b;border:1px solid transparent;";
                 const g = gems[idx];
                 if (g && gs.getElementInfo(g)) {
@@ -2210,12 +2220,12 @@
                 </div>`;
               }).join("");
 
-              return `<div style="background:#0f172a;border:1px solid #f59e0b;border-radius:6px;padding:6px 8px;display:flex;flex-direction:column;gap:4px;">
+              return `<div style="background:#0f172a;border:1px solid ${isUniq ? "#f59e0b" : "#a855f7"};border-radius:6px;padding:6px 8px;display:flex;flex-direction:column;gap:4px;">
                 <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;">
-                  <b style="color:#fde047;">${item.name}</b>
+                  <b style="color:${isUniq ? "#fde047" : "#c084fc"};">${item.name}</b>
                   <span style="color:#cbd5e1;font-size:10px;">${grpTag} · ${loc}</span>
                 </div>
-                ${combo ? `<div style="font-size:11px;color:${combo.color};background:#1e293b;padding:3px 6px;border-radius:4px;border-left:3px solid ${combo.color};"><b>${combo.groupBadge} [${combo.groupLabel}] ${combo.name}</b> (${combo.family}): ${combo.desc}</div>` : `<div style="font-size:10px;color:#94a3b8;">${grpTag} — Preencha os 3 slots (Pura, Híbrida 2+1 ou Tríade). Combos em Arma, Armadura e Acessório têm efeitos diferentes e acumulam entre grupos!</div>`}
+                ${combo ? `<div style="font-size:11px;color:${combo.color};background:#1e293b;padding:3px 6px;border-radius:4px;border-left:3px solid ${combo.color};"><b>${combo.groupBadge} [${combo.groupLabel}] ${combo.name}</b> (${combo.family}): ${combo.desc}</div>` : `<div style="font-size:10px;color:#94a3b8;">${isUniq ? `${grpTag} — Preencha os 3 slots (Pura, Híbrida 2+1 ou Tríade). Combos em Arma, Armadura e Acessório têm efeitos diferentes e acumulam entre grupos!` : `${grpTag} — Item Épico com 1 slot elemental (dano/resistência elemental, sem combo de 3 slots).`}</div>`}
                 ${slotsHtml}
               </div>`;
             }).join("");

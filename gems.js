@@ -388,6 +388,18 @@
     return !!item && (item.tier === 3 || item.rarity === "unique");
   }
 
+  function getGemSlots(item) {
+    if (!item) return 0;
+    if (isUniqueItem(item)) return 3;
+    if (item.rarity === "epic") return 1;
+    const gems = Array.isArray(item.gems) ? item.gems : [];
+    return item.gemSlots || (gems.length > 0 ? gems.length : 0);
+  }
+
+  function isSocketableItem(item) {
+    return getGemSlots(item) > 0;
+  }
+
   function getActiveCombos(equipped, activeCls) {
     const combos = [];
     const comboIds = new Set();
@@ -468,7 +480,7 @@
   function renderGemDotsHtml(item, showComboName) {
     if (!item) return "";
     const gems = Array.isArray(item.gems) ? item.gems : [];
-    const slots = isUniqueItem(item) ? 3 : (item.gemSlots || (gems.length > 0 ? gems.length : 0));
+    const slots = getGemSlots(item);
     if (slots <= 0 && gems.length === 0) return "";
     const dots = [];
     for (let i = 0; i < slots; i++) {
@@ -504,6 +516,8 @@
     getElementInfo,
     resolveCombo,
     isUniqueItem,
+    getGemSlots,
+    isSocketableItem,
     getActiveCombos,
     renderGemDotsHtml
   };
