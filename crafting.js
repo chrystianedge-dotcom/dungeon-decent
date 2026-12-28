@@ -456,7 +456,7 @@
     const lv = Math.max(1, Math.floor(scaleLevel || 1));
     const isWeapon = recipe.slot === "weapon";
     const levelBonus = Math.floor((lv - 1) * 3);
-    const maxDur = 240;
+    const maxDur = 300;
     return {
       id: "craft_" + Date.now() + "_" + Math.floor(Math.random() * 9999),
       slot: recipe.slot,

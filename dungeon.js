@@ -259,7 +259,7 @@
       ? ENCHANT_POOL[Math.floor(Math.random() * ENCHANT_POOL.length)]
       : null;
 
-    const maxDur = tier === 3 ? 220 : tier === 2 ? 170 : tier === 1 ? 130 : 100;
+    const maxDur = tier === 3 ? 280 : tier === 2 ? 220 : tier === 1 ? 175 : 140;
     const iconSrc = (tier === 3 && UNIQUE_ARSENAL_ICONS[cat]) ? UNIQUE_ARSENAL_ICONS[cat] : (template.iconSrc || null);
     let reqAttr = null;
     if (tier === 3) {

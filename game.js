@@ -175,17 +175,17 @@
         defense: { lv: 1, xp: 0, next: 35 }
       },
       equipped: {
-        warrior: { id: "start_sw", slot: "weapon", weaponClass: "warrior", name: "Espada Inicial", col: 0, row: 0, atk: 2, def: 0, dur: 100, maxDur: 100, rarity: "common" },
-        archer: { id: "start_bw", slot: "weapon", weaponClass: "archer", name: "Arco Inicial", iconSrc: "assets/bows_v2/bow_0.png", col: 0, row: 4, atk: 2, def: 0, dur: 100, maxDur: 100, rarity: "common" },
-        mage: { id: "start_st", slot: "weapon", weaponClass: "mage", name: "Cajado Inicial", col: 15, row: 24, atk: 2, def: 0, dur: 100, maxDur: 100, rarity: "common" },
-        helmet: { id: "start_hm", slot: "helmet", weaponClass: null, name: "Elmo Inicial", sheet: "equip", col: 0, row: 0, atk: 0, def: 1, dur: 100, maxDur: 100, rarity: "common" },
-        armor: { id: "start_ar", slot: "armor", weaponClass: null, name: "Peitoral Simples", sheet: "equip", col: 6, row: 4, atk: 0, def: 1, dur: 100, maxDur: 100, rarity: "common" },
-        legs: { id: "start_lg", slot: "legs", weaponClass: null, name: "Calças Simples", col: 2, row: 7, atk: 0, def: 1, dur: 100, maxDur: 100, rarity: "common" },
-        boots: { id: "start_bt", slot: "boots", weaponClass: null, name: "Botas Simples", sheet: "equip", col: 8, row: 2, atk: 0, def: 1, spd: 5, dur: 100, maxDur: 100, rarity: "common" },
-        shield: { id: "start_sh", slot: "shield", weaponClass: null, name: "Escudo Simples", col: 16, row: 5, atk: 0, def: 1, dur: 100, maxDur: 100, rarity: "common" },
-        gloves: { id: "start_gl", slot: "gloves", weaponClass: null, name: "Luvas Simples", sheet: "gloves", col: 0, row: 0, atk: 1, def: 1, dur: 100, maxDur: 100, rarity: "common" },
-        ring: { id: "start_rg", slot: "ring", weaponClass: null, name: "Anel Simples", sheet: "equip", col: 4, row: 3, atk: 1, def: 0, dur: 100, maxDur: 100, rarity: "common" },
-        necklace: { id: "start_nk", slot: "necklace", weaponClass: null, name: "Amuleto Simples", sheet: "equip", col: 4, row: 1, atk: 0, def: 1, dur: 100, maxDur: 100, rarity: "common" }
+        warrior: { id: "start_sw", slot: "weapon", weaponClass: "warrior", name: "Espada Inicial", col: 0, row: 0, atk: 2, def: 0, dur: 140, maxDur: 140, rarity: "common" },
+        archer: { id: "start_bw", slot: "weapon", weaponClass: "archer", name: "Arco Inicial", iconSrc: "assets/bows_v2/bow_0.png", col: 0, row: 4, atk: 2, def: 0, dur: 140, maxDur: 140, rarity: "common" },
+        mage: { id: "start_st", slot: "weapon", weaponClass: "mage", name: "Cajado Inicial", col: 15, row: 24, atk: 2, def: 0, dur: 140, maxDur: 140, rarity: "common" },
+        helmet: { id: "start_hm", slot: "helmet", weaponClass: null, name: "Elmo Inicial", sheet: "equip", col: 0, row: 0, atk: 0, def: 1, dur: 140, maxDur: 140, rarity: "common" },
+        armor: { id: "start_ar", slot: "armor", weaponClass: null, name: "Peitoral Simples", sheet: "equip", col: 6, row: 4, atk: 0, def: 1, dur: 140, maxDur: 140, rarity: "common" },
+        legs: { id: "start_lg", slot: "legs", weaponClass: null, name: "Calças Simples", col: 2, row: 7, atk: 0, def: 1, dur: 140, maxDur: 140, rarity: "common" },
+        boots: { id: "start_bt", slot: "boots", weaponClass: null, name: "Botas Simples", sheet: "equip", col: 8, row: 2, atk: 0, def: 1, spd: 5, dur: 140, maxDur: 140, rarity: "common" },
+        shield: { id: "start_sh", slot: "shield", weaponClass: null, name: "Escudo Simples", col: 16, row: 5, atk: 0, def: 1, dur: 140, maxDur: 140, rarity: "common" },
+        gloves: { id: "start_gl", slot: "gloves", weaponClass: null, name: "Luvas Simples", sheet: "gloves", col: 0, row: 0, atk: 1, def: 1, dur: 140, maxDur: 140, rarity: "common" },
+        ring: { id: "start_rg", slot: "ring", weaponClass: null, name: "Anel Simples", sheet: "equip", col: 4, row: 3, atk: 1, def: 0, dur: 140, maxDur: 140, rarity: "common" },
+        necklace: { id: "start_nk", slot: "necklace", weaponClass: null, name: "Amuleto Simples", sheet: "equip", col: 4, row: 1, atk: 0, def: 1, dur: 140, maxDur: 140, rarity: "common" }
       },
       skillCooldowns: { warrior: [0,0,0,0,0], archer: [0,0,0,0,0], mage: [0,0,0,0,0] },
       buffs: { shieldStance: 0, fury: 0, evasion: 0 }
@@ -400,8 +400,8 @@
             if (typeof savedDur === "number") state.player.equipped[k].dur = savedDur;
           }
           if (state.player.equipped[k] && typeof state.player.equipped[k].dur !== "number") {
-            state.player.equipped[k].maxDur = 100;
-            state.player.equipped[k].dur = 100;
+            state.player.equipped[k].maxDur = 140;
+            state.player.equipped[k].dur = 140;
           }
           if (state.player.equipped[k] && !Array.isArray(state.player.equipped[k].gems)) {
             state.player.equipped[k].gems = [];
@@ -414,8 +414,8 @@
       if (Array.isArray(p.inventory)) {
         state.inventory = p.inventory.map(it => ({
           ...it,
-          dur: typeof it.dur === "number" ? it.dur : 100,
-          maxDur: typeof it.maxDur === "number" ? it.maxDur : 100,
+          dur: typeof it.dur === "number" ? it.dur : 140,
+          maxDur: typeof it.maxDur === "number" ? it.maxDur : 140,
           gems: Array.isArray(it.gems) ? it.gems : [],
           gemSlots: typeof it.gemSlots === "number" ? it.gemSlots : (it.rarity === "unique" ? 3 : 0)
         }));
@@ -1406,8 +1406,8 @@
     addFloatText(m.x, m.y - 30, isCrit ? `CRÍTICO ${finalDmg}${advTag}!` : `${finalDmg}${advTag}`, isCrit ? "#f97316" : (elemMult > 1.05 ? "#38bdf8" : "#fde047"));
     gainSkillXp(skillKey, m.isBoss ? 14 : 8);
 
-    // Degrade active weapon durability slightly on hit
-    if (Math.random() < 0.45) degradeItem(state.player.equipped[state.player.cls]);
+    // Degrade active weapon durability moderately so a weapon lasts ~2.5+ full dungeon runs
+    if (!_isGemProc && Math.random() < (_isSkill ? 0.12 : 0.16)) degradeItem(state.player.equipped[state.player.cls]);
 
     // Melee skill grants Double Hit chance!
     if (!_isGemProc && !m.dead && m.hp > 0 && Math.random() < bonuses.doubleHitChance) {
@@ -2261,7 +2261,7 @@
 
     // Degrade 1 random equipped armor slot durability
     const armKey = ARMOR_SLOTS[Math.floor(Math.random() * ARMOR_SLOTS.length)];
-    if (Math.random() < 0.55) degradeItem(state.player.equipped[armKey]);
+    if (Math.random() < 0.40) degradeItem(state.player.equipped[armKey]);
 
     // 4. Knockback (Empurrão) & Anti-Knockback
     const rawKb = blocked ? Math.round((opts.knockback || 0) * 0.35) : (opts.knockback || 0);
@@ -4778,15 +4778,17 @@
     canEquipItem,
     getRepairCost(item) {
       if (!item || typeof item.dur !== "number") return 0;
-      const missing = Math.max(0, (item.maxDur || 100) - item.dur);
-      return missing === 0 ? 0 : Math.max(1, Math.ceil(missing / 3));
+      const missing = Math.max(0, (item.maxDur || 140) - item.dur);
+      if (missing === 0) return 0;
+      const rarMult = item.rarity === "unique" ? 2.0 : item.rarity === "rare" ? 1.5 : item.rarity === "uncommon" ? 1.2 : 1.0;
+      return Math.max(3, Math.ceil(missing * 1.15 * rarMult));
     },
     repairSlot(slotKey) {
       const it = state.player.equipped[slotKey];
       const cost = this.getRepairCost(it);
       if (cost <= 0 || state.gold < cost) return false;
       state.gold -= cost;
-      it.dur = it.maxDur || 100;
+      it.dur = it.maxDur || 140;
       playSfx("coin");
       addFloatText(state.player.x, state.player.y - 28, `${it.name} Reparado!`, "#4ade80");
       saveProgress();
@@ -4800,7 +4802,7 @@
         const c = this.getRepairCost(it);
         if (c > 0 && state.gold >= totalCost + c) {
           totalCost += c;
-          it.dur = it.maxDur || 100;
+          it.dur = it.maxDur || 140;
           count++;
         }
       }
