@@ -451,7 +451,7 @@
   const _townFireflies = [];
   function drawTownFireflies(ctx, w, h, timeSec, dt, nightFactor = 0) {
     if (_gfxQuality === "low" || nightFactor <= 0.04) return;
-    while (_townFireflies.length < 24) {
+    while (_townFireflies.length < 5) {
       _townFireflies.push({
         x: 34 + Math.random() * (w - 68),
         y: 34 + Math.random() * (h - 68),

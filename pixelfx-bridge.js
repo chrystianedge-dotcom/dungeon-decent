@@ -382,7 +382,7 @@ function drawDayNightScene(frameObj, st) {
   if (fireflyVis > 0.04) {
     drewAny = true;
     const roomSeed = st.townRoom === "forge" ? 5 : st.townRoom === "market" ? 4 : st.townRoom === "train" ? 3 : 2;
-    const count = 34;
+    const count = 7;
     const flies = [];
     for (let i = 0; i < count; i++) {
       flies.push(computeFirefly(roomSeed, i, t, rw, rh));
