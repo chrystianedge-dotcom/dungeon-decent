@@ -115,36 +115,33 @@
     g.putImageData(img, 0, 0);
   }
 
-  // Soft 2-layer directional shadow (feathered penumbra + contact core) for vegetation & objects
-  function drawSoftShadow(ctx, x, y, rx, ry, alpha = 0.36, offsetX = 5, offsetY = 4) {
-    ctx.save();
-    // Outer soft penumbra shifted along light direction (upper-left -> bottom-right)
-    const cx = x + offsetX;
-    const cy = y + offsetY;
-    const maxR = Math.max(rx, ry, 1);
-    ctx.translate(cx, cy);
-    ctx.scale(1, ry / maxR);
-    const g = ctx.createRadialGradient(0, 0, maxR * 0.15, 0, 0, maxR * 1.18);
-    g.addColorStop(0, `rgba(10, 14, 18, ${alpha})`);
-    g.addColorStop(0.6, `rgba(10, 14, 18, ${alpha * 0.45})`);
+  // Pre-baked 64x64 soft radial shadow sprite (avoids allocating dozens of CanvasGradient objects per frame)
+  const _shadowCanvas = document.createElement("canvas");
+  _shadowCanvas.width = 64;
+  _shadowCanvas.height = 64;
+  (function bakeShadowSprite() {
+    const sctx = _shadowCanvas.getContext("2d");
+    const g = sctx.createRadialGradient(32, 32, 3, 32, 32, 31);
+    g.addColorStop(0, "rgba(10, 14, 18, 1)");
+    g.addColorStop(0.58, "rgba(10, 14, 18, 0.45)");
     g.addColorStop(1, "rgba(10, 14, 18, 0)");
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(0, 0, maxR * 1.18, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    sctx.fillStyle = g;
+    sctx.beginPath();
+    sctx.arc(32, 32, 31, 0, Math.PI * 2);
+    sctx.fill();
+  })();
 
-    // Tighter contact AO right beneath object base
+  // Soft 2-layer directional shadow (feathered penumbra + contact core) using cached GPU sprite
+  function drawSoftShadow(ctx, x, y, rx, ry, alpha = 0.36, offsetX = 5, offsetY = 4) {
+    const w1 = Math.max(4, rx * 2.36);
+    const h1 = Math.max(3, ry * 2.36);
     ctx.save();
-    ctx.translate(x, y + 1);
-    ctx.scale(1, (ry * 0.72) / maxR);
-    const g2 = ctx.createRadialGradient(0, 0, 1, 0, 0, maxR * 0.68);
-    g2.addColorStop(0, `rgba(8, 10, 14, ${alpha * 0.75})`);
-    g2.addColorStop(1, "rgba(8, 10, 14, 0)");
-    ctx.fillStyle = g2;
-    ctx.beginPath();
-    ctx.arc(0, 0, maxR * 0.68, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(_shadowCanvas, x + offsetX - w1 * 0.5, y + offsetY - h1 * 0.5, w1, h1);
+    const w2 = Math.max(3, rx * 1.36);
+    const h2 = Math.max(2, ry * 0.98);
+    ctx.globalAlpha = alpha * 0.72;
+    ctx.drawImage(_shadowCanvas, x - w2 * 0.5, y + 1 - h2 * 0.5, w2, h2);
     ctx.restore();
   }
 
@@ -238,20 +235,201 @@
     ctx.restore();
   }
 
+  // Pre-baked organic cloud shadow sprites & bioluminescent firefly sprite (baked once at startup, zero per-frame allocations)
+  const _cloudSprites = [0, 1].map((variant) => {
+    const c = document.createElement("canvas");
+    c.width = 190;
+    c.height = 110;
+    const gctx = c.getContext("2d");
+    const lobes = variant === 0
+      ? [[66, 58, 48, 28], [104, 50, 54, 32], [136, 62, 42, 25], [88, 66, 46, 24]]
+      : [[58, 56, 44, 26], [96, 48, 58, 30], [132, 56, 46, 27], [106, 68, 42, 22]];
+    for (const [lx, ly, rx, ry] of lobes) {
+      gctx.save();
+      gctx.translate(lx, ly);
+      gctx.scale(1, ry / rx);
+      const rg = gctx.createRadialGradient(0, 0, rx * 0.12, 0, 0, rx);
+      rg.addColorStop(0, "rgba(10, 18, 30, 0.55)");
+      rg.addColorStop(0.55, "rgba(10, 18, 30, 0.28)");
+      rg.addColorStop(1, "rgba(10, 18, 30, 0)");
+      gctx.fillStyle = rg;
+      gctx.beginPath();
+      gctx.arc(0, 0, rx, 0, Math.PI * 2);
+      gctx.fill();
+      gctx.restore();
+    }
+    return c;
+  });
+
+  const _fireflyCanvas = document.createElement("canvas");
+  _fireflyCanvas.width = 28;
+  _fireflyCanvas.height = 28;
+  (function bakeFireflySprite() {
+    const fctx = _fireflyCanvas.getContext("2d");
+    const rg = fctx.createRadialGradient(14, 14, 0.8, 14, 14, 13);
+    rg.addColorStop(0, "rgba(254, 249, 195, 1)");
+    rg.addColorStop(0.22, "rgba(190, 242, 100, 0.85)");
+    rg.addColorStop(0.55, "rgba(163, 230, 53, 0.30)");
+    rg.addColorStop(1, "rgba(163, 230, 53, 0)");
+    fctx.fillStyle = rg;
+    fctx.beginPath();
+    fctx.arc(14, 14, 13, 0, Math.PI * 2);
+    fctx.fill();
+  })();
+
+  // Drifting Cloud Shadows passing across Town during daytime
+  function drawCloudShadows(ctx, w, h, timeSec, sunFactor = 1) {
+    if (sunFactor <= 0.03) return;
+    const clouds = [
+      { sprite: 0, speedX: 15, speedY: 2.6, ox: 0, oy: 36, scale: 1.28 },
+      { sprite: 1, speedX: 11.5, speedY: 2.0, ox: 290, oy: 158, scale: 1.42 },
+      { sprite: 0, speedX: 17, speedY: 3.0, ox: 520, oy: 266, scale: 1.15 }
+    ];
+    const spanW = w + 320;
+    const spanH = h + 180;
+    ctx.save();
+    for (const cl of clouds) {
+      const spr = _cloudSprites[cl.sprite];
+      const cw = spr.width * cl.scale;
+      const ch = spr.height * cl.scale;
+      const cx = ((timeSec * cl.speedX + cl.ox) % spanW) - 210;
+      const cy = ((timeSec * cl.speedY + cl.oy) % spanH) - 80;
+      ctx.globalAlpha = 0.22 * sunFactor;
+      ctx.drawImage(spr, cx, cy, cw, ch);
+    }
+    ctx.restore();
+  }
+
+  // Smooth Day / Dawn / Dusk / Night ambient atmosphere tint (always keeps crisp pixel-art readability)
+  function drawDayNightAtmosphere(ctx, w, h, cycle, isDungeon = false) {
+    if (!cycle) return;
+    ctx.save();
+    if (cycle.dawnFactor > 0.02) {
+      ctx.fillStyle = `rgba(255, 178, 132, ${(isDungeon ? 0.04 : 0.11) * cycle.dawnFactor})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+    if (cycle.duskFactor > 0.02) {
+      ctx.fillStyle = `rgba(234, 110, 44, ${(isDungeon ? 0.06 : 0.18) * cycle.duskFactor})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+    if (cycle.nightFactor > 0.02) {
+      ctx.fillStyle = `rgba(12, 22, 58, ${(isDungeon ? 0.15 : 0.34) * cycle.nightFactor})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.restore();
+  }
+
+  // Drifting Diagonal Sunbeams across Town during the Day (and subtle moonbeams at Night)
+  function drawTownSunbeams(ctx, w, h, timeSec, cycle) {
+    const sunF = cycle ? Math.max(0, cycle.dayFactor + cycle.dawnFactor * 0.7 + cycle.duskFactor * 0.8) : 1;
+    const nightF = cycle ? (cycle.nightFactor || 0) : 0;
+    if (sunF <= 0.03 && nightF <= 0.05) return;
+
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    if (sunF > 0.03) {
+      let rgb = "255, 242, 184";
+      let slant = 145;
+      if (cycle && cycle.duskFactor > 0.35) {
+        rgb = "255, 152, 82";
+        slant = 185;
+      } else if (cycle && cycle.dawnFactor > 0.35) {
+        rgb = "255, 204, 156";
+        slant = 165;
+      }
+      const span = w + 280;
+      const beams = [
+        { off: 0, width: 78, alpha: 0.095, spd: 9.5 },
+        { off: 230, width: 62, alpha: 0.078, spd: 8.2 },
+        { off: 460, width: 88, alpha: 0.086, spd: 10.4 }
+      ];
+      for (const b of beams) {
+        const rx = ((timeSec * b.spd + b.off) % span) - 180;
+        const breathe = 0.82 + 0.18 * Math.sin(timeSec * 0.7 + b.off);
+        const a = b.alpha * sunF * breathe;
+        const g = ctx.createLinearGradient(rx, 0, rx + slant, h);
+        g.addColorStop(0, `rgba(${rgb}, ${a})`);
+        g.addColorStop(0.55, `rgba(${rgb}, ${a * 0.52})`);
+        g.addColorStop(1, `rgba(${rgb}, 0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(rx, 0);
+        ctx.lineTo(rx + b.width, 0);
+        ctx.lineTo(rx + b.width + slant, h);
+        ctx.lineTo(rx + slant, h);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (nightF > 0.05) {
+      const shift = Math.sin(timeSec * 0.25) * 10;
+      for (const [rx, rw, baseA] of [[85, 68, 0.04], [340, 74, 0.035]]) {
+        const a = baseA * nightF;
+        const g = ctx.createLinearGradient(rx + shift, 0, rx + shift + 120, h);
+        g.addColorStop(0, `rgba(165, 198, 255, ${a})`);
+        g.addColorStop(1, "rgba(165, 198, 255, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(rx + shift, 0);
+        ctx.lineTo(rx + rw + shift, 0);
+        ctx.lineTo(rx + rw + 120 + shift, h);
+        ctx.lineTo(rx + 120 + shift, h);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  // Bioluminescent Fireflies floating in Town at Night
+  const _townFireflies = [];
+  function drawTownFireflies(ctx, w, h, timeSec, dt, nightFactor = 0) {
+    if (nightFactor <= 0.04) return;
+    while (_townFireflies.length < 24) {
+      _townFireflies.push({
+        x: 34 + Math.random() * (w - 68),
+        y: 34 + Math.random() * (h - 68),
+        ang: Math.random() * Math.PI * 2,
+        spd: 10 + Math.random() * 14,
+        blinkSpd: 2.0 + Math.random() * 2.6,
+        phase: Math.random() * Math.PI * 2,
+        size: 13 + Math.random() * 7
+      });
+    }
+    const step = Math.min(0.05, Math.max(0.005, dt || 0.016));
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    for (const ff of _townFireflies) {
+      ff.phase += step * ff.blinkSpd;
+      ff.ang += Math.sin(timeSec * 0.9 + ff.phase) * 1.4 * step;
+      ff.x += Math.cos(ff.ang) * ff.spd * step;
+      ff.y += Math.sin(ff.ang) * ff.spd * 0.75 * step;
+      if (ff.x < 24) { ff.x = 24; ff.ang = Math.PI - ff.ang; }
+      if (ff.x > w - 24) { ff.x = w - 24; ff.ang = Math.PI - ff.ang; }
+      if (ff.y < 24) { ff.y = 24; ff.ang = -ff.ang; }
+      if (ff.y > h - 24) { ff.y = h - 24; ff.ang = -ff.ang; }
+
+      const pulse = 0.20 + 0.80 * Math.pow(0.5 + 0.5 * Math.sin(ff.phase), 1.8);
+      const alpha = Math.min(1, nightFactor * 1.15) * pulse;
+      if (alpha <= 0.03) continue;
+      ctx.globalAlpha = alpha;
+      const s = ff.size * (0.85 + 0.25 * pulse);
+      ctx.drawImage(_fireflyCanvas, ff.x - s * 0.5, ff.y - s * 0.5, s, s);
+    }
+    ctx.restore();
+  }
+
   // Subtle Volumetric Light Shafts (diagonal sunbeams in Town, soft shafts in Dungeon/Chest)
-  function drawVolumetricLight(ctx, w, h, env, timeSec) {
+  function drawVolumetricLight(ctx, w, h, env, timeSec, cycle) {
+    if (env === "town" || env === "forge") {
+      drawTownSunbeams(ctx, w, h, timeSec, cycle);
+      return;
+    }
     ctx.save();
     ctx.globalCompositeOperation = "screen";
     const shift = Math.sin(timeSec * 0.38) * 8;
-    let rgb = "255, 238, 185";
-    let rays = [[40, 74, 0.062], [220, 62, 0.052], [380, 82, 0.048]];
-    if (env === "forge") {
-      rgb = "255, 196, 120";
-      rays = [[95, 76, 0.055], [275, 68, 0.048]];
-    } else if (env === "dungeon") {
-      rgb = "150, 175, 255";
-      rays = [[110, 64, 0.042], [330, 70, 0.038]];
-    } else if (env === "boss") {
+    let rgb = "150, 175, 255";
+    let rays = [[110, 64, 0.042], [330, 70, 0.038]];
+    if (env === "boss") {
       rgb = "255, 115, 95";
       rays = [[180, 110, 0.055]];
     } else if (env === "chest") {
@@ -297,40 +475,43 @@
     ctx.restore();
   }
 
-  // Final Post-Processing Color Grading + gentle cinematic vignette
+  // Cached offscreen Color Grading + Vignette overlay (eliminates per-frame "soft-light" CPU framebuffer readback!)
+  const _gradeCache = new Map();
   function applyColorGrading(ctx, viewW, viewH, env) {
-    ctx.save();
+    const key = `${viewW}x${viewH}|${env || "town"}`;
+    let overlay = _gradeCache.get(key);
+    if (!overlay) {
+      if (_gradeCache.size > 12) _gradeCache.clear();
+      overlay = document.createElement("canvas");
+      overlay.width = viewW;
+      overlay.height = viewH;
+      const octx = overlay.getContext("2d");
 
-    // 1. Environment-aware subtle color grade (warm golden in town, cool contrast in dungeon, crimson in boss)
-    const grade = {
-      town: { comp: "soft-light", style: "rgba(255, 224, 168, 0.10)" },
-      forge: { comp: "soft-light", style: "rgba(255, 165, 92, 0.12)" },
-      dungeon: { comp: "soft-light", style: "rgba(110, 130, 210, 0.11)" },
-      boss: { comp: "soft-light", style: "rgba(215, 72, 72, 0.12)" },
-      chest: { comp: "soft-light", style: "rgba(255, 215, 120, 0.11)" }
-    }[env] || { comp: "soft-light", style: "rgba(255, 224, 168, 0.09)" };
+      const tintStyle = {
+        town: "rgba(255, 224, 168, 0.045)",
+        forge: "rgba(255, 165, 92, 0.055)",
+        dungeon: "rgba(110, 130, 210, 0.05)",
+        boss: "rgba(215, 72, 72, 0.06)",
+        chest: "rgba(255, 215, 120, 0.055)"
+      }[env] || "rgba(255, 224, 168, 0.04)";
+      octx.fillStyle = tintStyle;
+      octx.fillRect(0, 0, viewW, viewH);
 
-    ctx.globalCompositeOperation = grade.comp;
-    ctx.fillStyle = grade.style;
-    ctx.fillRect(0, 0, viewW, viewH);
+      const lift = octx.createRadialGradient(viewW * 0.5, viewH * 0.42, 40, viewW * 0.5, viewH * 0.5, viewW * 0.65);
+      lift.addColorStop(0, env === "dungeon" ? "rgba(95, 115, 185, 0.04)" : "rgba(255, 232, 185, 0.04)");
+      lift.addColorStop(1, "rgba(0, 0, 0, 0)");
+      octx.fillStyle = lift;
+      octx.fillRect(0, 0, viewW, viewH);
 
-    // 2. Subtle contrast lift (warm highlights)
-    ctx.globalCompositeOperation = "screen";
-    const lift = ctx.createRadialGradient(viewW * 0.5, viewH * 0.42, 40, viewW * 0.5, viewH * 0.5, viewW * 0.65);
-    lift.addColorStop(0, env === "dungeon" ? "rgba(95, 115, 185, 0.045)" : "rgba(255, 232, 185, 0.045)");
-    lift.addColorStop(1, "rgba(0, 0, 0, 0)");
-    ctx.fillStyle = lift;
-    ctx.fillRect(0, 0, viewW, viewH);
+      const vig = octx.createRadialGradient(viewW * 0.5, viewH * 0.5, viewH * 0.38, viewW * 0.5, viewH * 0.5, viewW * 0.66);
+      vig.addColorStop(0, "rgba(0, 0, 0, 0)");
+      vig.addColorStop(1, env === "dungeon" || env === "boss" ? "rgba(6, 8, 16, 0.30)" : "rgba(10, 12, 18, 0.20)");
+      octx.fillStyle = vig;
+      octx.fillRect(0, 0, viewW, viewH);
 
-    // 3. Soft cinematic edge vignette (frames the arena cleanly without darkening the center)
-    ctx.globalCompositeOperation = "source-over";
-    const vig = ctx.createRadialGradient(viewW * 0.5, viewH * 0.5, viewH * 0.38, viewW * 0.5, viewH * 0.5, viewW * 0.66);
-    vig.addColorStop(0, "rgba(0, 0, 0, 0)");
-    vig.addColorStop(1, env === "dungeon" || env === "boss" ? "rgba(6, 8, 16, 0.30)" : "rgba(10, 12, 18, 0.20)");
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, viewW, viewH);
-
-    ctx.restore();
+      _gradeCache.set(key, overlay);
+    }
+    ctx.drawImage(overlay, 0, 0);
   }
 
   window.RenderFX = {
@@ -340,6 +521,9 @@
     drawLightScatter,
     drawSoftParticles,
     drawVolumetricLight,
+    drawCloudShadows,
+    drawDayNightAtmosphere,
+    drawTownFireflies,
     drawProjectileMotionBlur,
     applyColorGrading
   };

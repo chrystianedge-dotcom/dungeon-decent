@@ -2,36 +2,34 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
 
-  let VIEW_W = 800;
-  let VIEW_H = 540;
+  const ROOM_W = 540;
+  const ROOM_H = 380;
+  let VIEW_W = 960;
+  let VIEW_H = 560;
+  let _viewportDirty = true;
+  let _arenaNorm = { cx: 0.5, cy: 0.5 };
   canvas.width = VIEW_W;
   canvas.height = VIEW_H;
 
-  function isFullscreenOrMobileFill() {
-    return !!(
-      document.fullscreenElement ||
-      document.webkitFullscreenElement ||
-      document.body.classList.contains("fs-active")
-    );
+  function markViewportDirty() {
+    _viewportDirty = true;
   }
 
-  function syncCanvasViewport() {
+  function syncCanvasViewport(force) {
+    if (!force && !_viewportDirty) return;
+    _viewportDirty = false;
     const rect = canvas.getBoundingClientRect();
     if (!rect || rect.width < 40 || rect.height < 40) return;
-    let targetW = 800;
-    let targetH = 540;
-    if (isFullscreenOrMobileFill()) {
-      const aspect = rect.width / rect.height;
-      if (aspect >= 1.0) {
-        // Landscape fullscreen: on mobile/compact screens zoom closer (420px tall) so 540x380 room fills height cleanly
-        const isCompactMobile = Math.min(window.innerWidth, window.innerHeight) <= 560;
-        targetH = isCompactMobile ? 420 : 540;
-        targetW = Math.max(560, Math.min(1280, Math.round(targetH * aspect)));
-      } else {
-        // Portrait fullscreen (mobile upright): fit 540px room width comfortably with zero horizontal clipping
-        targetW = 564;
-        targetH = Math.max(620, Math.min(1320, Math.round(targetW / aspect)));
-      }
+    const aspect = rect.width / rect.height;
+    let targetW = 960;
+    let targetH = 560;
+    if (aspect >= 1.0) {
+      const isCompactMobile = Math.min(window.innerWidth, window.innerHeight) <= 540;
+      targetH = isCompactMobile ? 420 : 560;
+      targetW = Math.max(580, Math.min(1320, Math.round(targetH * aspect)));
+    } else {
+      targetW = 564;
+      targetH = Math.max(620, Math.min(1360, Math.round(targetW / aspect)));
     }
     if (targetW !== VIEW_W || targetH !== VIEW_H) {
       VIEW_W = targetW;
@@ -39,22 +37,32 @@
       canvas.width = VIEW_W;
       canvas.height = VIEW_H;
     }
+    const hole = document.getElementById("hudArenaHole");
+    if (hole) {
+      const hr = hole.getBoundingClientRect();
+      if (hr.width > 40 && hr.height > 40) {
+        _arenaNorm = {
+          cx: Math.max(0.25, Math.min(0.75, ((hr.left + hr.width * 0.5) - rect.left) / rect.width)),
+          cy: Math.max(0.22, Math.min(0.78, ((hr.top + hr.height * 0.5) - rect.top) / rect.height))
+        };
+      }
+    } else {
+      _arenaNorm = { cx: 0.5, cy: VIEW_H > VIEW_W ? 0.45 : 0.5 };
+    }
   }
 
   function getRoomOffsets(roomW, roomH) {
-    const ox = Math.floor((VIEW_W - roomW) / 2);
-    // In tall portrait viewports, place the room slightly above vertical center so thumb controls below never overlap
-    const isPortrait = VIEW_H > VIEW_W;
-    const oy = isPortrait
-      ? Math.max(96, Math.floor((VIEW_H - roomH) * 0.36))
-      : Math.floor((VIEW_H - roomH) / 2);
+    const rawOx = Math.round(VIEW_W * _arenaNorm.cx - roomW * 0.5);
+    const rawOy = Math.round(VIEW_H * _arenaNorm.cy - roomH * 0.5);
+    const ox = VIEW_W >= roomW ? Math.max(0, Math.min(VIEW_W - roomW, rawOx)) : Math.floor((VIEW_W - roomW) / 2);
+    const oy = VIEW_H >= roomH ? Math.max(0, Math.min(VIEW_H - roomH, rawOy)) : Math.floor((VIEW_H - roomH) / 2);
     return { ox, oy };
   }
 
-  window.addEventListener("resize", syncCanvasViewport);
-  window.addEventListener("orientationchange", () => setTimeout(syncCanvasViewport, 120));
-  document.addEventListener("fullscreenchange", () => setTimeout(syncCanvasViewport, 60));
-  document.addEventListener("webkitfullscreenchange", () => setTimeout(syncCanvasViewport, 60));
+  window.addEventListener("resize", markViewportDirty);
+  window.addEventListener("orientationchange", () => { markViewportDirty(); setTimeout(markViewportDirty, 140); });
+  document.addEventListener("fullscreenchange", () => { markViewportDirty(); setTimeout(markViewportDirty, 80); });
+  document.addEventListener("webkitfullscreenchange", () => { markViewportDirty(); setTimeout(markViewportDirty, 80); });
 
   const urlParams = new URLSearchParams(window.location.search);
   const initialScene = urlParams.get("scene") === "figures" ? "figures" : "title";
@@ -204,10 +212,103 @@
       { id: "n_portal", room: "plaza", sprite: "npc1", scale: 1.35, x: 195, y: 155, name: "Guardião", tip: "Entre no Portal para escolher o nível! Saídas: Oeste=Treino, Norte=Lojas, Leste=Forja." }
     ],
     lastNotice: "",
+    daysPlayed: 1,
+    timeOfDayHours: 8.0, // 08:00 do Dia 1 (1 hora do jogo = 1 minuto na vida real)
+    _lastCyclePhase: "day",
     milestoneBossKills: 0,
     lastUniqueSlot: null,
     modal: null // null | 'levelSelect' | 'deathReport' | 'victoryReport'
   };
+
+  function smoothStep01(t) {
+    const c = Math.max(0, Math.min(1, t));
+    return c * c * (3 - 2 * c);
+  }
+
+  // Smooth periodic window weight on 24h clock [start..end) with soft cross-fade transitionWidth (hours)
+  function hourWindowWeight(h, start, end, trans = 0.75) {
+    const norm = (x) => ((x % 24) + 24) % 24;
+    const dur = norm(end - start);
+    const rel = norm(h - start);
+    if (rel <= dur) {
+      const fadeIn = rel < trans ? smoothStep01(0.5 + (rel / trans) * 0.5) : 1;
+      const rem = dur - rel;
+      const fadeOut = rem < trans ? smoothStep01(0.5 + (rem / trans) * 0.5) : 1;
+      return Math.min(fadeIn, fadeOut);
+    }
+    const afterEnd = rel - dur;
+    if (afterEnd < trans) return smoothStep01(0.5 - (afterEnd / trans) * 0.5);
+    const beforeStart = 24 - rel;
+    if (beforeStart < trans) return smoothStep01(0.5 - (beforeStart / trans) * 0.5);
+    return 0;
+  }
+
+  function getDayCycleInfo() {
+    const day = Math.max(1, Math.floor(state.daysPlayed || 1));
+    const h = (((state.timeOfDayHours ?? 8) % 24) + 24) % 24;
+    const hour = Math.floor(h);
+    const minute = Math.floor((h - hour) * 60);
+    const clockStr = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+
+    let phase = "night";
+    let label = "Noite";
+    let icon = "🌙";
+    let color = "#93c5fd";
+    let bonusDesc = "+15% Água · +10% Esq/Crit Ar · Masmorra: +15% XP & Ouro (+10% Fúria)";
+
+    if (h >= 5 && h < 8) {
+      phase = "dawn";
+      label = "Amanhecer";
+      icon = "🌅";
+      color = "#fda4af";
+      bonusDesc = "+10% Regen Água · +10% DEF Terra";
+    } else if (h >= 8 && h < 17) {
+      phase = "day";
+      label = "Dia";
+      icon = "☀️";
+      color = "#fde047";
+      bonusDesc = "+15% Dano Fogo · +12% DEF/Res Terra";
+    } else if (h >= 17 && h < 20) {
+      phase = "dusk";
+      label = "Entardecer";
+      icon = "🌇";
+      color = "#fb923c";
+      bonusDesc = "+10% Dano Fogo · +10% VEL & Vel. Ataque Ar";
+    }
+
+    const dawnFactor = hourWindowWeight(h, 5, 8, 0.7);
+    const dayFactor = hourWindowWeight(h, 8, 17, 0.75);
+    const duskFactor = hourWindowWeight(h, 17, 20, 0.7);
+    const nightFactor = hourWindowWeight(h, 20, 5, 0.75);
+
+    return {
+      day,
+      hoursFloat: h,
+      hour,
+      minute,
+      clockStr,
+      phase,
+      label,
+      icon,
+      color,
+      bonusDesc,
+      dawnFactor,
+      dayFactor,
+      duskFactor,
+      nightFactor
+    };
+  }
+
+  function playerHasElement(gemFx, el) {
+    if (!gemFx || !el) return false;
+    if (gemFx.weaponElement === el) return true;
+    if (gemFx.elemRes && (gemFx.elemRes[el] || 0) > 0) return true;
+    if (gemFx.looseGems && (gemFx.looseGems[el] || 0) > 0) return true;
+    if (Array.isArray(gemFx.combos)) {
+      return gemFx.combos.some((c) => c.core === el || c.dominant === el || c.catalyst === el);
+    }
+    return false;
+  }
 
   // Load saved progress from localStorage if available
   function saveProgress() {
@@ -215,6 +316,8 @@
       const payload = {
         maxUnlockedLevel: state.maxUnlockedLevel,
         selectedLevel: state.selectedLevel,
+        daysPlayed: state.daysPlayed || 1,
+        timeOfDayHours: typeof state.timeOfDayHours === "number" ? +state.timeOfDayHours.toFixed(4) : 8.0,
         idleFarmTarget: state.idleFarmTarget || "",
         idleFarmGemGoal: state.idleFarmGemGoal || 0,
         milestoneBossKills: state.milestoneBossKills,
@@ -244,6 +347,11 @@
       const p = JSON.parse(raw);
       if (p.maxUnlockedLevel) state.maxUnlockedLevel = p.maxUnlockedLevel;
       if (p.selectedLevel) state.selectedLevel = p.selectedLevel;
+      if (typeof p.daysPlayed === "number" && p.daysPlayed >= 1) state.daysPlayed = Math.floor(p.daysPlayed);
+      if (typeof p.timeOfDayHours === "number" && isFinite(p.timeOfDayHours)) {
+        state.timeOfDayHours = ((p.timeOfDayHours % 24) + 24) % 24;
+      }
+      state._lastCyclePhase = getDayCycleInfo().phase;
       if (typeof p.idleFarmTarget === "string") state.idleFarmTarget = p.idleFarmTarget;
       if (typeof p.idleFarmGemGoal === "number") state.idleFarmGemGoal = Math.max(0, Math.floor(p.idleFarmGemGoal));
       if (typeof p.milestoneBossKills === "number") state.milestoneBossKills = p.milestoneBossKills;
@@ -464,12 +572,18 @@
       + (hasGemCombo(gemFx, "accessory:forge_scalding_wind") ? 0.15 : 0)
       + (hasGemCombo(gemFx, "accessory:pure_hurricane") ? 0.24 : 0);
 
+    const cycle = getDayCycleInfo();
+    const hasAir = playerHasElement(gemFx, "air");
+    const nightAirBonus = (cycle.phase === "night" && hasAir) ? 0.10 : 0;
+
     const gemCrit = hyb.critBonus
+      + nightAirBonus
       + (hasGemCombo(gemFx, "weapon:pure_hurricane") ? 0.18 : 0)
       + (hasGemCombo(gemFx, "weapon:pure_inferno") ? 0.12 : 0)
       + (hasGemCombo(gemFx, "accessory:vapor_plasma_edge") ? 0.12 : 0);
 
     const gemMiss = hyb.missBonus
+      + nightAirBonus
       + (hasGemCombo(gemFx, "armor:pure_hurricane") ? 0.20 : 0)
       + (hasGemCombo(gemFx, "armor:storm_lightning") ? 0.12 : 0)
       + ((p.mistEvadeTimer || 0) > 0 ? 0.22 : 0)
@@ -620,8 +734,11 @@
     const bl = state.player.baseLevel;
     const gemFx = getActiveGemEffects();
     const hyb = getHybridGemBonuses(gemFx);
+    const cycle = getDayCycleInfo();
+    const nightXpBonus = (state.area === "dungeon" && cycle.phase === "night") ? 0.15 : 0;
     const xpMult = 1
       + hyb.xpBonus
+      + nightXpBonus
       + (hasGemCombo(gemFx, "accessory:pure_titan_bastion") ? 0.18 : 0)
       + (hasGemCombo(gemFx, "accessory:storm_living_root") ? 0.15 : 0);
     bl.xp += Math.round(amount * xpMult);
@@ -640,7 +757,36 @@
   }
 
   function addFloatText(x, y, text, color) {
-    state.floatingTexts.push({ x, y, text, color, life: 0.9, vy: -32 });
+    const str = String(text || "");
+    const isMajor = /CRÍTICO|NÍVEL|NV |BOSS|ÚNICO|FORJADO|TESOURO|MÍMICO|DIA |COMBO/i.test(str);
+    // Shift upward & spread horizontally away from the center of combat so sprites stay crisp and visible
+    const spreadX = (Math.random() - 0.5) * (isMajor ? 22 : 34);
+    let spawnX = Math.max(24, Math.min(ROOM_W - 24, x + spreadX));
+    let spawnY = y - (isMajor ? 18 : 13);
+    // Anti-stacking nudge so rapid hits / crits never pile on top of each other
+    for (let i = state.floatingTexts.length - 1; i >= Math.max(0, state.floatingTexts.length - 6); i--) {
+      const prev = state.floatingTexts[i];
+      if (Math.abs(prev.x - spawnX) < 34 && Math.abs(prev.y - spawnY) < 12) {
+        spawnY -= 11;
+        spawnX = Math.max(24, Math.min(ROOM_W - 24, spawnX + (spawnX >= x ? 8 : -8)));
+      }
+    }
+    spawnY = Math.max(14, spawnY);
+    if (state.floatingTexts.length >= 14) {
+      state.floatingTexts.shift();
+    }
+    const maxLife = isMajor ? 0.78 : 0.64;
+    state.floatingTexts.push({
+      x: spawnX,
+      y: spawnY,
+      vx: spreadX * 0.42,
+      vy: isMajor ? -34 : -30,
+      text: str,
+      color: color || "#f8fafc",
+      size: isMajor ? 12.5 : 10.5,
+      life: maxLife,
+      maxLife
+    });
   }
 
   function gainSkillXp(skillKey, amount) {
@@ -664,8 +810,11 @@
     const al = state.player.allocAttrs || { dex: 0 };
     const gemFx = getActiveGemEffects();
     const hyb = getHybridGemBonuses(gemFx);
+    const cycle = getDayCycleInfo();
     const lArm = (gemFx.looseByGroup && gemFx.looseByGroup.armor) || {};
+    const duskAirSpd = (cycle.phase === "dusk" && playerHasElement(gemFx, "air")) ? 0.10 : 0;
     const gemSpdMult = 1
+      + duskAirSpd
       + (hasGemCombo(gemFx, "armor:forge_scalding_wind") ? 0.18 : 0)
       + (hasGemCombo(gemFx, "armor:pure_hurricane") ? 0.28 : 0)
       + hyb.spdMult
@@ -679,7 +828,12 @@
     const baseDef = Math.floor((state.player.baseLevel.lv - 1) * 0.4);
     const al = state.player.allocAttrs || { con: 0 };
     const gemFx = getActiveGemEffects();
-    const defMult = hasGemCombo(gemFx, "accessory:forge_cinder_shell") ? 1.15 : 1.0;
+    const cycle = getDayCycleInfo();
+    let defMult = hasGemCombo(gemFx, "accessory:forge_cinder_shell") ? 1.15 : 1.0;
+    if (playerHasElement(gemFx, "earth")) {
+      if (cycle.phase === "day") defMult += 0.12;
+      else if (cycle.phase === "dawn") defMult += 0.10;
+    }
     const rawDef = (state.player.skills.defense.lv - 1) * 1.8 + baseDef + (al.con || 0) * 0.5 + getTotalArmorDef() + (wep ? wep.def : 0);
     return Math.round(rawDef * defMult);
   }
@@ -701,10 +855,17 @@
     }
     const gemFx = getActiveGemEffects();
     const hyb = getHybridGemBonuses(gemFx);
+    const cycle = getDayCycleInfo();
     const lWep = (gemFx.looseByGroup && gemFx.looseByGroup.weapon) || {};
     if (hasGemCombo(gemFx, "weapon:magma_obsidian_bark")) baseDmg += getPlayerDefense() * 0.40;
     if (hasGemCombo(gemFx, "accessory:pure_titan_bastion")) baseDmg += getPlayerDefense() * 0.25;
     let dmgMult = 1 + (lWep.fire || 0) * 0.04 + hyb.dmgMult;
+    if (gemFx.weaponElement === "fire") {
+      if (cycle.phase === "day") dmgMult += 0.15;
+      else if (cycle.phase === "dusk") dmgMult += 0.10;
+    } else if (gemFx.weaponElement === "water" && cycle.phase === "night") {
+      dmgMult += 0.15;
+    }
     if (hasGemCombo(gemFx, "weapon:forge_furnace")) dmgMult += 0.18;
     if (hasGemCombo(gemFx, "weapon:storm_living_root")) dmgMult += 0.12;
     if (hasGemCombo(gemFx, "weapon:vapor_plasma_edge")) dmgMult += 0.22;
@@ -1299,7 +1460,9 @@
         }
       }
       const alLuck = (state.player.allocAttrs && state.player.allocAttrs.luck) || 0;
+      const nightGoldBonus = getDayCycleInfo().phase === "night" ? 0.15 : 0;
       const goldMult = 1
+        + nightGoldBonus
         + getEnchantBonus("goldBonus")
         + alLuck * 0.01
         + hyb.goldBonus
@@ -1894,8 +2057,38 @@
     }
   }
 
+  let _clockSaveAccum = 0;
+  function advanceWorldClock(rawDt) {
+    if (!rawDt || rawDt <= 0) return;
+    // 1 hora do jogo = 1 minuto na vida real (60 segundos reais) => 1 dia completo = 24 minutos reais
+    state.timeOfDayHours = (typeof state.timeOfDayHours === "number" ? state.timeOfDayHours : 8.0) + (rawDt / 60);
+    if (state.timeOfDayHours >= 24) {
+      state.timeOfDayHours -= 24;
+      state.daysPlayed = Math.max(1, Math.floor(state.daysPlayed || 1)) + 1;
+      addFloatText(state.player.x, state.player.y - 48, `DIA ${state.daysPlayed}!`, "#fde047");
+      state.lastNotice = `Um novo dia começou! Dias jogados: Dia ${state.daysPlayed}.`;
+      saveProgress();
+    }
+    const curInfo = getDayCycleInfo();
+    if (state._lastCyclePhase && state._lastCyclePhase !== curInfo.phase) {
+      state._lastCyclePhase = curInfo.phase;
+      addFloatText(state.player.x, state.player.y - 42, `${curInfo.icon} ${curInfo.label.toUpperCase()}!`, curInfo.color);
+      state.lastNotice = `${curInfo.icon} ${curInfo.label} (${curInfo.clockStr}) — ${curInfo.bonusDesc}`;
+      saveProgress();
+    } else if (!state._lastCyclePhase) {
+      state._lastCyclePhase = curInfo.phase;
+    }
+    _clockSaveAccum += rawDt;
+    if (_clockSaveAccum >= 30) {
+      _clockSaveAccum = 0;
+      saveProgress();
+    }
+  }
+
   function stepSimulation(rawDt) {
     if (state.scene !== "play" || state.paused || state.modal) return;
+
+    advanceWorldClock(rawDt);
 
     const mult = (state.idleMode && state.area === "dungeon") ? state.idleSpeed : 1;
     const steps = mult;
@@ -1926,11 +2119,22 @@
     const isRanged = !!opts.isRanged;
     const isBossHit = !!(opts.isBoss || (attacker && attacker.isBoss));
     const el = opts.element || (attacker && attacker.element) || "earth";
-    const rawAtk = Math.round((opts.dmg || 8) * ((attacker && (attacker.weakenTimer || 0) > 0) ? 0.85 : 1.0));
+    const cycleDef = getDayCycleInfo();
+    let cycleMonsterMult = 1.0;
+    if (cycleDef.phase === "night") {
+      cycleMonsterMult += 0.10;
+      if (el === "water") cycleMonsterMult += 0.05;
+    } else if (cycleDef.phase === "day" && el === "fire") {
+      cycleMonsterMult += 0.10;
+    }
+    const rawAtk = Math.round((opts.dmg || 8) * cycleMonsterMult * ((attacker && (attacker.weakenTimer || 0) > 0) ? 0.85 : 1.0));
 
     // 1. Base Defense + Elemental Resistance (50% of monster damage is elemental!)
     let reduced = Math.max(1, rawAtk - getPlayerDefense());
-    const elRes = (gemFxDef.elemRes && gemFxDef.elemRes[el]) || 0;
+    let elRes = (gemFxDef.elemRes && gemFxDef.elemRes[el]) || 0;
+    if (el === "earth" && cycleDef.phase === "day" && playerHasElement(gemFxDef, "earth")) {
+      elRes = Math.min(0.68, elRes + 0.08);
+    }
     if (elRes > 0) {
       reduced = Math.max(1, Math.round(reduced * (1 - elRes * 0.65)));
     }
@@ -2090,23 +2294,27 @@
     simTime += dt;
     const p = state.player;
 
-    // Passive MP & HP regeneration + Armor/Accessory Gem Combos
+    // Passive MP & HP regeneration + Armor/Accessory Gem Combos + Day/Night Water affinity
     const _gemFxRegen = getActiveGemEffects();
     const _hybRegen = getHybridGemBonuses(_gemFxRegen);
+    const _cycleRegen = getDayCycleInfo();
+    const _hasWater = playerHasElement(_gemFxRegen, "water");
+    const _waterCycleMult = _hasWater ? (_cycleRegen.phase === "night" ? 1.15 : _cycleRegen.phase === "dawn" ? 1.10 : 1.0) : 1.0;
     const _lAcc = (_gemFxRegen.looseByGroup && _gemFxRegen.looseByGroup.accessory) || {};
     const _alWis = (state.player.allocAttrs && state.player.allocAttrs.wis) || 0;
-    const mpRegen = (state.area === "town" ? 12 : 2.8)
+    const mpRegen = ((state.area === "town" ? 12 : 2.8)
       + _alWis * 0.15
       + _hybRegen.mpRegen
       + (_lAcc.water || 0) * 0.8
       + (hasGemCombo(_gemFxRegen, "accessory:storm_living_root") ? 1.8 : 0)
-      + (hasGemCombo(_gemFxRegen, "accessory:pure_abyssal_spring") ? 3.8 : 0);
+      + (hasGemCombo(_gemFxRegen, "accessory:pure_abyssal_spring") ? 3.8 : 0)) * _waterCycleMult;
     if (p.mp < p.maxMp) p.mp = Math.min(p.maxMp, p.mp + mpRegen * dt);
 
-    let hpRegenPct = _hybRegen.hpRegenPct
+    let hpRegenPct = (_hybRegen.hpRegenPct
+      + (_hasWater && _cycleRegen.phase === "night" ? 0.006 : _hasWater && _cycleRegen.phase === "dawn" ? 0.004 : 0)
       + (hasGemCombo(_gemFxRegen, "armor:storm_living_root") ? 0.020 : 0)
       + (hasGemCombo(_gemFxRegen, "armor:pure_abyssal_spring") ? 0.025 : 0)
-      + ((p.rainRegenTimer || 0) > 0 ? 0.018 : 0);
+      + ((p.rainRegenTimer || 0) > 0 ? 0.018 : 0)) * _waterCycleMult;
     if (hpRegenPct > 0 && p.hp > 0 && p.hp < p.maxHp) {
       p.hp = Math.min(p.maxHp, p.hp + p.maxHp * hpRegenPct * dt);
     }
@@ -2158,7 +2366,8 @@
 
     if (p.atkTimer > 0) {
       const _lWep = (_gemFxRegen.looseByGroup && _gemFxRegen.looseByGroup.weapon) || {};
-      let atkRate = 1.0 + _hybRegen.atkRate + (_lWep.air || 0) * 0.04;
+      const _duskAirAtk = (_cycleRegen.phase === "dusk" && playerHasElement(_gemFxRegen, "air")) ? 0.10 : 0;
+      let atkRate = 1.0 + _hybRegen.atkRate + _duskAirAtk + (_lWep.air || 0) * 0.04;
       if (hasGemCombo(_gemFxRegen, "weapon:forge_scalding_wind")) atkRate += 0.20;
       if (hasGemCombo(_gemFxRegen, "weapon:pure_hurricane")) atkRate += 0.25;
       if (hasClassPassive("arc_falcon_gloves")) atkRate += 0.12;
@@ -2283,7 +2492,9 @@
     };
 
     if (state.area === "town") {
-      cleansePlayerDebuffs();
+      if ((p.stunTimer || 0) > 0 || (p.slowTimer || 0) > 0 || (p.burnTimer || 0) > 0 || (p.poisonTimer || 0) > 0) {
+        cleansePlayerDebuffs();
+      }
       // Corner-sliding assist toward town exits so player never snags on door edges
       if (state.townRoom === "plaza") {
         if (p.x <= margin + 10 && p.vx < -20) slideToDoor("y", midY);
@@ -2697,6 +2908,7 @@
     }
     for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
       const ft = state.floatingTexts[i];
+      if (ft.vx) ft.x += ft.vx * dt;
       ft.y += ft.vy * dt;
       ft.life -= dt;
       if (ft.life <= 0) state.floatingTexts.splice(i, 1);
@@ -2884,7 +3096,10 @@
       }
     }
 
-    // Light Scattering, Soft Atmospheric Particles & Volumetric Light (clipped cleanly to room)
+    // Day/Night Cycle Scenery, Cloud Shadows, Sunbeams, Fireflies & Light Scattering (clipped cleanly to room)
+    const cycleVis = getDayCycleInfo();
+    const sunVisFactor = Math.max(0, Math.min(1, cycleVis.dayFactor + cycleVis.dawnFactor * 0.55 + cycleVis.duskFactor * 0.55));
+    const nightGlowMult = 1 + cycleVis.nightFactor * 0.55 + cycleVis.duskFactor * 0.30;
     let renderEnv = "town";
     if (state.area === "town") {
       renderEnv = state.townRoom === "forge" ? "forge" : "town";
@@ -2892,60 +3107,122 @@
       const curR = state.dungeon.rooms.get(state.dungeon.currentKey);
       renderEnv = curR && curR.type === "boss" ? "boss" : curR && (curR.type === "chest" || curR.type === "treasure") ? "chest" : "dungeon";
     }
-    if (window.RenderFX && window.RenderFX.enabled !== false) {
+    if (window.RenderFX) {
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 0, roomW, roomH);
       ctx.clip();
 
-      const lights = [];
-      if (state.area === "town") {
-        if (state.townRoom === "plaza") {
-          lights.push({ x: state.townPortal.x, y: state.townPortal.y, r: 78, rgb: "147, 112, 255", alpha: 0.28, flicker: 5, speed: 4 });
-          lights.push({ x: 198, y: 296, r: 74, rgb: "255, 168, 76", alpha: 0.26, flicker: 6, speed: 9 });
-        } else if (state.townRoom === "train") {
-          lights.push({ x: 260, y: 115, r: 82, rgb: "255, 224, 150", alpha: 0.20, flicker: 3, speed: 4 });
-          lights.push({ x: 165, y: 195, r: 52, rgb: "255, 210, 140", alpha: 0.14, flicker: 2, speed: 5 });
-          lights.push({ x: 355, y: 195, r: 52, rgb: "147, 197, 253", alpha: 0.14, flicker: 2, speed: 5 });
-        } else if (state.townRoom === "market") {
-          lights.push({ x: 155, y: 138, r: 74, rgb: "255, 172, 110", alpha: 0.24, flicker: 4, speed: 6 });
-          lights.push({ x: 385, y: 138, r: 74, rgb: "160, 205, 255", alpha: 0.22, flicker: 4, speed: 6 });
-        } else if (state.townRoom === "forge") {
-          lights.push({ x: 192, y: 194, r: 96, rgb: "255, 150, 65", alpha: 0.32, flicker: 7, speed: 9 });
-          lights.push({ x: 270, y: 195, r: 54, rgb: "255, 210, 120", alpha: 0.18, flicker: 3, speed: 5 });
-        }
-      } else if (state.dungeon) {
-        const curR = state.dungeon.rooms.get(state.dungeon.currentKey);
-        lights.push({ x: 150, y: 40, r: 76, rgb: "255, 162, 72", alpha: 0.24, flicker: 5, speed: 8 });
-        lights.push({ x: roomW - 150, y: 40, r: 76, rgb: "255, 162, 72", alpha: 0.24, flicker: 5, speed: 8 });
-        if (curR && curR.chest && !curR.chest.opened) {
-          lights.push({ x: curR.chest.x, y: curR.chest.y, r: 64, rgb: "255, 215, 90", alpha: 0.26, flicker: 4, speed: 5 });
-        }
+      // 1. Drifting cloud shadows across Town during daytime
+      if (state.area === "town" && window.RenderFX.drawCloudShadows) {
+        window.RenderFX.drawCloudShadows(ctx, roomW, roomH, simTime, sunVisFactor);
       }
-      for (const pr of state.projectiles) {
-        if (pr.kind !== "arrow") {
-          lights.push({ x: pr.x, y: pr.y, r: 34, rgb: pr.kind === "boss_orb" ? "216, 80, 240" : "96, 200, 255", alpha: 0.30, flicker: 0 });
-        }
+
+      // 2. Smooth Day / Dawn / Dusk / Night ambient tint
+      if (window.RenderFX.drawDayNightAtmosphere) {
+        window.RenderFX.drawDayNightAtmosphere(ctx, roomW, roomH, cycleVis, state.area === "dungeon");
       }
-      window.RenderFX.drawLightScatter(ctx, lights, simTime);
-      window.RenderFX.drawSoftParticles(ctx, renderEnv, roomW, roomH, 1 / 60);
-      window.RenderFX.drawVolumetricLight(ctx, roomW, roomH, renderEnv, simTime);
+
+      // 3. Point lights (campfires, torches, house windows, portal) glow warmer & brighter at Dusk/Night!
+      if (window.RenderFX.enabled !== false) {
+        const lights = [];
+        if (state.area === "town") {
+          if (state.townRoom === "plaza") {
+            lights.push({ x: state.townPortal.x, y: state.townPortal.y, r: Math.round(78 * nightGlowMult), rgb: "147, 112, 255", alpha: 0.24 * nightGlowMult, flicker: 5, speed: 4 });
+            lights.push({ x: 198, y: 296, r: Math.round(76 * nightGlowMult), rgb: "255, 168, 76", alpha: 0.24 * nightGlowMult, flicker: 6, speed: 9 });
+            if (cycleVis.nightFactor > 0.1 || cycleVis.duskFactor > 0.2) {
+              lights.push({ x: 204, y: 38, r: 58, rgb: "255, 176, 84", alpha: 0.26 * (cycleVis.nightFactor + cycleVis.duskFactor * 0.6), flicker: 5, speed: 8 });
+              lights.push({ x: 336, y: 38, r: 58, rgb: "255, 176, 84", alpha: 0.26 * (cycleVis.nightFactor + cycleVis.duskFactor * 0.6), flicker: 5, speed: 8 });
+            }
+          } else if (state.townRoom === "train") {
+            lights.push({ x: 260, y: 115, r: Math.round(82 * nightGlowMult), rgb: "255, 224, 150", alpha: 0.18 * nightGlowMult, flicker: 3, speed: 4 });
+            lights.push({ x: 165, y: 195, r: 54, rgb: "255, 210, 140", alpha: 0.13 * nightGlowMult, flicker: 2, speed: 5 });
+            lights.push({ x: 355, y: 195, r: 54, rgb: "147, 197, 253", alpha: 0.13 * nightGlowMult, flicker: 2, speed: 5 });
+          } else if (state.townRoom === "market") {
+            lights.push({ x: 155, y: 138, r: Math.round(74 * nightGlowMult), rgb: "255, 172, 110", alpha: 0.22 * nightGlowMult, flicker: 4, speed: 6 });
+            lights.push({ x: 385, y: 138, r: Math.round(74 * nightGlowMult), rgb: "160, 205, 255", alpha: 0.20 * nightGlowMult, flicker: 4, speed: 6 });
+            if (cycleVis.nightFactor > 0.1 || cycleVis.duskFactor > 0.2) {
+              lights.push({ x: 155, y: 78, r: 62, rgb: "255, 204, 115", alpha: 0.28 * (cycleVis.nightFactor + cycleVis.duskFactor * 0.5), flicker: 2, speed: 3 });
+              lights.push({ x: 385, y: 78, r: 62, rgb: "255, 204, 115", alpha: 0.28 * (cycleVis.nightFactor + cycleVis.duskFactor * 0.5), flicker: 2, speed: 3 });
+            }
+          } else if (state.townRoom === "forge") {
+            lights.push({ x: 192, y: 194, r: Math.round(96 * nightGlowMult), rgb: "255, 150, 65", alpha: 0.28 * nightGlowMult, flicker: 7, speed: 9 });
+            lights.push({ x: 270, y: 195, r: 58, rgb: "255, 210, 120", alpha: 0.18 * nightGlowMult, flicker: 3, speed: 5 });
+            if (cycleVis.nightFactor > 0.1 || cycleVis.duskFactor > 0.2) {
+              lights.push({ x: 270, y: 74, r: 64, rgb: "255, 198, 112", alpha: 0.28 * (cycleVis.nightFactor + cycleVis.duskFactor * 0.5), flicker: 2, speed: 3 });
+            }
+          }
+        } else if (state.dungeon) {
+          const curR = state.dungeon.rooms.get(state.dungeon.currentKey);
+          lights.push({ x: 150, y: 40, r: 76, rgb: "255, 162, 72", alpha: 0.24, flicker: 5, speed: 8 });
+          lights.push({ x: roomW - 150, y: 40, r: 76, rgb: "255, 162, 72", alpha: 0.24, flicker: 5, speed: 8 });
+          if (curR && curR.chest && !curR.chest.opened) {
+            lights.push({ x: curR.chest.x, y: curR.chest.y, r: 64, rgb: "255, 215, 90", alpha: 0.26, flicker: 4, speed: 5 });
+          }
+        }
+        for (const pr of state.projectiles) {
+          if (pr.kind !== "arrow" && pr.kind !== "monster_arrow") {
+            lights.push({ x: pr.x, y: pr.y, r: 34, rgb: pr.kind === "boss_orb" ? "216, 80, 240" : "96, 200, 255", alpha: 0.30, flicker: 0 });
+          }
+        }
+        window.RenderFX.drawLightScatter(ctx, lights, simTime);
+        window.RenderFX.drawSoftParticles(ctx, renderEnv, roomW, roomH, 1 / 60);
+      }
+
+      // 4. Drifting sunbeams during the Day (and soft volumetric rays in Dungeon)
+      window.RenderFX.drawVolumetricLight(ctx, roomW, roomH, renderEnv, simTime, cycleVis);
+
+      // 5. Bioluminescent Fireflies floating across Town at Night (PixelFX renders authentic pixel-art fireflies when active)
+      if (state.area === "town" && !(window.PixelFX && window.PixelFX.setSceneState) && window.RenderFX.drawTownFireflies) {
+        window.RenderFX.drawTownFireflies(ctx, roomW, roomH, simTime, 1 / 60, cycleVis.nightFactor + cycleVis.duskFactor * 0.25);
+      }
+
       ctx.restore();
     }
 
-    // Floating texts
-    ctx.font = "bold 20px monospace";
+    // Compact, offset, non-intrusive combat floating texts
+    ctx.save();
     ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
     for (const ft of state.floatingTexts) {
-      ctx.fillStyle = "rgba(0,0,0,0.75)";
-      ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+      const ml = ft.maxLife || 0.68;
+      const alpha = Math.max(0, Math.min(1, (ft.life / ml) * 1.75));
+      const sz = ft.size || 11;
+      ctx.globalAlpha = alpha * 0.94;
+      ctx.font = `800 ${sz}px 'Segoe UI', Tahoma, monospace`;
+      const rx = Math.round(ft.x);
+      const ry = Math.round(ft.y);
+      ctx.lineWidth = 2.4;
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "rgba(7, 9, 14, 0.88)";
+      ctx.strokeText(ft.text, rx, ry);
       ctx.fillStyle = ft.color;
-      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.fillText(ft.text, rx, ry);
     }
+    ctx.restore();
 
     ctx.restore();
 
     if (window.PixelFX) {
+      if (window.PixelFX.setSceneState) {
+        const curRoom = (state.area === "dungeon" && state.dungeon) ? state.dungeon.rooms.get(state.dungeon.currentKey) : null;
+        const unopenedChest = curRoom && curRoom.chest && !curRoom.chest.opened ? curRoom.chest : null;
+        window.PixelFX.setSceneState({
+          enabled: !window.RenderFX || window.RenderFX.enabled !== false,
+          area: state.area,
+          townRoom: state.townRoom,
+          simTime,
+          roomOx: offsetX,
+          roomOy: offsetY,
+          roomW,
+          roomH,
+          portalX: state.townPortal ? state.townPortal.x : 270,
+          portalY: state.townPortal ? state.townPortal.y : 175,
+          chestX: unopenedChest ? unopenedChest.x : 0,
+          chestY: unopenedChest ? unopenedChest.y : 0,
+          cycle: cycleVis
+        });
+      }
       window.PixelFX.draw(ctx, VIEW_W, VIEW_H);
     }
 
@@ -2954,10 +3231,10 @@
       window.RenderFX.applyColorGrading(ctx, VIEW_W, VIEW_H, renderEnv);
     }
 
-    // Minimap in dungeon OR town
+    // Minimap in dungeon OR town (rendered into dedicated non-overlapping HUD canvas when available)
     if (state.area === "dungeon" && state.dungeon) {
       renderMinimap();
-      if (state.dungeon.level === 1) {
+      if (state.dungeon.level === 1 && !document.getElementById("hudTacticalTop")) {
         const curRoom = state.dungeon.rooms.get(state.dungeon.currentKey);
         renderTutorialBanner(getTutorialHint(state.dungeon, curRoom));
       }
@@ -3033,7 +3310,8 @@
     const lineH = fontSize + 5;
     const bh = lines.length * lineH + 12;
     const bx = Math.round(safeLeft + (safeWidth - bw) / 2);
-    const by = isNarrow ? 136 : 12;
+    const isLandscapeMobile = VIEW_H <= 460 && VIEW_W >= 560;
+    const by = isNarrow ? 168 : (isLandscapeMobile ? 44 : 12);
     ctx.fillStyle = "rgba(20, 16, 28, 0.84)";
     ctx.fillRect(bx, by, bw, bh);
     ctx.strokeStyle = "#f59e0b";
@@ -3056,28 +3334,41 @@
       { id: "market", gx: 0, gy: -1, col: "#059669", label: "Lojas" },
       { id: "forge", gx: 1, gy: 0, col: "#dc2626", label: "Forja" }
     ];
-    ctx.save();
-    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
-    ctx.fillRect(VIEW_W - 155, 12, 143, 88);
-    ctx.strokeStyle = "#334155";
-    ctx.strokeRect(VIEW_W - 155, 12, 143, 88);
-    ctx.font = "11px monospace";
-    ctx.textAlign = "center";
-    const cx = VIEW_W - 92, cy = 62;
+    const mmEl = document.getElementById("minimapCanvas");
+    const mctx = mmEl ? mmEl.getContext("2d") : ctx;
+    const mw = mmEl ? mmEl.width : 143;
+    const mh = mmEl ? mmEl.height : 88;
+    const ox = mmEl ? 0 : (VIEW_W - 155);
+    const oy = mmEl ? 0 : 12;
+
+    mctx.save();
+    if (mmEl) mctx.clearRect(0, 0, mw, mh);
+    mctx.fillStyle = "rgba(15, 23, 42, 0.90)";
+    mctx.fillRect(ox, oy, mw, mh);
+    mctx.strokeStyle = "#475569";
+    mctx.lineWidth = 1;
+    mctx.strokeRect(ox + 0.5, oy + 0.5, mw - 1, mh - 1);
+    mctx.fillStyle = "#cbd5e1";
+    mctx.font = "bold 9.5px monospace";
+    mctx.textAlign = "left";
+    mctx.fillText("Mapa da Cidade", ox + 6, oy + 12);
+    mctx.font = "10.5px monospace";
+    mctx.textAlign = "center";
+    const cx = ox + Math.round(mw * 0.5), cy = oy + Math.round(mh * 0.62);
     for (const r of rooms) {
       const rx = cx + r.gx * 34;
-      const ry = cy + r.gy * 26;
-      ctx.fillStyle = r.col;
-      ctx.fillRect(rx - 14, ry - 9, 28, 18);
+      const ry = cy + r.gy * 25;
+      mctx.fillStyle = r.col;
+      mctx.fillRect(rx - 15, ry - 9, 30, 18);
       if (state.townRoom === r.id) {
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(rx - 14, ry - 9, 28, 18);
+        mctx.strokeStyle = "#ffffff";
+        mctx.lineWidth = 2;
+        mctx.strokeRect(rx - 15, ry - 9, 30, 18);
       }
-      ctx.fillStyle = "#f8fafc";
-      ctx.fillText(r.label, rx, ry + 3);
+      mctx.fillStyle = "#f8fafc";
+      mctx.fillText(r.label, rx, ry + 3);
     }
-    ctx.restore();
+    mctx.restore();
   }
 
   function renderTown(w, h) {
@@ -3691,47 +3982,54 @@
   function renderMinimap() {
     const d = state.dungeon;
     const biome = d.biome || (window.DungeonGen.getBiomeForLevel ? window.DungeonGen.getBiomeForLevel(d.level) : null);
-    const baseX = VIEW_W - 110;
-    const baseY = 74;
-    const cell = 14;
+    const mmEl = document.getElementById("minimapCanvas");
+    const mctx = mmEl ? mmEl.getContext("2d") : ctx;
+    const mw = mmEl ? mmEl.width : 173;
+    const mh = mmEl ? mmEl.height : 122;
+    const ox = mmEl ? 0 : (VIEW_W - 185);
+    const oy = mmEl ? 0 : 12;
+    const baseX = ox + Math.round(mw * 0.45);
+    const baseY = oy + Math.round(mh * 0.52);
+    const cell = 13;
     const cur = d.rooms.get(d.currentKey);
 
-    ctx.save();
-    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
-    ctx.fillRect(VIEW_W - 185, 12, 173, 122);
-    ctx.strokeStyle = (biome && biome.accent) ? biome.accent : "#334155";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(VIEW_W - 185, 12, 173, 122);
+    mctx.save();
+    if (mmEl) mctx.clearRect(0, 0, mw, mh);
+    mctx.fillStyle = "rgba(15, 23, 42, 0.90)";
+    mctx.fillRect(ox, oy, mw, mh);
+    mctx.strokeStyle = (biome && biome.accent) ? biome.accent : "#334155";
+    mctx.lineWidth = 1;
+    mctx.strokeRect(ox + 0.5, oy + 0.5, mw - 1, mh - 1);
 
     if (biome) {
-      ctx.fillStyle = biome.accent || "#e2e8f0";
-      ctx.font = "bold 10px monospace";
-      ctx.textAlign = "left";
+      mctx.fillStyle = biome.accent || "#e2e8f0";
+      mctx.font = "bold 9.5px monospace";
+      mctx.textAlign = "left";
       const header = `Nv ${d.level} · ${biome.name}`;
-      const maxChars = 25;
-      ctx.fillText(header.length > maxChars ? header.slice(0, maxChars - 1) + "…" : header, VIEW_W - 178, 25);
+      const maxChars = 23;
+      mctx.fillText(header.length > maxChars ? header.slice(0, maxChars - 1) + "…" : header, ox + 6, oy + 13);
     }
 
     for (const r of d.rooms.values()) {
       const rx = baseX + (r.gx - cur.gx) * (cell + 3);
       const ry = baseY + (r.gy - cur.gy) * (cell + 3);
-      if (rx < VIEW_W - 180 || rx > VIEW_W - 22 || ry < 32 || ry > 118) continue;
+      if (rx < ox + 4 || rx > ox + mw - cell - 4 || ry < oy + 18 || ry > oy + mh - cell - 4) continue;
 
-      if (r.type === "boss") ctx.fillStyle = "#dc2626";
-      else if (r.type === "stairs") ctx.fillStyle = "#10b981";
-      else if (r.type === "chest") ctx.fillStyle = r.lockedByBoss ? "#78350f" : "#eab308";
-      else if (r.type === "treasure") ctx.fillStyle = "#06b6d4";
-      else if (r.visited) ctx.fillStyle = "#3b82f6";
-      else ctx.fillStyle = "#334155";
+      if (r.type === "boss") mctx.fillStyle = "#dc2626";
+      else if (r.type === "stairs") mctx.fillStyle = "#10b981";
+      else if (r.type === "chest") mctx.fillStyle = r.lockedByBoss ? "#78350f" : "#eab308";
+      else if (r.type === "treasure") mctx.fillStyle = "#06b6d4";
+      else if (r.visited) mctx.fillStyle = "#3b82f6";
+      else mctx.fillStyle = "#334155";
 
-      ctx.fillRect(rx, ry, cell, cell);
+      mctx.fillRect(rx, ry, cell, cell);
       if (`${r.gx},${r.gy}` === d.currentKey) {
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(rx, ry, cell, cell);
+        mctx.strokeStyle = "#ffffff";
+        mctx.lineWidth = 2;
+        mctx.strokeRect(rx, ry, cell, cell);
       }
     }
-    ctx.restore();
+    mctx.restore();
   }
 
   function renderFiguresScene() {
@@ -4074,6 +4372,55 @@
     getPlayerDamage,
     getPlayerDefense,
     getPlayerAttrs,
+    getDayCycleInfo,
+    getTacticalHudData() {
+      if (state.area === "dungeon" && state.dungeon) {
+        const d = state.dungeon;
+        const biome = d.biome || (window.DungeonGen && window.DungeonGen.getBiomeForLevel ? window.DungeonGen.getBiomeForLevel(d.level) : null);
+        let clearedCount = 0;
+        let totalCount = 0;
+        let monstersInRoom = 0;
+        const curRoom = d.rooms.get(d.currentKey);
+        if (curRoom && curRoom.monsters) {
+          monstersInRoom = curRoom.monsters.filter((m) => !m.dead).length;
+        }
+        for (const r of d.rooms.values()) {
+          if (r.type === "chest") continue;
+          totalCount++;
+          if (r.cleared) clearedCount++;
+        }
+        const bId = biome ? biome.id : "crypt";
+        const nativeEl = window.GemSystem && window.GemSystem.getBiomeNativeElement ? window.GemSystem.getBiomeNativeElement(bId) : null;
+        // Element that deals +25% to nativeEl (Water > Fire > Air > Earth > Water)
+        const counterMap = { fire: "water", air: "fire", earth: "air", water: "earth" };
+        const counterEl = nativeEl ? counterMap[nativeEl] : null;
+        const hint = d.level === 1 ? getTutorialHint(d, curRoom) : null;
+        return {
+          inDungeon: true,
+          level: d.level,
+          floor: d.floor,
+          maxFloors: d.maxFloors || 3,
+          clearedCount,
+          totalCount,
+          monstersInRoom,
+          bossDefeated: !!d.bossDefeated,
+          chestOpened: !!d.chestOpened,
+          biomeName: biome ? biome.name : "Masmorra",
+          biomeAccent: biome ? biome.accent : "#cbd5e1",
+          nativeEl,
+          counterEl,
+          runGold: state.runGold || 0,
+          runLootCount: (state.runLoot && state.runLoot.length) || 0,
+          keys: state.dungeonKeys || 0,
+          tutorialHint: hint
+        };
+      }
+      return {
+        inDungeon: false,
+        townRoom: state.townRoom || "plaza",
+        lastNotice: state.lastNotice || ""
+      };
+    },
     allocateAttr,
     resetAttrs,
     canEquipItem,
@@ -4410,6 +4757,7 @@
       if (swaps > 0) playSfx("levelup");
       return swaps;
     },
+    markViewportDirty,
     triggerDash,
     getPlayerSpeed,
     setTouchMove(x, y) { touchMove.x = x; touchMove.y = y; },
@@ -4467,12 +4815,16 @@
 
   let lastTs = performance.now();
   function loop(ts) {
-    const dt = Math.min(0.05, (ts - lastTs) / 1000);
-    lastTs = ts;
-    syncEnvironmentMusic();
-    window.game.step(dt);
-    if (window.updateHUD) window.updateHUD();
     requestAnimationFrame(loop);
+    const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
+    lastTs = ts;
+    try {
+      syncEnvironmentMusic();
+      window.game.step(dt);
+      if (window.updateHUD) window.updateHUD(ts);
+    } catch (err) {
+      console.error("[Dungeon Decent loop error]", err);
+    }
   }
   requestAnimationFrame(loop);
 })();
