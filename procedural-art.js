@@ -373,8 +373,9 @@
     ctx.restore();
   }
 
-  // ========== Rarity & Element Gear Palette System (Cached) ==========
+  // ========== Semantic Name-Theme + Rarity + Element Gear Palette System ==========
   const _gearPalCache = new Map();
+  const _iconUrlCache = new Map();
   const ELEM_ACCENTS = {
     fire: "#f97316",
     water: "#38bdf8",
@@ -389,28 +390,76 @@
     unique:   { outline: "#090d16", shadow: "#334155", base: "#1e293b", hi: "#fbbf24" }
   };
 
+  function normalizeItemName(name) {
+    return String(name || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+  }
+
+  function parseItemTheme(item) {
+    const n = normalizeItemName(item && item.name);
+    if (!n) return null;
+    if (/(fogo|brasa|pira|cataclisma|magma|lava|sol|solar|flamejante)/.test(n)) {
+      return { id: "fire", shape: "flame", outline: "#431407", shadow: "#b91c1c", base: "#f97316", hi: "#fde047" };
+    }
+    if (/(gelo|glacial|geada|cristal|safira|mare|abissal|agua|lagrima)/.test(n)) {
+      return { id: "ice", shape: "crystal", outline: "#082f49", shadow: "#0284c7", base: "#38bdf8", hi: "#e0f2fe" };
+    }
+    if (/(demoniac|sangue|sanguinar|rubi|corrosiv|espinhos|berserker)/.test(n)) {
+      return { id: "demon", shape: "demon", outline: "#2d0710", shadow: "#881337", base: "#e11d48", hi: "#fda4af" };
+    }
+    if (/(obsidiana|basalto|cinza|vulcanica|sombra|vazio|fantasma|eclipse|noite)/.test(n)) {
+      return { id: "shadow", shape: "obsidian", outline: "#090d16", shadow: "#1e1b4b", base: "#334155", hi: "#c084fc" };
+    }
+    if (/(real|soberan|coroa|guardiao|cidadela|ouro|dourado)/.test(n)) {
+      return { id: "royal", shape: "royal", outline: "#172554", shadow: "#1d4ed8", base: "#eab308", hi: "#fef9c3" };
+    }
+    if (/(elfic|bosque|natureza|pantano|veneno|raiz|seiva)/.test(n)) {
+      return { id: "nature", shape: "leaf", outline: "#052e16", shadow: "#15803d", base: "#65a30d", hi: "#bef264" };
+    }
+    if (/(tempestade|vendaval|relampago|falcao|vento|trov)/.test(n)) {
+      return { id: "storm", shape: "wing", outline: "#1e293b", shadow: "#64748b", base: "#93c5fd", hi: "#f5f3ff" };
+    }
+    if (/(couro|carvalho|madeira)/.test(n)) {
+      return { id: "wood_leather", shape: "rustic", outline: "#271409", shadow: "#5c3317", base: "#92400e", hi: "#d97706" };
+    }
+    if (/(bronze)/.test(n)) {
+      return { id: "bronze", shape: "rustic", outline: "#291408", shadow: "#7c2d12", base: "#b45309", hi: "#fdba74" };
+    }
+    if (/(ferro|aco|simples|inicial)/.test(n)) {
+      return { id: "steel", shape: "rustic", outline: "#0f172a", shadow: "#475569", base: "#64748b", hi: "#cbd5e1" };
+    }
+    return null;
+  }
+
   function getGearPalette(item, fallbackPalette) {
     if (!item) return fallbackPalette;
     const rar = item.rarity || "common";
     const broken = typeof item.dur === "number" && item.dur === 0;
     const gems = Array.isArray(item.gems) ? item.gems.filter(Boolean) : [];
     const el = item.nativeElement || gems[0] || "";
-    const key = `${item.id || "x"}|${rar}|${broken ? 1 : 0}|${el}`;
+    const key = `${item.id || "x"}|${item.name || ""}|${rar}|${broken ? 1 : 0}|${gems.join(",")}`;
     if (_gearPalCache.has(key)) return _gearPalCache.get(key);
 
-    const ramp = RARITY_RAMPS[rar] || fallbackPalette || RARITY_RAMPS.common;
+    const theme = parseItemTheme(item);
+    const rarRamp = RARITY_RAMPS[rar] || fallbackPalette || RARITY_RAMPS.common;
+    // Priority: Name Theme -> Rarity finish -> Element/Gems -> Durability 0
+    const baseRamp = theme || rarRamp;
     const out = broken
-      ? { outline: "#181c24", shadow: "#383e4a", base: "#525a68", hi: "#7c8596", accent: null, broken: true, rarity: rar }
+      ? { outline: "#181c24", shadow: "#383e4a", base: "#525a68", hi: "#7c8596", accent: null, shape: theme ? theme.shape : "rustic", themeId: theme ? theme.id : null, broken: true, rarity: rar }
       : {
-          outline: ramp.outline,
-          shadow: ramp.shadow,
-          base: ramp.base,
-          hi: ramp.hi,
-          accent: ELEM_ACCENTS[el] || null,
+          outline: baseRamp.outline,
+          shadow: baseRamp.shadow,
+          base: baseRamp.base,
+          hi: rar === "unique" && theme && theme.id !== "ice" && theme.id !== "fire" ? "#fbbf24" : baseRamp.hi,
+          accent: ELEM_ACCENTS[el] || (rar === "unique" ? "#fbbf24" : null),
+          shape: theme ? theme.shape : "rustic",
+          themeId: theme ? theme.id : null,
           broken: false,
           rarity: rar
         };
-    if (_gearPalCache.size > 128) _gearPalCache.clear();
+    if (_gearPalCache.size > 256) _gearPalCache.clear();
     _gearPalCache.set(key, out);
     return out;
   }
@@ -711,8 +760,22 @@
       g.rotate(swAng);
       g.fillStyle = "#78350f"; g.fillRect(-1, -1, 3, 4);
       g.fillStyle = pWeapon.rarity === "unique" ? "#fbbf24" : pWeapon.hi; g.fillRect(-3, -2, 7, 2);
-      const bladeW = pWeapon.rarity === "unique" || pWeapon.rarity === "epic" ? 2.2 : 1.5;
+      if (pWeapon.shape === "demon") {
+        // Winged aggressive crossguard
+        drawPoly(g, [[-4, -2], [-2, -4], [2, -4], [4, -2]], pWeapon.hi);
+      }
+      const bladeW = pWeapon.shape === "wing" ? 1.3 : (pWeapon.rarity === "unique" || pWeapon.rarity === "epic" ? 2.2 : 1.5);
       drawPoly(g, [[-bladeW, -2], [-1.1, -15], [0.5, -18], [2.1, -15], [bladeW, -2]], pWeapon.base, pWeapon.accent || pWeapon.hi, 1.0);
+      if (pWeapon.shape === "flame") {
+        // Flame serration tips
+        g.fillStyle = pWeapon.hi;
+        g.fillRect(-3, -8, 2, 2);
+        g.fillRect(2, -12, 2, 2);
+      } else if (pWeapon.shape === "crystal") {
+        // Sharp specular facet highlight
+        g.fillStyle = "#ffffff";
+        g.fillRect(0, -14, 1, 9);
+      }
       if (pWeapon.broken) drawCrackMark(g, 0.5, -10);
       g.restore();
     } else if (cls === "archer") {
@@ -794,6 +857,109 @@
     ctx.restore();
   }
 
+  // ========== Procedural Item Icon Generator (32x32 Cached) ==========
+  function drawItemIcon(ctx, item, x = 0, y = 0, size = 32) {
+    if (!item) return;
+    const pal = getGearPalette(item, RARITY_RAMPS.common);
+    const slot = item.slot || "weapon";
+    const wCls = item.weaponClass || "warrior";
+    const sc = size / 32;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(Math.round(x), Math.round(y));
+    ctx.scale(sc, sc);
+
+    // Subtle rarity corner aura for Rare / Epic / Unique
+    if (!pal.broken && (pal.rarity === "rare" || pal.rarity === "epic" || pal.rarity === "unique")) {
+      ctx.fillStyle = pal.rarity === "unique" ? "rgba(251, 191, 36, 0.16)" : pal.rarity === "epic" ? "rgba(168, 85, 247, 0.16)" : "rgba(59, 130, 246, 0.14)";
+      ctx.beginPath(); ctx.arc(16, 16, 12, 0, Math.PI * 2); ctx.fill();
+    }
+
+    if (slot === "weapon" && wCls === "warrior") {
+      // Diagonal themed sword
+      ctx.save();
+      ctx.translate(16, 16);
+      ctx.rotate(0.72);
+      ctx.fillStyle = "#78350f"; ctx.fillRect(-1.5, 4, 3, 6);
+      ctx.fillStyle = pal.hi; ctx.fillRect(-4.5, 2, 9, 2.5);
+      if (pal.shape === "demon") drawPoly(ctx, [[-6, 2], [-3, -1], [3, -1], [6, 2]], pal.hi);
+      drawPoly(ctx, [[-2.4, 2], [-2, -10], [0, -14], [2, -10], [2.4, 2]], pal.base, pal.outline, 1.1);
+      ctx.fillStyle = pal.hi; ctx.fillRect(-0.5, -11, 1.2, 11);
+      if (pal.shape === "flame") { ctx.fillStyle = pal.hi; ctx.fillRect(-4, -5, 2, 2); ctx.fillRect(2, -8, 2, 2); }
+      ctx.restore();
+    } else if (slot === "weapon" && wCls === "archer") {
+      ctx.strokeStyle = pal.base; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(10, 5); ctx.quadraticCurveTo(25, 16, 10, 27); ctx.stroke();
+      ctx.strokeStyle = pal.hi; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(10, 5); ctx.lineTo(10, 27); ctx.stroke();
+      if (pal.shape === "leaf" || pal.shape === "wing") {
+        ctx.fillStyle = pal.hi; ctx.fillRect(19, 14, 3, 4);
+      }
+    } else if (slot === "weapon" && wCls === "mage") {
+      ctx.strokeStyle = pal.shadow; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(9, 27); ctx.lineTo(20, 10); ctx.stroke();
+      ctx.fillStyle = pal.base; ctx.beginPath(); ctx.arc(21, 9, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = pal.hi; ctx.beginPath(); ctx.arc(20, 8, 2, 0, Math.PI * 2); ctx.fill();
+    } else if (slot === "helmet") {
+      drawPoly(ctx, [[8, 23], [8, 13], [16, 7], [24, 13], [24, 23]], pal.base, pal.outline, 1.2);
+      ctx.fillStyle = pal.hi; ctx.fillRect(11, 10, 10, 3);
+      ctx.fillStyle = "#090d16"; ctx.fillRect(11, 16, 10, 4);
+      if (pal.shape === "demon" || pal.rarity === "unique") {
+        ctx.strokeStyle = pal.hi; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(9, 12); ctx.lineTo(5, 6); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(23, 12); ctx.lineTo(27, 6); ctx.stroke();
+      }
+    } else if (slot === "armor") {
+      drawPoly(ctx, [[6, 8], [26, 8], [23, 25], [9, 25]], pal.base, pal.outline, 1.2);
+      drawPoly(ctx, [[10, 10], [22, 10], [20, 17], [12, 17]], pal.hi);
+    } else if (slot === "shield") {
+      drawPoly(ctx, [[8, 6], [24, 6], [24, 18], [16, 27], [8, 18]], pal.base, pal.hi, 1.4);
+      ctx.fillStyle = pal.shadow; ctx.fillRect(14, 10, 4, 10);
+    } else if (slot === "legs") {
+      drawPoly(ctx, [[9, 6], [23, 6], [22, 26], [17, 26], [16, 15], [15, 26], [10, 26]], pal.base, pal.outline, 1.1);
+    } else if (slot === "boots") {
+      drawPoly(ctx, [[8, 8], [15, 8], [15, 20], [24, 21], [24, 25], [8, 25]], pal.base, pal.outline, 1.1);
+      ctx.fillStyle = pal.hi; ctx.fillRect(8, 8, 7, 3);
+    } else if (slot === "gloves") {
+      drawPoly(ctx, [[9, 11], [21, 11], [23, 22], [11, 24]], pal.base, pal.outline, 1.1);
+      ctx.fillStyle = pal.hi; ctx.fillRect(10, 11, 10, 3);
+    } else if (slot === "ring") {
+      ctx.strokeStyle = pal.base; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(16, 17, 7, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = pal.hi; ctx.beginPath(); ctx.arc(16, 10, 3, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.strokeStyle = pal.hi; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(16, 13, 7, 0.2, Math.PI - 0.2); ctx.stroke();
+      drawPoly(ctx, [[16, 17], [21, 22], [16, 27], [11, 22]], pal.base, pal.hi, 1);
+    }
+
+    // Element / Gem dots
+    const gems = Array.isArray(item.gems) ? item.gems.filter(Boolean) : [];
+    if (!pal.broken && (gems.length > 0 || item.nativeElement)) {
+      const list = gems.length > 0 ? gems.slice(0, 3) : [item.nativeElement];
+      list.forEach((el, idx) => {
+        ctx.fillStyle = ELEM_ACCENTS[el] || pal.hi;
+        ctx.fillRect(4 + idx * 5, 25, 3.5, 3.5);
+      });
+    }
+    if (pal.broken) drawCrackMark(ctx, 16, 16);
+    ctx.restore();
+  }
+
+  function getItemIconUrl(item) {
+    if (!item) return "";
+    const broken = typeof item.dur === "number" && item.dur === 0;
+    const gems = Array.isArray(item.gems) ? item.gems.filter(Boolean) : [];
+    const key = `${item.id || "x"}|${item.name || ""}|${item.rarity || "common"}|${broken ? 1 : 0}|${gems.join(",")}`;
+    if (_iconUrlCache.has(key)) return _iconUrlCache.get(key);
+    const { c, g } = makeOffscreen(32, 32);
+    drawItemIcon(g, item, 0, 0, 32);
+    const url = c.toDataURL();
+    if (_iconUrlCache.size > 256) _iconUrlCache.clear();
+    _iconUrlCache.set(key, url);
+    return url;
+  }
+
   function setEnabled(val) {
     _enabled = !!val;
     try {
@@ -813,6 +979,10 @@
     PALETTE: PAL,
     getGrassTile,
     getCobbleTile,
+    parseItemTheme,
+    getGearPalette,
+    drawItemIcon,
+    getItemIconUrl,
     drawHero,
     drawTree,
     drawStoneLowWall,
