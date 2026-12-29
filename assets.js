@@ -199,6 +199,73 @@
     loaded.vfx[k] = loadImg(`assets/vfx_v2/${k}.png`, () => {});
   }
 
+  const _recolorSheetCache = new Map();
+  const _RECOLOR_ELEM = { fire: "#f97316", water: "#38bdf8", earth: "#a3e635", air: "#e9d5ff" };
+  const _RECOLOR_RAR = { uncommon: "#22c55e", rare: "#3b82f6", epic: "#a855f7", unique: "#fbbf24" };
+
+  function resolveEquipTint(gear, cls) {
+    if (!gear || typeof gear !== "object") return { colorHex: null, broken: false };
+    const armor = gear.armor || null;
+    const wep = (cls && gear[cls]) || gear.weapon || null;
+    const broken = !!((armor && typeof armor.dur === "number" && armor.dur === 0) || (wep && typeof wep.dur === "number" && wep.dur === 0));
+
+    let colorHex = null;
+    const themeFn = window.ProceduralArt && window.ProceduralArt.parseItemTheme;
+    if (themeFn) {
+      const thA = armor ? themeFn(armor) : null;
+      const thW = wep ? themeFn(wep) : null;
+      const th = thA || thW;
+      if (th && th.id !== "steel" && th.id !== "wood_leather") {
+        colorHex = th.base;
+      }
+    }
+    if (!colorHex) {
+      const el = (wep && (wep.nativeElement || (Array.isArray(wep.gems) && wep.gems[0])))
+        || (armor && (armor.nativeElement || (Array.isArray(armor.gems) && armor.gems[0])))
+        || null;
+      if (el && _RECOLOR_ELEM[el]) colorHex = _RECOLOR_ELEM[el];
+    }
+    if (!colorHex) {
+      const rar = (armor && armor.rarity && armor.rarity !== "common" && armor.rarity)
+        || (wep && wep.rarity && wep.rarity !== "common" && wep.rarity)
+        || null;
+      if (rar && _RECOLOR_RAR[rar]) colorHex = _RECOLOR_RAR[rar];
+    }
+    return { colorHex, broken };
+  }
+
+  function getRecoloredSheet(entityKey, animKey, img, colorHex, broken) {
+    if ((!colorHex && !broken) || !img || !img.complete || img.naturalWidth === 0) return img;
+    const key = `${entityKey}|${animKey}|${colorHex || "none"}|${broken ? 1 : 0}`;
+    if (_recolorSheetCache.has(key)) return _recolorSheetCache.get(key);
+
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const rctx = c.getContext("2d");
+    rctx.imageSmoothingEnabled = false;
+    if (broken) rctx.filter = "saturate(0.35) brightness(0.8)";
+    rctx.drawImage(img, 0, 0);
+    rctx.filter = "none";
+
+    if (colorHex) {
+      rctx.globalCompositeOperation = "source-atop";
+      rctx.globalAlpha = 0.32;
+      rctx.fillStyle = colorHex;
+      rctx.fillRect(0, 0, c.width, c.height);
+
+      rctx.globalCompositeOperation = "multiply";
+      rctx.globalAlpha = 0.22;
+      rctx.fillStyle = colorHex;
+      rctx.fillRect(0, 0, c.width, c.height);
+      rctx.globalAlpha = 1;
+      rctx.globalCompositeOperation = "source-over";
+    }
+    if (_recolorSheetCache.size > 96) _recolorSheetCache.clear();
+    _recolorSheetCache.set(key, c);
+    return c;
+  }
+
   window.GameAssets = {
     isReady() {
       return loadedCount >= totalToLoad;
@@ -216,11 +283,23 @@
       ctx.drawImage(img, -5, -14, 10, 28);
       ctx.restore();
     },
+    drawRecoloredSprite(ctx, entityKey, animKey, timeSec, x, y, scale, flipX, tint, tiltRad = 0, gear = null, cls = "warrior") {
+      const ent = loaded.entities[entityKey];
+      if (!ent) return;
+      const anim = ent.anims[animKey] || ent.anims.idle;
+      if (!anim || !anim.img || !anim.img.complete || anim.img.naturalWidth === 0) return;
+      const { colorHex, broken } = resolveEquipTint(gear, cls);
+      const srcImg = getRecoloredSheet(entityKey, animKey, anim.img, colorHex, broken);
+      this._drawSpriteInternal(ctx, ent, anim, srcImg, timeSec, x, y, scale, flipX, tint, tiltRad, animKey);
+    },
     drawSprite(ctx, entityKey, animKey, timeSec, x, y, scale, flipX, tint, tiltRad = 0) {
       const ent = loaded.entities[entityKey];
       if (!ent) return;
       const anim = ent.anims[animKey] || ent.anims.idle;
       if (!anim || !anim.img || !anim.img.complete || anim.img.naturalWidth === 0) return;
+      this._drawSpriteInternal(ctx, ent, anim, anim.img, timeSec, x, y, scale, flipX, tint, tiltRad, animKey);
+    },
+    _drawSpriteInternal(ctx, ent, anim, sourceImg, timeSec, x, y, scale, flipX, tint, tiltRad = 0, animKey = "idle") {
 
       const frame = Math.floor(Math.max(0, timeSec) * anim.fps) % anim.frames;
       const sAdj = anim.scaleAdj || 1;
@@ -268,7 +347,7 @@
 
       drawWithHitFlash(
         ctx,
-        anim.img,
+        sourceImg,
         frame * sw,
         (anim.row || 0) * sh,
         sw,

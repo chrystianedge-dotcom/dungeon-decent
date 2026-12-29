@@ -3441,7 +3441,7 @@
         if (useProcHero) {
           window.ProceduralArt.drawHero(ctx, p.cls, tr.anim || "walk", simTime, tr.x, tr.y, 1.15, tr.flipX, null, 0, p.equipped);
         } else {
-          window.GameAssets.drawSprite(ctx, heroEntity, tr.anim || "walk", simTime, tr.x, tr.y, 1.15, tr.flipX, null);
+          window.GameAssets.drawRecoloredSprite(ctx, heroEntity, tr.anim || "walk", simTime, tr.x, tr.y, 1.15, tr.flipX, null, 0, p.equipped, p.cls);
         }
         ctx.restore();
       }
@@ -3470,7 +3470,22 @@
     if (useProcHero) {
       window.ProceduralArt.drawHero(ctx, p.cls, p.anim, pAnimClock, p.x + pShakeX, p.y - walkBob, 1.15, p.flipX, pFlash, pTilt, p.equipped);
     } else {
-      window.GameAssets.drawSprite(ctx, heroEntity, p.anim, pAnimClock, p.x + pShakeX, p.y - walkBob, 1.15, p.flipX, pFlash, pTilt);
+      const lowGfx = window.RenderFX && window.RenderFX.gfxQuality === "low";
+      const eqWep = p.equipped && p.equipped[p.cls];
+      const eqArm = p.equipped && p.equipped.armor;
+      const gemFxAura = (!lowGfx && getActiveGemEffects) ? getActiveGemEffects() : { combos: [], weaponElement: null };
+      const hasAura = !lowGfx && ((eqWep && eqWep.rarity === "unique") || (eqArm && eqArm.rarity === "unique") || (gemFxAura.combos && gemFxAura.combos.length > 0));
+      if (hasAura) {
+        const auraEl = gemFxAura.weaponElement || (eqWep && eqWep.nativeElement) || (eqArm && eqArm.nativeElement) || null;
+        const auraMap = { fire: "#f97316", water: "#38bdf8", earth: "#a3e635", air: "#e9d5ff" };
+        ctx.save();
+        ctx.shadowColor = auraMap[auraEl] || "#fbbf24";
+        ctx.shadowBlur = 7;
+        window.GameAssets.drawRecoloredSprite(ctx, heroEntity, p.anim, pAnimClock, p.x + pShakeX, p.y - walkBob, 1.15, p.flipX, pFlash, pTilt, p.equipped, p.cls);
+        ctx.restore();
+      } else {
+        window.GameAssets.drawRecoloredSprite(ctx, heroEntity, p.anim, pAnimClock, p.x + pShakeX, p.y - walkBob, 1.15, p.flipX, pFlash, pTilt, p.equipped, p.cls);
+      }
     }
 
     // Draw equipped weapon in front hand for ALL 3 classes (when using sprite sheets)
