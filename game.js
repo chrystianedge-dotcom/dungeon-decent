@@ -3488,9 +3488,10 @@
       }
     }
 
-    // Draw equipped weapon in front hand for ALL 3 classes (when using sprite sheets)
+    // Draw equipped weapon in front hand (only for modular sprites without built-in weapons)
     const wep = p.equipped[p.cls];
-    if (!useProcHero && wep && p.anim !== "death") {
+    const hasBuiltInWep = window.GameAssets && window.GameAssets.hasBuiltInWeapon && window.GameAssets.hasBuiltInWeapon(heroEntity);
+    if (!useProcHero && !hasBuiltInWep && wep && p.anim !== "death") {
       const dir = p.flipX ? -1 : 1;
       const isAtk = p.anim === "attack1" || p.anim === "attack2";
       const atkProg = isAtk ? ((pAnimClock * 16) % 6) / 6 : 0;
@@ -3980,8 +3981,8 @@
   const _townFloorCache = new Map();
   function getTownFloorCanvas(tr, w, h) {
     const gfxKey = window.RenderFX ? window.RenderFX.gfxQuality : "high";
-    const useProcPlaza = tr === "plaza" && !!window.ProceduralArt;
-    const key = `${tr}|${w}x${h}|${gfxKey}|${useProcPlaza ? "proc" : "img"}`;
+    const tsReady = !!(window.TileMap && window.TileMap.isTinySwordsReady && window.TileMap.isTinySwordsReady());
+    const key = `${tr}|${w}x${h}|${gfxKey}|ts_${tsReady ? "1" : "0"}`;
     if (_townFloorCache.has(key)) return _townFloorCache.get(key);
     const T = window.TileMap.TILE;
     const cols = Math.ceil(w / T);
@@ -4032,12 +4033,12 @@
         const py = gy * T;
         const v = Math.floor(window.TileMap.hash(gx, gy) * 6);
         if (grid[gy][gx]) {
-          const tileC = useProcPlaza
-            ? window.ProceduralArt.getCobbleTile(v)
+          const tileC = tsReady
+            ? window.TileMap.getTinySwordsPathTile(v, tr)
             : (tr === "plaza" ? window.TileMap.getCobbleTile(v) : window.TileMap.getDirtTile(v));
           octx.drawImage(tileC, px, py);
         } else {
-          const grassC = useProcPlaza ? window.ProceduralArt.getGrassTile(v) : window.TileMap.getGrassTile(v);
+          const grassC = tsReady ? window.TileMap.getTinySwordsGrassTile(v) : window.TileMap.getGrassTile(v);
           octx.drawImage(grassC, px, py);
         }
       }
@@ -4065,8 +4066,8 @@
       }
     }
 
-    // Only keep in cache once core tileset images have finished loading (or immediately for procedural Plaza)
-    if (useProcPlaza || (window.GameAssets && window.GameAssets.isReady && window.GameAssets.isReady())) {
+    // Only keep in cache once Tiny Swords terrain & core tileset images have finished loading
+    if (tsReady && window.GameAssets && window.GameAssets.isReady && window.GameAssets.isReady()) {
       if (_townFloorCache.size > 12) _townFloorCache.clear();
       _townFloorCache.set(key, off);
     }
@@ -4115,18 +4116,16 @@
 
     if (tr === "plaza") {
       const pArt = window.ProceduralArt || window.TileMap;
-      // Lower-right pond finished with a carved stone masonry border (no stacked crates!)
-      if (pArt.drawStonePond) {
-        pArt.drawStonePond(ctx, 384, 256, 114, 78, simTime);
-      } else {
-        window.TileMap.drawWater(ctx, 384, 256, 114, 78, simTime);
-      }
+      // Lower-right pond using Tiny Swords Water + animated Water Foam + Rocks
+      window.TileMap.drawTinySwordsPond(ctx, 384, 256, 114, 78, simTime);
       window.TileMap.drawReeds(ctx, 492, 328, true);
 
-      // Low carved stone perimeter walls with pillars framing the North exit (replaces wooden fences)
+      // Low carved stone perimeter walls + Tiny Swords Towers framing the North exit
       pArt.drawStoneLowWall(ctx, 34, 6, 7, true, true);
       pArt.drawStoneLowWall(ctx, 310, 6, 7, true, true);
       pArt.drawStoneLowWall(ctx, 34, h - 26, 17, true, true);
+      window.TileMap.drawTinySwordsBuilding(ctx, "Tower", 206, 48, 42);
+      window.TileMap.drawTinySwordsBuilding(ctx, "Tower", 334, 48, 42);
 
       // North gate pillar lanterns
       window.TileMap.drawTorch(ctx, 224, 20, simTime);
@@ -4136,13 +4135,12 @@
       drawTownDoor(w / 2 - 28, 0, 56, 22, "↑ Lojas", w / 2, 35, true);
       drawTownDoor(w - 22, h / 2 - 28, 22, 56, "Forja →", w - 56, h / 2, true);
 
-      // Lush healthy corner trees (removed dead dry tree from lower-left!)
-      pArt.drawTree(ctx, 64, 86, "green");
-      pArt.drawTree(ctx, 476, 86, "autumn");
-      pArt.drawTree(ctx, 62, 328, "green");
+      // Tiny Swords animated trees in the corners
+      window.TileMap.drawTinySwordsTree(ctx, 64, 92, 0, simTime);
+      window.TileMap.drawTinySwordsTree(ctx, 476, 92, 1, simTime);
+      window.TileMap.drawTinySwordsTree(ctx, 62, 330, 2, simTime);
 
-      // Reimagined Lower-Left Civic Courtyard (replaces tent & ground campfire):
-      // Small stone fountain + Adventurer Notice Board + 2 Wooden Benches
+      // Lower-Left Civic Courtyard: Notice Board + Fountain + Benches
       pArt.drawNoticeBoard(ctx, 116, 246);
       pArt.drawPlazaFountain(ctx, 176, 286, simTime);
       pArt.drawWoodenBench(ctx, 122, 314);
@@ -4154,10 +4152,11 @@
       pArt.drawIronLampPost(ctx, 152, 268, simTime, lampGlowStrength);
       pArt.drawIronLampPost(ctx, 388, 268, simTime, lampGlowStrength);
 
-      // Natural garden accents
-      window.TileMap.drawBush(ctx, 94, 134, 0);
-      window.TileMap.drawFlower(ctx, 128, 124, "sunflower");
-      window.TileMap.drawFlower(ctx, 416, 126, "pink");
+      // Tiny Swords bushes & rocks accents
+      window.TileMap.drawTinySwordsBush(ctx, 94, 134, 0, simTime);
+      window.TileMap.drawTinySwordsBush(ctx, 434, 132, 1, simTime);
+      window.TileMap.drawTinySwordsRock(ctx, 130, 126, 0);
+      window.TileMap.drawTinySwordsRock(ctx, 412, 126, 1);
 
       // Circular Stone Dais with Subtle Glowing Runes beneath the Dungeon Portal
       const px = state.townPortal.x, py = state.townPortal.y;
@@ -4181,15 +4180,16 @@
       window.TileMap.drawFence(ctx, 38, 6, 16);
       window.TileMap.drawFence(ctx, 38, h - 28, 16);
 
-      window.TileMap.drawTree(ctx, 56, 84, "green");
-      window.TileMap.drawTree(ctx, 484, 84, "autumn");
-      window.TileMap.drawTree(ctx, 56, 324, "autumn");
-      window.TileMap.drawTree(ctx, 484, 324, "green");
+      window.TileMap.drawTinySwordsBuilding(ctx, "Barracks", 270, 86, 86);
+      window.TileMap.drawTinySwordsTree(ctx, 56, 88, 0, simTime);
+      window.TileMap.drawTinySwordsTree(ctx, 484, 88, 1, simTime);
+      window.TileMap.drawTinySwordsTree(ctx, 56, 326, 2, simTime);
+      window.TileMap.drawTinySwordsTree(ctx, 484, 326, 3, simTime);
 
-      window.TileMap.drawDungeonBanner(ctx, 206, 68, 0, simTime);
-      window.TileMap.drawDungeonBanner(ctx, 314, 68, 1, simTime);
-      window.TileMap.drawCrate(ctx, 118, 304);
-      window.TileMap.drawCrate(ctx, 140, 312);
+      window.TileMap.drawTinySwordsBush(ctx, 112, 88, 0, simTime);
+      window.TileMap.drawTinySwordsBush(ctx, 428, 88, 1, simTime);
+      window.TileMap.drawTinySwordsRock(ctx, 118, 306, 0);
+      window.TileMap.drawTinySwordsRock(ctx, 144, 314, 1);
 
       drawTownDoor(w - 24, h / 2 - 28, 24, 56, "Praça →", w - 56, h / 2);
       drawAreaTitle("CAMPO DE TREINAMENTO");
@@ -4235,15 +4235,15 @@
       window.TileMap.drawFence(ctx, 38, h - 28, 7);
       window.TileMap.drawFence(ctx, 310, h - 28, 7);
 
-      window.TileMap.drawHouse(ctx, 155, 74, false);
-      window.TileMap.drawHouse(ctx, 385, 74, true);
+      window.TileMap.drawTinySwordsBuilding(ctx, "House1", 155, 86, 74);
+      window.TileMap.drawTinySwordsBuilding(ctx, "House2", 385, 86, 74);
 
-      window.TileMap.drawTree(ctx, 56, 322, "green");
-      window.TileMap.drawTree(ctx, 484, 322, "autumn");
-      window.TileMap.drawCrate(ctx, 98, 146);
-      window.TileMap.drawCrate(ctx, 442, 146);
-      window.TileMap.drawFlower(ctx, 134, 304, "sunflower");
-      window.TileMap.drawFlower(ctx, 406, 304, "pink");
+      window.TileMap.drawTinySwordsTree(ctx, 56, 324, 0, simTime);
+      window.TileMap.drawTinySwordsTree(ctx, 484, 324, 1, simTime);
+      window.TileMap.drawTinySwordsBush(ctx, 98, 146, 2, simTime);
+      window.TileMap.drawTinySwordsBush(ctx, 442, 146, 3, simTime);
+      window.TileMap.drawTinySwordsRock(ctx, 134, 306, 2);
+      window.TileMap.drawTinySwordsRock(ctx, 406, 306, 3);
       window.TileMap.drawIronLampPost(ctx, 224, 326, simTime, lampGlowStrength);
       window.TileMap.drawIronLampPost(ctx, 316, 326, simTime, lampGlowStrength);
 
@@ -4260,16 +4260,16 @@
       window.TileMap.drawFence(ctx, 38, 6, 16);
       window.TileMap.drawFence(ctx, 38, h - 28, 16);
 
-      window.TileMap.drawHouse(ctx, 270, 74, false);
+      window.TileMap.drawTinySwordsBuilding(ctx, "House3", 270, 88, 76);
 
-      window.TileMap.drawTree(ctx, 58, 86, "green");
-      window.TileMap.drawTree(ctx, 482, 86, "autumn");
-      window.TileMap.drawTree(ctx, 58, 324, "green");
-      window.TileMap.drawTree(ctx, 482, 324, "green");
+      window.TileMap.drawTinySwordsTree(ctx, 58, 90, 0, simTime);
+      window.TileMap.drawTinySwordsTree(ctx, 482, 90, 1, simTime);
+      window.TileMap.drawTinySwordsTree(ctx, 58, 326, 2, simTime);
+      window.TileMap.drawTinySwordsTree(ctx, 482, 326, 3, simTime);
 
-      window.TileMap.drawCrate(ctx, 356, 178);
-      window.TileMap.drawCrate(ctx, 374, 192);
-      window.TileMap.drawRock(ctx, 132, 298, false);
+      window.TileMap.drawTinySwordsBush(ctx, 356, 178, 0, simTime);
+      window.TileMap.drawTinySwordsRock(ctx, 376, 194, 0);
+      window.TileMap.drawTinySwordsRock(ctx, 132, 298, 2);
 
       const nearForge = Math.hypot(state.player.x - 270, state.player.y - 180) < 92;
       window.TileMap.drawCampfire(ctx, 192, 198, simTime);

@@ -6,7 +6,16 @@
 (function () {
   const OX = "assets/0x72/0x72_DungeonTilesetII_v1.7/frames/";
   const PC = "assets/pixel_crawler/Pixel Crawler - Free Pack/Entities/";
+  const TS = "assets/tiny_swords/";
   const OBORO_SLIME = "assets/slime/no_shadow/Monster_Slime";
+
+  function makeTinySwordsHero(anims) {
+    return {
+      size: 192,
+      builtInWeapons: true,
+      anims
+    };
+  }
 
   function makePixelCrawlerUnit(baseDir, deathW = 64, deathH = 32, deathFrames = 6, scale = 1.18, handRow = undefined) {
     return {
@@ -25,10 +34,34 @@
   }
 
   const manifest = {
-    // 3 Player Classes (Pixel Crawler Knight / Rogue / Wizzard)
-    hero_warrior: makePixelCrawlerUnit(`${PC}Npc's/Knight`, 48, 32, 6, 1.18, 3),
-    hero_archer:  makePixelCrawlerUnit(`${PC}Npc's/Rogue`,  64, 32, 6, 1.18, 1),
-    hero_mage:    makePixelCrawlerUnit(`${PC}Npc's/Wizzard`, 64, 32, 6, 1.18, 0),
+    // 3 Player Classes (Tiny Swords: Warrior / Archer / Monk as Mage)
+    hero_warrior: makeTinySwordsHero({
+      idle:    { src: `${TS}Warrior/Warrior_Idle.png`,    frames: 8, fps: 9,  w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.714 },
+      walk:    { src: `${TS}Warrior/Warrior_Run.png`,     frames: 6, fps: 12, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.714 },
+      attack1: { src: `${TS}Warrior/Warrior_Attack1.png`, frames: 4, fps: 14, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.714 },
+      attack2: { src: `${TS}Warrior/Warrior_Attack2.png`, frames: 4, fps: 14, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.714 },
+      block:   { src: `${TS}Warrior/Warrior_Guard.png`,   frames: 6, fps: 10, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.714 },
+      hurt:    { src: `${TS}Warrior/Warrior_Idle.png`,    frames: 8, fps: 12, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.714 },
+      death:   { src: `${TS}Dead.png`,                    frames: 7, fps: 9,  w: 128, h: 128, row: 0, scaleAdj: 0.56, pivotRatio: 0.664 }
+    }),
+    hero_archer: makeTinySwordsHero({
+      idle:    { src: `${TS}Archer/Archer_Idle.png`,  frames: 6, fps: 8,  w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.708 },
+      walk:    { src: `${TS}Archer/Archer_Run.png`,   frames: 4, fps: 11, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.708 },
+      attack1: { src: `${TS}Archer/Archer_Shoot.png`, frames: 8, fps: 24, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.708 },
+      attack2: { src: `${TS}Archer/Archer_Shoot.png`, frames: 8, fps: 24, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.708 },
+      block:   { src: `${TS}Archer/Archer_Idle.png`,  frames: 6, fps: 8,  w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.708 },
+      hurt:    { src: `${TS}Archer/Archer_Idle.png`,  frames: 6, fps: 12, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.708 },
+      death:   { src: `${TS}Dead.png`,                frames: 7, fps: 9,  w: 128, h: 128, row: 0, scaleAdj: 0.56, pivotRatio: 0.664 }
+    }),
+    hero_mage: makeTinySwordsHero({
+      idle:    { src: `${TS}Monk/Idle.png`, frames: 6,  fps: 8,  w: 192, h: 192, row: 0, scaleAdj: 0.46, pivotRatio: 0.698 },
+      walk:    { src: `${TS}Monk/Run.png`,  frames: 4,  fps: 11, w: 192, h: 192, row: 0, scaleAdj: 0.46, pivotRatio: 0.698 },
+      attack1: { src: `${TS}Monk/Heal.png`, frames: 11, fps: 26, w: 192, h: 192, row: 0, scaleAdj: 0.46, pivotRatio: 0.698 },
+      attack2: { src: `${TS}Monk/Heal.png`, frames: 11, fps: 26, w: 192, h: 192, row: 0, scaleAdj: 0.46, pivotRatio: 0.698 },
+      block:   { src: `${TS}Monk/Idle.png`, frames: 6,  fps: 8,  w: 192, h: 192, row: 0, scaleAdj: 0.46, pivotRatio: 0.698 },
+      hurt:    { src: `${TS}Monk/Idle.png`, frames: 6,  fps: 12, w: 192, h: 192, row: 0, scaleAdj: 0.46, pivotRatio: 0.698 },
+      death:   { src: `${TS}Dead.png`,      frames: 7,  fps: 9,  w: 128, h: 128, row: 0, scaleAdj: 0.56, pivotRatio: 0.664 }
+    }),
 
     // Dungeon Monsters (Pixel Crawler + OboroPixel + Tiny RPG 02)
     slime: {
@@ -112,7 +145,7 @@
 
   for (const key of Object.keys(manifest)) {
     const spec = manifest[key];
-    loaded.entities[key] = { size: spec.size, handRow: spec.handRow, anims: {} };
+    loaded.entities[key] = { size: spec.size, handRow: spec.handRow, builtInWeapons: !!spec.builtInWeapons, anims: {} };
     for (const animKey of Object.keys(spec.anims)) {
       const a = spec.anims[animKey];
       loaded.entities[key].anims[animKey] = {
@@ -261,9 +294,13 @@
     return c;
   }
 
+  manifest.hero = manifest.hero_warrior;
   window.GameAssets = {
     isReady() {
       return loadedCount >= totalToLoad;
+    },
+    hasBuiltInWeapon(entityKey) {
+      return !!(loaded.entities[entityKey] && loaded.entities[entityKey].builtInWeapons);
     },
     progress() {
       return totalToLoad > 0 ? loadedCount / totalToLoad : 1;

@@ -1677,9 +1677,208 @@
     }
   }
 
+  // ========== Tiny Swords Town Integration (Grass, Paths, Buildings, Trees, Bushes, Rocks, Pond) ==========
+  const TS_DIR = "assets/tiny_swords/";
+  const loadTS = (rel) => { const im = new Image(); im.src = TS_DIR + rel; return im; };
+  const tsImgs = {
+    flat: loadTS("Terrain/Tilemap_Flat.png"),
+    color1: loadTS("Terrain/Tilemap_color1.png"),
+    waterBg: loadTS("Terrain/Water Background color.png"),
+    waterFoam: loadTS("Terrain/Water Foam.png"),
+    trees: [loadTS("Trees/Tree1.png"), loadTS("Trees/Tree2.png"), loadTS("Trees/Tree3.png"), loadTS("Trees/Tree4.png")],
+    bushes: [loadTS("Bushes/Bushe1.png"), loadTS("Bushes/Bushe2.png"), loadTS("Bushes/Bushe3.png"), loadTS("Bushes/Bushe4.png")],
+    rocks: [loadTS("Rocks/Rock1.png"), loadTS("Rocks/Rock2.png"), loadTS("Rocks/Rock3.png"), loadTS("Rocks/Rock4.png")],
+    buildings: {
+      House1: loadTS("Buildings/House1.png"),
+      House2: loadTS("Buildings/House2.png"),
+      House3: loadTS("Buildings/House3.png"),
+      Barracks: loadTS("Buildings/Barracks.png"),
+      Archery: loadTS("Buildings/Archery.png"),
+      Tower: loadTS("Buildings/Tower.png")
+    }
+  };
+
+  function isTinySwordsReady() {
+    return tsImgs.flat.complete && tsImgs.flat.naturalWidth > 0 &&
+      tsImgs.color1.complete && tsImgs.color1.naturalWidth > 0 &&
+      tsImgs.waterBg.complete && tsImgs.waterBg.naturalWidth > 0;
+  }
+
+  function getTinySwordsGrassTile(variant = 0) {
+    const v = Math.abs(variant | 0) % 6;
+    const key = `ts_grass_${v}`;
+    if (cache[key]) return cache[key];
+    const c = document.createElement("canvas");
+    c.width = TILE;
+    c.height = TILE;
+    const g = c.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    const src = (v % 2 === 0 && tsImgs.color1.complete && tsImgs.color1.naturalWidth > 0) ? tsImgs.color1 : tsImgs.flat;
+    if (src.complete && src.naturalWidth > 0) {
+      g.drawImage(src, 64, 64, 64, 64, 0, 0, TILE, TILE);
+    } else {
+      return getGrassTile(variant);
+    }
+    if (v === 1 || v === 4) {
+      g.fillStyle = "rgba(255, 255, 255, 0.035)";
+      g.fillRect((v * 7) % 24, (v * 11) % 24, 3, 2);
+    }
+    if (isTinySwordsReady()) cache[key] = c;
+    return c;
+  }
+
+  function getTinySwordsPathTile(variant = 0, tr = "plaza") {
+    const v = Math.abs(variant | 0) % 6;
+    const isPlaza = tr === "plaza";
+    const key = `ts_path_${isPlaza ? "plaza" : "yard"}_${v}`;
+    if (cache[key]) return cache[key];
+    const c = document.createElement("canvas");
+    c.width = TILE;
+    c.height = TILE;
+    const g = c.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    if (isPlaza && tsImgs.color1.complete && tsImgs.color1.naturalWidth > 0) {
+      // Stone cliff texture from Tiny Swords Tilemap_color1 as crisp stone courtyard paving
+      g.drawImage(tsImgs.color1, 384, 256, 64, 64, 0, 0, TILE, TILE);
+      g.fillStyle = "rgba(15, 23, 42, 0.20)";
+      g.fillRect(0, 0, TILE, TILE);
+      g.strokeStyle = "rgba(15, 23, 42, 0.42)";
+      g.lineWidth = 1;
+      g.strokeRect(0.5, 0.5, TILE - 1, TILE - 1);
+      g.beginPath();
+      g.moveTo(0, 16.5); g.lineTo(TILE, 16.5);
+      g.moveTo(16.5, 0); g.lineTo(16.5, 16);
+      g.moveTo(8.5, 16); g.lineTo(8.5, TILE);
+      g.moveTo(24.5, 16); g.lineTo(24.5, TILE);
+      g.stroke();
+      g.fillStyle = v % 2 === 0 ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.06)";
+      g.fillRect(2, 2, 12, 12);
+    } else if (tsImgs.flat.complete && tsImgs.flat.naturalWidth > 0) {
+      g.drawImage(tsImgs.flat, 384, 64, 64, 64, 0, 0, TILE, TILE);
+      if (v % 3 === 0) {
+        g.fillStyle = "rgba(120, 80, 40, 0.08)";
+        g.fillRect((v * 9) % 22, (v * 5) % 22, 4, 2);
+      }
+    } else {
+      return isPlaza ? getCobbleTile(variant) : getDirtTile(variant);
+    }
+    if (isTinySwordsReady()) cache[key] = c;
+    return c;
+  }
+
+  function drawTinySwordsTree(ctx, x, y, kind = 0, timeSec = 0) {
+    const idx = Math.abs(kind | 0) % tsImgs.trees.length;
+    const img = tsImgs.trees[idx];
+    if (!img || !img.complete || img.naturalWidth === 0) {
+      drawTree(ctx, x, y, idx === 1 ? "autumn" : "green");
+      return;
+    }
+    const fw = 192;
+    const fh = img.naturalHeight; // 256 for Tree1/2, 192 for Tree3/4
+    const frames = Math.max(1, Math.floor(img.naturalWidth / fw));
+    const frame = Math.floor(Math.max(0, timeSec) * 5 + idx * 2) % frames;
+    const scale = 0.44;
+    const dw = Math.round(fw * scale);
+    const dh = Math.round(fh * scale);
+    if (window.RenderFX) window.RenderFX.drawSoftShadow(ctx, x, y + 4, 22, 8, 0.36, 4, 2);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, frame * fw, 0, fw, fh, Math.round(x - dw / 2), Math.round(y - dh * 0.86), dw, dh);
+    ctx.restore();
+  }
+
+  function drawTinySwordsBush(ctx, x, y, kind = 0, timeSec = 0) {
+    const idx = Math.abs(kind | 0) % tsImgs.bushes.length;
+    const img = tsImgs.bushes[idx];
+    if (!img || !img.complete || img.naturalWidth === 0) {
+      drawBush(ctx, x, y, idx);
+      return;
+    }
+    const fw = 128;
+    const fh = 128;
+    const frames = Math.max(1, Math.floor(img.naturalWidth / fw));
+    const frame = Math.floor(Math.max(0, timeSec) * 4 + idx) % frames;
+    const dw = 40;
+    const dh = 40;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, frame * fw, 0, fw, fh, Math.round(x - dw / 2), Math.round(y - dh * 0.72), dw, dh);
+    ctx.restore();
+  }
+
+  function drawTinySwordsRock(ctx, x, y, kind = 0) {
+    const idx = Math.abs(kind | 0) % tsImgs.rocks.length;
+    const img = tsImgs.rocks[idx];
+    if (!img || !img.complete || img.naturalWidth === 0) {
+      drawRock(ctx, x, y, false);
+      return;
+    }
+    if (window.RenderFX) window.RenderFX.drawSoftShadow(ctx, x, y + 3, 13, 5, 0.35, 3, 2);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, Math.round(x - 16), Math.round(y - 22), 32, 32);
+    ctx.restore();
+  }
+
+  function drawTinySwordsBuilding(ctx, name, x, y, targetW = 78) {
+    const img = tsImgs.buildings[name];
+    if (!img || !img.complete || img.naturalWidth === 0) {
+      drawHouse(ctx, x, y, name === "House2");
+      return;
+    }
+    const scale = targetW / img.naturalWidth;
+    const dw = Math.round(img.naturalWidth * scale);
+    const dh = Math.round(img.naturalHeight * scale);
+    if (window.RenderFX) window.RenderFX.drawSoftShadow(ctx, x, y + 2, dw * 0.44, 10, 0.36, 4, 2);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, Math.round(x - dw / 2), Math.round(y - dh * 0.86), dw, dh);
+    ctx.restore();
+  }
+
+  function drawTinySwordsPond(ctx, x, y, w, h, timeSec = 0) {
+    if (!tsImgs.waterBg.complete || tsImgs.waterBg.naturalWidth === 0) {
+      drawWater(ctx, x, y, w, h, timeSec);
+      return;
+    }
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    // Stone curb around pond
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(Math.round(x - 4), Math.round(y - 4), Math.round(w + 8), Math.round(h + 8));
+    ctx.fillStyle = "#64748b";
+    ctx.fillRect(Math.round(x - 2), Math.round(y - 2), Math.round(w + 4), Math.round(h + 4));
+    ctx.beginPath();
+    ctx.rect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    ctx.clip();
+    for (let py = y; py < y + h; py += 32) {
+      for (let px = x; px < x + w; px += 32) {
+        ctx.drawImage(tsImgs.waterBg, Math.round(px), Math.round(py), 32, 32);
+      }
+    }
+    if (tsImgs.waterFoam.complete && tsImgs.waterFoam.naturalWidth > 0) {
+      const fw = 192;
+      const frames = Math.max(1, Math.floor(tsImgs.waterFoam.naturalWidth / fw));
+      const frame = Math.floor(Math.max(0, timeSec) * 7) % frames;
+      ctx.globalAlpha = 0.42;
+      ctx.drawImage(tsImgs.waterFoam, frame * fw, 0, fw, 192, Math.round(x - 10), Math.round(y - 10), Math.round(w + 20), Math.round(h + 20));
+    }
+    ctx.restore();
+    drawTinySwordsRock(ctx, x + 12, y + 6, 0);
+    drawTinySwordsRock(ctx, x + w - 10, y + h - 4, 2);
+  }
+
   window.TileMap = {
     TILE,
     hash,
+    isTinySwordsReady,
+    getTinySwordsGrassTile,
+    getTinySwordsPathTile,
+    drawTinySwordsTree,
+    drawTinySwordsBush,
+    drawTinySwordsRock,
+    drawTinySwordsBuilding,
+    drawTinySwordsPond,
     getGrassTile,
     getCobbleTile,
     getDirtTile,
