@@ -493,14 +493,14 @@
       demon: {
         name: isBoss ? (level % 10 === 0 ? "Guardião Abissal (Boss Único)" : "Demon Lord (Boss)") : "Demon",
         sprite: "demon",
-        hp: isBoss ? (level % 10 === 0 ? 580 : 290) : 145,
-        dmg: isBoss ? (level % 10 === 0 ? 28 : 29) : 22,
-        speed: isBoss ? (level % 10 === 0 ? 78 : 86) : 88,
-        range: isBoss ? (level % 10 === 0 ? 85 : 68) : 52,
-        atkCd: isBoss ? 1.1 : 1.08,
-        xp: isBoss ? (level % 10 === 0 ? 260 : 120) : 52,
-        gold: isBoss ? (level % 10 === 0 ? 200 : 95) : 36,
-        scale: isBoss ? (level % 10 === 0 ? 2.35 : 1.75) : 1.35,
+        hp: isBoss ? (level % 10 === 0 ? 870 : 290) : 145,
+        dmg: isBoss ? (level % 10 === 0 ? 32 : 29) : 22,
+        speed: isBoss ? (level % 10 === 0 ? 82 : 86) : 88,
+        range: isBoss ? (level % 10 === 0 ? 98 : 68) : 52,
+        atkCd: isBoss ? (level % 10 === 0 ? 0.95 : 1.1) : 1.08,
+        xp: isBoss ? (level % 10 === 0 ? 340 : 120) : 52,
+        gold: isBoss ? (level % 10 === 0 ? 280 : 95) : 36,
+        scale: isBoss ? (level % 10 === 0 ? 3.15 : 1.75) : 1.35,
         attackMode: isBoss ? "hybrid" : "melee",
         projKind: isBoss ? "boss_orb" : null,
         projSpeed: 255,
@@ -732,6 +732,55 @@
     if (level === 1) {
       return generateTutorialDungeon(floor);
     }
+    if (level % 10 === 0) {
+      const biome = getBiomeForLevel(level);
+      const rooms = new Map();
+      const key = (gx, gy) => `${gx},${gy}`;
+      const makeBossFloorRoom = (gx, gy, type, opts = {}) => ({
+        gx, gy,
+        type,
+        cleared: opts.cleared ?? false,
+        visited: opts.visited ?? false,
+        doors: opts.doors || { n: false, s: false, e: false, w: false },
+        monsters: opts.monsters || [],
+        drops: [],
+        traps: [],
+        chest: opts.chest || null,
+        stairs: null,
+        stairsUp: null,
+        lockedByBoss: opts.lockedByBoss ?? false,
+        seed: level * 997 + (gx + 1) * 31
+      });
+      // Apenas 3 salas: Entrada (sem mob) -> Sala do Boss -> Sala do Bau
+      rooms.set(key(0, 0), makeBossFloorRoom(0, 0, "start", {
+        cleared: true,
+        visited: true,
+        doors: { n: false, s: false, e: true, w: false }
+      }));
+      rooms.set(key(1, 0), makeBossFloorRoom(1, 0, "boss", {
+        doors: { n: false, s: false, e: true, w: true },
+        monsters: [makeMonster("demon", level, ROOM_W / 2, ROOM_H / 2 - 20, true, biome.id)]
+      }));
+      rooms.set(key(2, 0), makeBossFloorRoom(2, 0, "chest", {
+        cleared: true,
+        lockedByBoss: true,
+        doors: { n: false, s: false, e: false, w: true },
+        chest: { opened: false, x: ROOM_W / 2, y: ROOM_H / 2 - 10 }
+      }));
+      return {
+        level,
+        floor: 1,
+        maxFloors: 1,
+        roomW: ROOM_W,
+        roomH: ROOM_H,
+        rooms,
+        currentKey: key(0, 0),
+        bossDefeated: false,
+        chestOpened: false,
+        seed: level * 997,
+        biome
+      };
+    }
     const targetRooms = window.tune.dungeon_rooms_base + Math.min(4, Math.floor((level - 1) / 2));
     const rooms = new Map();
     const key = (gx, gy) => `${gx},${gy}`;
@@ -960,10 +1009,10 @@
   }
 
   function getLevelReq(level) {
-    if (level <= 1) return { atk: 1, def: 1 };
+    if (level <= 1) return { baseLv: 1, def: 1 };
     return {
-      atk: 1 + (level - 1) * 4,
-      def: 1 + (level - 1) * 3
+      baseLv: 1 + (level - 1) * 2,
+      def: 1 + (level - 1) * 2
     };
   }
 

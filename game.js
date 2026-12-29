@@ -704,12 +704,24 @@
     return true;
   }
 
+  function getEquipBlockReason(item) {
+    if (!item) return null;
+    const clsLabels = { warrior: "Guerreiro", archer: "Arqueiro", mage: "Mago" };
+    if (item.reqClass && item.reqClass !== state.player.cls) {
+      return `Exclusivo de ${clsLabels[item.reqClass] || item.reqClass} (classe atual: ${clsLabels[state.player.cls] || state.player.cls}).`;
+    }
+    if (item.rarity === "unique" && item.reqAttr) {
+      const attrs = getPlayerAttrs();
+      const curVal = attrs[item.reqAttr.attr] || 0;
+      if (curVal < item.reqAttr.val) {
+        return `Requer ${item.reqAttr.val} de ${item.reqAttr.label} (você tem ${curVal}).`;
+      }
+    }
+    return null;
+  }
+
   function canEquipItem(item) {
-    if (!item) return true;
-    if (item.reqClass && item.reqClass !== state.player.cls) return false;
-    if (item.rarity !== "unique" || !item.reqAttr) return true;
-    const attrs = getPlayerAttrs();
-    return (attrs[item.reqAttr.attr] || 0) >= item.reqAttr.val;
+    return !getEquipBlockReason(item);
   }
 
   function recalcMaxHp() {
@@ -939,13 +951,13 @@
 
   function meetsLevelReq(level) {
     const req = window.DungeonGen.getLevelReq(level);
-    const sk = state.player.skills;
-    const bestAtk = Math.max(sk.melee.lv, sk.distance.lv, sk.magic.lv);
+    const baseLv = (state.player.baseLevel && state.player.baseLevel.lv) || 1;
+    const def = state.player.skills.defense.lv;
     return {
-      ok: bestAtk >= req.atk && sk.defense.lv >= req.def,
+      ok: baseLv >= req.baseLv && def >= req.def,
       req,
-      bestAtk,
-      def: sk.defense.lv
+      baseLv,
+      def
     };
   }
 
@@ -953,8 +965,8 @@
     const targetLv = Math.max(1, Math.min(state.maxUnlockedLevel, level));
     const check = meetsLevelReq(targetLv);
     if (!check.ok) {
-      addFloatText(state.player.x, state.player.y - 34, `Treine mais! Req Nv${targetLv}: Atk ${check.req.atk} / Def ${check.req.def}`, "#f87171");
-      state.lastNotice = `Masmorra Nível ${targetLv} exige Skill Ataque ${check.req.atk} e Defesa ${check.req.def}.`;
+      addFloatText(state.player.x, state.player.y - 34, `Requisito Nv${targetLv}: Base Nv ${check.req.baseLv} / Def ${check.req.def}`, "#f87171");
+      state.lastNotice = `Masmorra Nível ${targetLv} exige Nível Base ${check.req.baseLv} e Defesa ${check.req.def}.`;
       return false;
     }
     state.selectedLevel = targetLv;
@@ -973,7 +985,9 @@
     state.player.hp = state.player.maxHp;
     state.player.mp = state.player.maxMp;
     state.modal = null;
-    state.lastNotice = `Masmorra Nv ${targetLv} · Andar 1/3 — Encontre a Escada para descer!`;
+    state.lastNotice = state.dungeon.maxFloors === 1
+      ? `Masmorra Nv ${targetLv} (Chefe Único · Andar 1/1) — Derrote o Boss e abra o Baú!`
+      : `Masmorra Nv ${targetLv} · Andar 1/${state.dungeon.maxFloors || 3} — Encontre a Escada para descer!`;
     saveProgress();
   }
 
@@ -1944,21 +1958,32 @@
         }
       }
 
+      // Never enter Milestone Boss levels (10, 20, 30...) automatically in Idle Mode
+      if (state.selectedLevel % 10 === 0) {
+        state.idleMode = false;
+        p.vx = 0; p.vy = 0;
+        addFloatText(p.x, p.y - 36, `Nv ${state.selectedLevel} (Boss): entre manualmente!`, "#f59e0b");
+        state.lastNotice = `Nível ${state.selectedLevel} é um Chefe Único! Selecione e entre manualmente pelo Portal.`;
+        return;
+      }
+
       // Check minimum training requirement before entering selectedLevel in Idle
       const reqCheck = meetsLevelReq(state.selectedLevel);
       if (!reqCheck.ok) {
-        if (!routeTownTo("train")) return;
         if (reqCheck.def < reqCheck.req.def) {
+          if (!routeTownTo("train")) return;
           const defMob = state.trainMobs[0];
           if (Math.hypot(defMob.x - p.x, defMob.y - p.y) > 36) walkTo(defMob.x, defMob.y);
           else { p.vx = 0; p.vy = 0; }
-        } else {
-          const atkMob = state.trainMobs[0];
-          const pref = p.cls === "warrior" ? 50 : 130;
-          if (Math.hypot(atkMob.x - p.x, atkMob.y - p.y) > pref) walkTo(atkMob.x, atkMob.y);
-          else { p.vx = 0; p.vy = 0; performAttack(atkMob.x, atkMob.y); }
+          return;
         }
-        return;
+        // If Base Level is still below selectedLevel req, farm the highest eligible floor
+        let fallbackLv = 1;
+        for (let lv = state.selectedLevel - 1; lv >= 1; lv--) {
+          if (meetsLevelReq(lv).ok) { fallbackLv = lv; break; }
+        }
+        state.selectedLevel = fallbackLv;
+        state.lastNotice = `Farmando Nível Base no andar ${fallbackLv} para liberar requisitos.`;
       }
 
       // Auto-repair low durability gear at Blacksmith in Idle
@@ -1980,7 +2005,13 @@
         return;
       }
 
-      // Walk to plaza & portal and enter selectedLevel
+      // Walk to plaza & portal and enter selectedLevel (never auto-enter Boss levels % 10 === 0)
+      if (state.selectedLevel % 10 === 0) {
+        state.idleMode = false;
+        p.vx = 0; p.vy = 0;
+        state.lastNotice = `Nível ${state.selectedLevel} é um Chefe Único! Selecione e entre manualmente pelo Portal.`;
+        return;
+      }
       if (!routeTownTo("plaza")) return;
       if (walkTo(state.townPortal.x, state.townPortal.y)) {
         enterDungeon(state.selectedLevel);
@@ -2094,9 +2125,18 @@
     if (d.chestOpened) {
       returnToTown(true);
       if (state.idleAutoLoop) {
-        // Auto-select highest unlocked or stay on selected
-        state.selectedLevel = state.maxUnlockedLevel;
-        state.lastNotice = `Masmorra concluída no Idle! Avançando para o Nível ${state.selectedLevel}.`;
+        if (state.maxUnlockedLevel % 10 === 0) {
+          state.selectedLevel = Math.max(1, state.maxUnlockedLevel - 1);
+          if (!state.idleFarmTarget) {
+            state.idleMode = false;
+            state.lastNotice = `Nível ${state.maxUnlockedLevel} (Chefe Único) desbloqueado! Entre manualmente pelo Portal.`;
+          } else {
+            state.lastNotice = `Nível ${state.maxUnlockedLevel} (Boss) desbloqueado! Mantendo farm no Idle.`;
+          }
+        } else {
+          state.selectedLevel = state.maxUnlockedLevel;
+          state.lastNotice = `Masmorra concluída no Idle! Avançando para o Nível ${state.selectedLevel}.`;
+        }
       }
       return;
     }
@@ -2910,9 +2950,74 @@
               m._elIdx = ((m._elIdx || 0) + 1) % cycle.length;
               m.element = cycle[m._elIdx];
             }
-            if (m.atkPattern === "ranged") {
+            if (m.atkPattern === "omni_burst") {
+              const pSpd = (m.projSpeed || 255) * 0.92;
+              const baseRot = ((m._elIdx || 0) % 2) * (Math.PI / 8);
+              for (let k = 0; k < 8; k++) {
+                const a = baseRot + k * (Math.PI / 4);
+                state.projectiles.push({
+                  from: "monster",
+                  kind: "boss_orb",
+                  element: m.element || "fire",
+                  attacker: m,
+                  isBoss: true,
+                  knockback: 24,
+                  stunChance: 0.16,
+                  stunDur: 0.5,
+                  inflictStatus: true,
+                  x: m.x,
+                  y: m.y - 10,
+                  vx: Math.cos(a) * pSpd,
+                  vy: Math.sin(a) * pSpd,
+                  angle: a,
+                  dmg: Math.round(m.dmg * (m.weakenTimer > 0 ? 0.85 : 1.0)),
+                  life: 2.2
+                });
+              }
+              addFloatText(m.x, m.y - 56, "MAGIA EM 8 DIREÇÕES!", "#f97316");
+              playSfx("shoot");
+            } else if (m.atkPattern === "aoe_nova" || m.atkPattern === "targeted_aoe") {
+              const cx = m.atkPattern === "targeted_aoe" && m.aoeTarget ? m.aoeTarget.x : m.x;
+              const cy = m.atkPattern === "targeted_aoe" && m.aoeTarget ? m.aoeTarget.y : m.y;
+              const rad = m.atkPattern === "targeted_aoe" ? 78 : (m.aoeRadius || 122);
+              state.effects.push({
+                type: "nova",
+                vfx: m.atkPattern === "targeted_aoe" ? "fire_meteor-strike" : "explosions_arcane-burst",
+                scale: m.atkPattern === "targeted_aoe" ? 1.5 : 1.85,
+                x: cx,
+                y: cy,
+                life: 0.42,
+                maxLife: 0.42
+              });
+              addFloatText(cx, cy - 36, m.atkPattern === "targeted_aoe" ? "IMPACTO SÍSMICO!" : "NOVA ABISSAL!", "#ef4444");
+              playSfx("hit");
+              const hitDist = Math.hypot(p.x - cx, p.y - cy);
+              const bonuses = getCombatBonuses();
+              if (p.dashTimer > 0 || hitDist > rad) {
+                addFloatText(p.x, p.y - 28, "DESVIOU!", "#38bdf8");
+                if (hasGemCombo(getActiveGemEffects(), "armor:vapor_impulse")) triggerVaporImpulse(p.x, p.y);
+              } else if (m.blindTimer > 0 || Math.random() < bonuses.missChance) {
+                if (m.blindTimer > 0) m.blindTimer = 0;
+                addFloatText(p.x, p.y - 28, "MISS!", "#38bdf8");
+              } else {
+                const died = applyMonsterHitToPlayer({
+                  attacker: m,
+                  isRanged: false,
+                  isBoss: true,
+                  element: m.element,
+                  dmg: Math.round(m.dmg * (m.atkPattern === "targeted_aoe" ? 1.3 : 1.2)),
+                  knockback: m.knockback || 44,
+                  stunChance: m.stunChance || 0.35,
+                  stunDur: m.stunDur || 0.7,
+                  inflictStatus: true,
+                  fromX: cx,
+                  fromY: cy
+                });
+                if (died) return;
+              }
+            } else if (m.atkPattern === "ranged") {
               const pSpd = m.projSpeed || 255;
-              const spreads = m.isBoss ? [-0.24, 0, 0.24] : [0];
+              const spreads = m.isMilestoneBoss ? [-0.44, -0.22, 0, 0.22, 0.44] : m.isBoss ? [-0.24, 0, 0.24] : [0];
               for (const off of spreads) {
                 const a = coneAng + off;
                 state.projectiles.push({
@@ -2942,7 +3047,7 @@
               const angDiff = Math.abs(Math.atan2(Math.sin(toPlayer - coneAng), Math.cos(toPlayer - coneAng)));
               const outOfCone = hitDist > 10 && angDiff > coneHalf;
               const bonuses = getCombatBonuses();
-              const reach = m.isMilestoneBoss ? 110 : (m.range + 12);
+              const reach = m.isMilestoneBoss ? 118 : (m.range + 12);
               if (m.isMilestoneBoss || m.kind === "orc") {
                 state.effects.push({
                   type: "slash",
@@ -2980,6 +3085,35 @@
               }
             }
           }
+        } else if (m.isMilestoneBoss && m.atkTimer <= 0 && dist <= 260) {
+          // Milestone Boss rotates through 5 distinct attacks: Cone -> AoE Nova -> 8-Way Magic -> 5-Bolt Fan -> Targeted Seismic AoE
+          m.bossAtkIdx = ((m.bossAtkIdx ?? -1) + 1) % 5;
+          m.atkTimer = m.atkCd;
+          m.atkAngle = Math.atan2(p.y - m.y, p.x - m.x);
+          m.flipX = Math.cos(m.atkAngle) < 0;
+          m.animTimer = 0;
+          m.anim = "attack";
+          if (m.bossAtkIdx === 0) {
+            m.atkPattern = "cone";
+            m.coneHalfAngle = 0.72;
+            m.windupMax = 0.62;
+          } else if (m.bossAtkIdx === 1) {
+            m.atkPattern = "aoe_nova";
+            m.aoeRadius = 122;
+            m.windupMax = 0.70;
+          } else if (m.bossAtkIdx === 2) {
+            m.atkPattern = "omni_burst";
+            m.windupMax = 0.56;
+          } else if (m.bossAtkIdx === 3) {
+            m.atkPattern = "ranged";
+            m.coneHalfAngle = 0.52;
+            m.windupMax = 0.54;
+          } else {
+            m.atkPattern = "targeted_aoe";
+            m.aoeTarget = { x: p.x, y: p.y, r: 78 };
+            m.windupMax = 0.74;
+          }
+          m.windupTimer = m.windupMax;
         } else if ((m.attackMode === "ranged" && dist <= m.range) || (m.attackMode === "hybrid" && dist > 105)) {
           if (m.atkTimer <= 0) {
             m.atkTimer = m.isBoss ? m.atkCd * 1.2 : m.atkCd;
@@ -3611,7 +3745,7 @@
   function getTutorialHint(d, room) {
     if (!d || d.level !== 1 || !room) return null;
     if (d.floor === 3 || room.type === "boss") {
-      return "BOSS (ANDAR 3/3): Derrote o chefe para liberar o baú de recompensa!";
+      return `BOSS (ANDAR ${d.floor}/${d.maxFloors || 3}): Derrote o chefe para liberar o baú de recompensa!`;
     }
     if (room.type === "treasure" && room.chest) {
       if (room.chest.lockedByKey) {
@@ -4377,32 +4511,62 @@
       const mEl = elConeColors[m.element] || elConeColors.earth;
       if (!m.dead) {
         if (m.windupTimer > 0) {
-          const coneAng = typeof m.atkAngle === "number" ? m.atkAngle : 0;
-          const coneHalf = m.coneHalfAngle || (m.isMilestoneBoss ? 0.65 : m.isBoss ? 0.58 : 0.50);
-          const coneR = m.atkPattern === "ranged" ? (m.range || 165) : (m.isMilestoneBoss ? 110 : m.range + 12);
           const wMax = m.windupMax || (m.isBoss ? 0.68 : 0.52);
           const prog = Math.max(0.08, Math.min(1, 1 - (m.windupTimer / wMax)));
+          if (m.atkPattern === "aoe_nova" || m.atkPattern === "targeted_aoe") {
+            const cx = m.atkPattern === "targeted_aoe" && m.aoeTarget ? m.aoeTarget.x : m.x;
+            const cy = m.atkPattern === "targeted_aoe" && m.aoeTarget ? m.aoeTarget.y : m.y;
+            const rad = m.atkPattern === "targeted_aoe" ? 78 : (m.aoeRadius || 122);
+            ctx.save();
+            ctx.fillStyle = mEl.base;
+            ctx.strokeStyle = mEl.stroke;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = mEl.prog;
+            ctx.beginPath();
+            ctx.arc(cx, cy, rad * prog, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          } else if (m.atkPattern === "omni_burst") {
+            ctx.save();
+            ctx.strokeStyle = mEl.stroke;
+            ctx.lineWidth = 1.6;
+            const baseRot = ((m._elIdx || 0) % 2) * (Math.PI / 8);
+            for (let k = 0; k < 8; k++) {
+              const a = baseRot + k * (Math.PI / 4);
+              ctx.beginPath();
+              ctx.moveTo(m.x, m.y);
+              ctx.lineTo(m.x + Math.cos(a) * (46 * prog), m.y + Math.sin(a) * (46 * prog));
+              ctx.stroke();
+            }
+            ctx.restore();
+          } else {
+            const coneAng = typeof m.atkAngle === "number" ? m.atkAngle : 0;
+            const coneHalf = m.coneHalfAngle || (m.isMilestoneBoss ? 0.72 : m.isBoss ? 0.58 : 0.50);
+            const coneR = m.atkPattern === "ranged" ? (m.range || 165) : (m.isMilestoneBoss ? 118 : m.range + 12);
 
-          ctx.save();
-          // Outer cone boundary & soft elemental fill
-          ctx.fillStyle = mEl.base;
-          ctx.strokeStyle = mEl.stroke;
-          ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          ctx.moveTo(m.x, m.y);
-          ctx.arc(m.x, m.y, coneR, coneAng - coneHalf, coneAng + coneHalf);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
+            ctx.save();
+            ctx.fillStyle = mEl.base;
+            ctx.strokeStyle = mEl.stroke;
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(m.x, m.y);
+            ctx.arc(m.x, m.y, coneR, coneAng - coneHalf, coneAng + coneHalf);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
 
-          // Inner charging wedge expanding from monster toward outer cone edge
-          ctx.fillStyle = mEl.prog;
-          ctx.beginPath();
-          ctx.moveTo(m.x, m.y);
-          ctx.arc(m.x, m.y, coneR * prog, coneAng - coneHalf, coneAng + coneHalf);
-          ctx.closePath();
-          ctx.fill();
-          ctx.restore();
+            ctx.fillStyle = mEl.prog;
+            ctx.beginPath();
+            ctx.moveTo(m.x, m.y);
+            ctx.arc(m.x, m.y, coneR * prog, coneAng - coneHalf, coneAng + coneHalf);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
         }
           if (window.RenderFX) {
             window.RenderFX.drawSoftShadow(ctx, m.x, m.y + 12, m.isBoss ? 24 : 15, m.isBoss ? 8.5 : 5.5, 0.44, 4, 2);
@@ -4426,17 +4590,18 @@
       const animClock = m.anim === "attack" ? m.animTimer : simTime;
       window.GameAssets.drawSprite(ctx, m.sprite, m.anim, animClock, m.x + lungeX, m.y + lungeY, m.scale, m.flipX, tint, recoilTilt);
       if (!m.dead) {
-        const bw = m.isBoss ? 72 : 40;
-        const barY = m.y - (m.isBoss ? 54 : 38);
+        const bw = m.isMilestoneBoss ? 108 : m.isBoss ? 72 : 40;
+        const bh = m.isMilestoneBoss ? 9 : 6;
+        const barY = m.y - (m.isMilestoneBoss ? 68 : m.isBoss ? 54 : 38);
         const pct = Math.max(0, m.hp / m.maxHp);
         ctx.fillStyle = "#111827";
-        ctx.fillRect(m.x - bw / 2, barY, bw, 6);
+        ctx.fillRect(m.x - bw / 2, barY, bw, bh);
         ctx.fillStyle = m.isBoss ? "#f59e0b" : "#ef4444";
-        ctx.fillRect(m.x - bw / 2, barY, bw * pct, 6);
+        ctx.fillRect(m.x - bw / 2, barY, bw * pct, bh);
         // Elemental diamond indicator on left of HP bar + bow/orb dot if ranged
         ctx.fillStyle = mEl.hex;
         ctx.beginPath();
-        const dx0 = m.x - bw / 2 - 6, dy0 = barY + 3;
+        const dx0 = m.x - bw / 2 - 6, dy0 = barY + bh / 2;
         ctx.moveTo(dx0, dy0 - 4); ctx.lineTo(dx0 + 4, dy0); ctx.lineTo(dx0, dy0 + 4); ctx.lineTo(dx0 - 4, dy0);
         ctx.closePath(); ctx.fill();
         if (m.attackMode === "ranged") {
@@ -4446,9 +4611,9 @@
         }
         if (m.isBoss) {
           ctx.fillStyle = "#fde047";
-          ctx.font = "bold 17px monospace";
+          ctx.font = m.isMilestoneBoss ? "bold 18px monospace" : "bold 17px monospace";
           ctx.textAlign = "center";
-          ctx.fillText(m.name, m.x, m.y - 60);
+          ctx.fillText(m.name, m.x, m.isMilestoneBoss ? m.y - 75 : m.y - 60);
         }
       }
     }
@@ -5197,9 +5362,12 @@
     equipItem(invIdx) {
       const item = state.inventory[invIdx];
       if (!item) return;
-      if (!canEquipItem(item)) {
-        addFloatText(state.player.x, state.player.y - 32, `Requer ${item.reqAttr.val} ${item.reqAttr.label}!`, "#ef4444");
-        state.lastNotice = `Item Único ${item.name} requer ${item.reqAttr.val} de ${item.reqAttr.label}!`;
+      const blockReason = getEquipBlockReason(item);
+      if (blockReason) {
+        addFloatText(state.player.x, state.player.y - 32, blockReason, "#ef4444");
+        state.lastNotice = `${item.name}: ${blockReason}`;
+        state.modal = { type: "equipReqWarning", item, reason: blockReason };
+        playSfx("hurt");
         return;
       }
       const slot = item.slot === "weapon" ? item.weaponClass : item.slot;
@@ -5212,35 +5380,93 @@
     },
     equipBest() {
       const score = (it) => (it.atk || 0) * 1.2 + (it.def || 0) + (it.spd || 0) * 0.25;
+      const isUniq = (it) => !!it && it.rarity === "unique";
       let swaps = 0;
+      const pendingPrompts = [];
       const slots = Object.keys(state.player.equipped);
       for (const slot of slots) {
-        let bestIdx = -1;
-        let bestScore = state.player.equipped[slot] ? score(state.player.equipped[slot]) : -1;
+        const cur = state.player.equipped[slot];
+        const curIsUniq = isUniq(cur);
+        const curScore = cur ? score(cur) : -1;
+
+        let bestUniqIdx = -1;
+        let bestUniqScore = curIsUniq ? curScore : -1;
+        let bestAnyIdx = -1;
+        let bestAnyScore = curScore;
+
         for (let i = 0; i < state.inventory.length; i++) {
           const it = state.inventory[i];
           if (!canEquipItem(it)) continue;
           const itSlot = it.slot === "weapon" ? it.weaponClass : it.slot;
           if (itSlot !== slot) continue;
           const sc = score(it);
-          if (sc > bestScore) {
-            bestScore = sc;
-            bestIdx = i;
+          if (isUniq(it)) {
+            if (sc > bestUniqScore) {
+              bestUniqScore = sc;
+              bestUniqIdx = i;
+            }
+          } else if (sc > bestAnyScore) {
+            bestAnyScore = sc;
+            bestAnyIdx = i;
           }
         }
-        if (bestIdx !== -1) {
+
+        if (bestUniqIdx !== -1) {
           const old = state.player.equipped[slot];
-          state.player.equipped[slot] = state.inventory[bestIdx];
-          state.inventory.splice(bestIdx, 1);
+          state.player.equipped[slot] = state.inventory[bestUniqIdx];
+          state.inventory.splice(bestUniqIdx, 1);
           if (old) state.inventory.push(old);
           swaps++;
+        } else if (bestAnyIdx !== -1) {
+          if (curIsUniq) {
+            // Equipped Unique has priority: ask player before replacing with inferior quality
+            pendingPrompts.push({
+              slot,
+              current: cur,
+              candidate: state.inventory[bestAnyIdx]
+            });
+          } else {
+            const old = state.player.equipped[slot];
+            state.player.equipped[slot] = state.inventory[bestAnyIdx];
+            state.inventory.splice(bestAnyIdx, 1);
+            if (old) state.inventory.push(old);
+            swaps++;
+          }
         }
       }
       recalcMaxHp();
       saveProgress();
-      addFloatText(state.player.x, state.player.y - 32, swaps > 0 ? `${swaps} Melhor(es) Equipado(s)!` : "Já está com os melhores!", "#4ade80");
+      if (pendingPrompts.length > 0) {
+        state.modal = { type: "confirmEquipReplace", queue: pendingPrompts };
+      }
+      addFloatText(
+        state.player.x,
+        state.player.y - 32,
+        swaps > 0 ? `${swaps} Melhor(es) Equipado(s)!` : pendingPrompts.length > 0 ? "Confirme substituição de Único!" : "Já está com os melhores!",
+        pendingPrompts.length > 0 ? "#f59e0b" : "#4ade80"
+      );
       if (swaps > 0) playSfx("levelup");
       return swaps;
+    },
+    confirmEquipReplace(accept) {
+      if (!state.modal || state.modal.type !== "confirmEquipReplace" || !Array.isArray(state.modal.queue)) return;
+      const entry = state.modal.queue.shift();
+      if (accept && entry && entry.candidate) {
+        const idx = state.inventory.findIndex(it => it && it.id === entry.candidate.id);
+        if (idx !== -1 && canEquipItem(state.inventory[idx])) {
+          const old = state.player.equipped[entry.slot];
+          state.player.equipped[entry.slot] = state.inventory[idx];
+          state.inventory.splice(idx, 1);
+          if (old) state.inventory.push(old);
+          recalcMaxHp();
+          playSfx("levelup");
+          addFloatText(state.player.x, state.player.y - 32, `${entry.candidate.name} equipado!`, "#4ade80");
+          saveProgress();
+        }
+      }
+      if (state.modal.queue.length === 0) {
+        state.modal = null;
+      }
     },
     markViewportDirty,
     triggerDash,
