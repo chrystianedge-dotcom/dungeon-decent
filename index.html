@@ -2149,12 +2149,17 @@
         const npcBtn = document.getElementById("npcActionBtn");
         let nearAction = null;
         if (st.area === "town" && !st.modal && !openDrawerId) {
-          if (st.townRoom === "market") {
-            if (Math.hypot(p.x - 155, p.y - 170) < 72) nearAction = { label: "🧪 Loja de Poções (B)", fn: "window.game.openPotionShop()" };
-            else if (Math.hypot(p.x - 385, p.y - 170) < 72) nearAction = { label: "💰 Vender Itens (V)", fn: "window.game.openShop()" };
-          } else if (st.townRoom === "forge" && Math.hypot(p.x - 270, p.y - 165) < 88) {
+          const npcs = Array.isArray(st.npcs) ? st.npcs : [];
+          const potNpc = npcs.find((n) => n.id === "n_potion") || { x: 605, y: 190 };
+          const sellNpc = npcs.find((n) => n.id === "n_sell") || { x: 835, y: 190 };
+          const smithNpc = npcs.find((n) => n.id === "n_smith") || { x: 1200, y: 440 };
+          if (Math.hypot(p.x - potNpc.x, p.y - potNpc.y) < 82) {
+            nearAction = { label: "🧪 Loja de Poções (B)", fn: "window.game.openPotionShop()" };
+          } else if (Math.hypot(p.x - sellNpc.x, p.y - sellNpc.y) < 82) {
+            nearAction = { label: "💰 Vender Itens (V)", fn: "window.game.openShop()" };
+          } else if (Math.hypot(p.x - smithNpc.x, p.y - smithNpc.y) < 96) {
             nearAction = { label: "⚒ Ferreiro (Reparo · Gemas · Forja)", fn: "window.game.openBlacksmith()" };
-          } else if (st.townRoom === "plaza" && Math.hypot(p.x - st.townPortal.x, p.y - st.townPortal.y) < 72) {
+          } else if (st.townPortal && Math.hypot(p.x - st.townPortal.x, p.y - st.townPortal.y) < 76) {
             nearAction = { label: "🌀 Escolher Masmorra", fn: "window.game.state.modal={type:'levelSelect'}" };
           }
         }

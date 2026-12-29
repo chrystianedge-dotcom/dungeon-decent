@@ -713,7 +713,7 @@
       }));
     }
 
-    return {
+    return buildContinuousFloorLayout({
       level: 1,
       floor,
       maxFloors: 3,
@@ -725,7 +725,98 @@
       chestOpened: false,
       seed: 100 + floor,
       biome: getBiomeForLevel(1)
+    });
+  }
+
+  function buildContinuousFloorLayout(floorObj) {
+    const CORRIDOR_LEN = 96;
+    const TILE_G = 32;
+    const CELL_W = ROOM_W + CORRIDOR_LEN;
+    const CELL_H = ROOM_H + CORRIDOR_LEN;
+    const rooms = floorObj.rooms;
+    const key = (gx, gy) => `${gx},${gy}`;
+
+    let minGx = Infinity, maxGx = -Infinity, minGy = Infinity, maxGy = -Infinity;
+    for (const r of rooms.values()) {
+      if (r.gx < minGx) minGx = r.gx;
+      if (r.gx > maxGx) maxGx = r.gx;
+      if (r.gy < minGy) minGy = r.gy;
+      if (r.gy > maxGy) maxGy = r.gy;
+    }
+    const worldW = (maxGx - minGx + 1) * CELL_W - CORRIDOR_LEN;
+    const worldH = (maxGy - minGy + 1) * CELL_H - CORRIDOR_LEN;
+    const cols = Math.ceil(worldW / TILE_G);
+    const rows = Math.ceil(worldH / TILE_G);
+    const tileGrid = Array.from({ length: rows }, () => new Uint8Array(cols));
+
+    const carveRect = (rx, ry, rw, rh) => {
+      const x0 = Math.max(1, Math.floor(rx / TILE_G));
+      const y0 = Math.max(1, Math.floor(ry / TILE_G));
+      const x1 = Math.min(cols - 2, Math.floor((rx + rw - 1) / TILE_G));
+      const y1 = Math.min(rows - 2, Math.floor((ry + rh - 1) / TILE_G));
+      for (let gy = y0; gy <= y1; gy++) {
+        for (let gx = x0; gx <= x1; gx++) {
+          tileGrid[gy][gx] = 1;
+        }
+      }
     };
+
+    for (const r of rooms.values()) {
+      r.wx = (r.gx - minGx) * CELL_W;
+      r.wy = (r.gy - minGy) * CELL_H;
+      r.w = ROOM_W;
+      r.h = ROOM_H;
+      for (const m of r.monsters) {
+        m.x += r.wx;
+        m.y += r.wy;
+        m.homeX = m.x;
+        m.homeY = m.y;
+      }
+      for (const t of r.traps) { t.x += r.wx; t.y += r.wy; }
+      for (const d of r.drops) { d.x += r.wx; d.y += r.wy; }
+      if (r.chest) { r.chest.x += r.wx; r.chest.y += r.wy; }
+      if (r.stairs) { r.stairs.x += r.wx; r.stairs.y += r.wy; }
+      if (r.stairsUp) { r.stairsUp.x += r.wx; r.stairsUp.y += r.wy; }
+      carveRect(r.wx + 32, r.wy + 38, ROOM_W - 64, ROOM_H - 70);
+    }
+
+    const corridors = [];
+    const bossGates = [];
+    for (const r of rooms.values()) {
+      if (r.doors.e) {
+        const nb = rooms.get(key(r.gx + 1, r.gy));
+        if (nb) {
+          const cy = r.wy + ROOM_H / 2;
+          carveRect(r.wx + ROOM_W - 40, cy - 36, CORRIDOR_LEN + 80, 72);
+          corridors.push({ x: r.wx + ROOM_W, y: cy - 36, w: CORRIDOR_LEN, h: 72, dir: "h" });
+          if (r.lockedByBoss || nb.lockedByBoss) {
+            bossGates.push({ x: r.wx + ROOM_W, y: cy - 42, w: CORRIDOR_LEN, h: 84, dir: "h" });
+          }
+        }
+      }
+      if (r.doors.s) {
+        const nb = rooms.get(key(r.gx, r.gy + 1));
+        if (nb) {
+          const cx = r.wx + ROOM_W / 2;
+          carveRect(cx - 36, r.wy + ROOM_H - 40, 72, CORRIDOR_LEN + 80);
+          corridors.push({ x: cx - 36, y: r.wy + ROOM_H, w: 72, h: CORRIDOR_LEN, dir: "v" });
+          if (r.lockedByBoss || nb.lockedByBoss) {
+            bossGates.push({ x: cx - 42, y: r.wy + ROOM_H, w: 84, h: CORRIDOR_LEN, dir: "v" });
+          }
+        }
+      }
+    }
+
+    floorObj.worldW = worldW;
+    floorObj.worldH = worldH;
+    floorObj.tileGrid = tileGrid;
+    floorObj.tileCols = cols;
+    floorObj.tileRows = rows;
+    floorObj.tileSize = TILE_G;
+    floorObj.corridorLen = CORRIDOR_LEN;
+    floorObj.corridors = corridors;
+    floorObj.bossGates = bossGates;
+    return floorObj;
   }
 
   function generateDungeon(level, floor = 1) {
@@ -767,7 +858,7 @@
         doors: { n: false, s: false, e: false, w: true },
         chest: { opened: false, x: ROOM_W / 2, y: ROOM_H / 2 - 10 }
       }));
-      return {
+      return buildContinuousFloorLayout({
         level,
         floor: 1,
         maxFloors: 1,
@@ -779,7 +870,7 @@
         chestOpened: false,
         seed: level * 997,
         biome
-      };
+      });
     }
     const targetRooms = window.tune.dungeon_rooms_base + Math.min(4, Math.floor((level - 1) / 2));
     const rooms = new Map();
@@ -993,7 +1084,7 @@
       }
     }
 
-    return {
+    return buildContinuousFloorLayout({
       level,
       floor,
       maxFloors: 3,
@@ -1005,7 +1096,7 @@
       chestOpened: false,
       seed: Math.floor(Math.random() * 999999),
       biome
-    };
+    });
   }
 
   function getLevelReq(level) {

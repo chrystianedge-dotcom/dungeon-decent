@@ -4,6 +4,9 @@
 
   const ROOM_W = 540;
   const ROOM_H = 380;
+  const TOWN_W = 1440;
+  const TOWN_H = 1020;
+  const camera = { x: 0, y: 0 };
   let VIEW_W = 960;
   let VIEW_H = 560;
   let _viewportDirty = true;
@@ -51,7 +54,41 @@
     }
   }
 
+  function getWorldBounds() {
+    if (state.area === "town") return { w: TOWN_W, h: TOWN_H };
+    if (state.dungeon) return { w: state.dungeon.worldW || ROOM_W, h: state.dungeon.worldH || ROOM_H };
+    return { w: ROOM_W, h: ROOM_H };
+  }
+
+  function updateCamera(dt = 0.016, snap = false) {
+    const { w, h } = getWorldBounds();
+    const p = state.player;
+    let tx = p.x - VIEW_W * _arenaNorm.cx;
+    let ty = p.y - VIEW_H * _arenaNorm.cy;
+    if (w <= VIEW_W) {
+      tx = -Math.floor((VIEW_W - w) / 2);
+    } else {
+      tx = Math.max(0, Math.min(w - VIEW_W, tx));
+    }
+    if (h <= VIEW_H) {
+      ty = -Math.floor((VIEW_H - h) / 2);
+    } else {
+      ty = Math.max(0, Math.min(h - VIEW_H, ty));
+    }
+    if (snap) {
+      camera.x = tx;
+      camera.y = ty;
+    } else {
+      const k = Math.min(1, Math.max(0.05, dt * 10));
+      camera.x += (tx - camera.x) * k;
+      camera.y += (ty - camera.y) * k;
+    }
+  }
+
   function getRoomOffsets(roomW, roomH) {
+    if (state.scene === "play") {
+      return { ox: -Math.round(camera.x), oy: -Math.round(camera.y) };
+    }
     const rawOx = Math.round(VIEW_W * _arenaNorm.cx - roomW * 0.5);
     const rawOy = Math.round(VIEW_H * _arenaNorm.cy - roomH * 0.5);
     const ox = VIEW_W >= roomW ? Math.max(0, Math.min(VIEW_W - roomW, rawOx)) : Math.floor((VIEW_W - roomW) / 2);
@@ -148,8 +185,8 @@
     potions: 5,
     mpPotions: 5,
     player: {
-      x: 270,
-      y: 230,
+      x: 720,
+      y: 560,
       vx: 0,
       vy: 0,
       flipX: false,
@@ -198,18 +235,18 @@
     effects: [],
     floatingTexts: [],
     trainMobs: [
-      { id: "tm1", kind: "melee", sprite: "orc", name: "Orc de Treino", x: 165, y: 195, homeX: 165, homeY: 195, scale: 1.25, anim: "idle", animClock: 0, flipX: false, hurtTimer: 0, hurtMax: 0.16, hurtDir: 1, atkTimer: 0.8, windupTimer: 0, coneAngle: 0, spd: 56, attackRange: 44, coneRange: 56, coneHalfAngle: 0.58, hp: Infinity, maxHp: Infinity, dead: false, isTraining: true },
-      { id: "tm2", kind: "ranged", sprite: "skeleton_mage", name: "Mago de Treino", x: 355, y: 195, homeX: 355, homeY: 195, scale: 1.22, anim: "idle", animClock: 0, flipX: true, hurtTimer: 0, hurtMax: 0.16, hurtDir: 1, atkTimer: 1.1, windupTimer: 0, coneAngle: 0, spd: 48, attackRange: 185, hp: Infinity, maxHp: Infinity, dead: false, isTraining: true }
+      { id: "tm1", kind: "melee", sprite: "orc", name: "Orc de Treino", x: 165, y: 515, homeX: 165, homeY: 515, scale: 1.25, anim: "idle", animClock: 0, flipX: false, hurtTimer: 0, hurtMax: 0.16, hurtDir: 1, atkTimer: 0.8, windupTimer: 0, coneAngle: 0, spd: 56, attackRange: 44, coneRange: 56, coneHalfAngle: 0.58, hp: Infinity, maxHp: Infinity, dead: false, isTraining: true },
+      { id: "tm2", kind: "ranged", sprite: "skeleton_mage", name: "Mago de Treino", x: 325, y: 515, homeX: 325, homeY: 515, scale: 1.22, anim: "idle", animClock: 0, flipX: true, hurtTimer: 0, hurtMax: 0.16, hurtDir: 1, atkTimer: 1.1, windupTimer: 0, coneAngle: 0, spd: 48, attackRange: 185, hp: Infinity, maxHp: Infinity, dead: false, isTraining: true }
     ],
-    townPortal: { x: 270, y: 175 },
-    townHealer: { x: 155, y: 122 },
-    townSeller: { x: 385, y: 122 },
+    townPortal: { x: 720, y: 490 },
+    townHealer: { x: 605, y: 142 },
+    townSeller: { x: 835, y: 142 },
     npcs: [
-      { id: "n_train", room: "train", sprite: "npc4", scale: 1.35, x: 260, y: 105, name: "Mestre de Treino", tip: "Treine Ataque, Defesa e Mobilidade nos Mobs (Vida ∞ · Dano 0 · Sem Drops)!" },
-      { id: "n_potion", room: "market", sprite: "npc2", scale: 1.35, x: 155, y: 170, name: "Alquimista", tip: "Poções HP e MP (15g · até 999) — [B]" },
-      { id: "n_sell", room: "market", sprite: "npc3", scale: 1.35, x: 385, y: 170, name: "Mercador", tip: "Venda equipamentos por Ouro — [V]" },
-      { id: "n_smith", room: "forge", sprite: "npc5", scale: 1.35, x: 270, y: 120, name: "Ferreiro", tip: "Reparo, Gemas e Forja de Únicos — [R]" },
-      { id: "n_portal", room: "plaza", sprite: "npc1", scale: 1.35, x: 194, y: 162, name: "Guardião", tip: "Entre no Portal p/ Masmorras! Oeste=Treino · Norte=Lojas · Leste=Forja." }
+      { id: "n_train", room: "train", sprite: "npc4", scale: 1.35, x: 240, y: 425, name: "Mestre de Treino", tip: "Treine Ataque, Defesa e Mobilidade nos Mobs (Vida ∞ · Dano 0 · Sem Drops)!" },
+      { id: "n_potion", room: "market", sprite: "npc2", scale: 1.35, x: 605, y: 190, name: "Alquimista", tip: "Poções HP e MP (15g · até 999) — [B]" },
+      { id: "n_sell", room: "market", sprite: "npc3", scale: 1.35, x: 835, y: 190, name: "Mercador", tip: "Venda equipamentos por Ouro — [V]" },
+      { id: "n_smith", room: "forge", sprite: "npc5", scale: 1.35, x: 1200, y: 440, name: "Ferreiro", tip: "Reparo, Gemas e Forja de Únicos — [R]" },
+      { id: "n_portal", room: "plaza", sprite: "npc1", scale: 1.35, x: 644, y: 492, name: "Guardião", tip: "Entre no Portal p/ Masmorras! Oeste=Treino · Norte=Lojas · Leste=Forja." }
     ],
     lastNotice: "",
     daysPlayed: 1,
@@ -922,9 +959,8 @@
 
   function spawnPixelFx(name, x, y, opts) {
     if (!window.PixelFX) return;
-    const roomW = state.area === "town" ? 540 : state.dungeon ? state.dungeon.roomW : 540;
-    const roomH = state.area === "town" ? 380 : state.dungeon ? state.dungeon.roomH : 380;
-    const { ox: offsetX, oy: offsetY } = getRoomOffsets(roomW, roomH);
+    const { w: worldW, h: worldH } = getWorldBounds();
+    const { ox: offsetX, oy: offsetY } = getRoomOffsets(worldW, worldH);
     const sx = offsetX + x;
     const sy = offsetY + y;
     window.PixelFX.spawn(name, sx, sy, opts);
@@ -1013,8 +1049,11 @@
     state.projectiles = [];
     state.effects = [];
     if (window.PixelFX) { window.PixelFX.clear(); window.PixelFX.setAmbient(null); }
-    state.player.x = state.dungeon.roomW / 2;
-    state.player.y = state.dungeon.roomH / 2;
+    const startR = state.dungeon.rooms.get("0,0") || state.dungeon.rooms.values().next().value;
+    state.player.x = (startR ? startR.wx : 0) + state.dungeon.roomW / 2;
+    state.player.y = (startR ? startR.wy : 0) + state.dungeon.roomH / 2;
+    _dungeonFloorCache.canvas = null;
+    updateCamera(0, true);
     state.player.hp = state.player.maxHp;
     state.player.mp = state.player.maxMp;
     state.modal = null;
@@ -1039,8 +1078,10 @@
     state.projectiles = [];
     state.effects = [];
     if (window.PixelFX) window.PixelFX.clear();
-    state.player.x = state.dungeon.roomW / 2;
-    state.player.y = state.dungeon.roomH / 2;
+    state.player.x = (startRoom ? startRoom.wx : 0) + state.dungeon.roomW / 2;
+    state.player.y = (startRoom ? startRoom.wy : 0) + state.dungeon.roomH / 2;
+    _dungeonFloorCache.canvas = null;
+    updateCamera(0, true);
     playSfx("levelup");
     addFloatText(state.player.x, state.player.y - 36, `ANDAR ${nextFloor}/3!`, "#34d399");
     state.lastNotice = nextFloor === 3
@@ -1072,11 +1113,13 @@
     if (window.PixelFX) window.PixelFX.clear();
     if (targetRoom.stairs) {
       state.player.x = targetRoom.stairs.x;
-      state.player.y = Math.min(state.dungeon.roomH - 48, targetRoom.stairs.y + 42);
+      state.player.y = targetRoom.stairs.y + 42;
     } else {
-      state.player.x = state.dungeon.roomW / 2;
-      state.player.y = state.dungeon.roomH / 2;
+      state.player.x = (targetRoom.wx || 0) + state.dungeon.roomW / 2;
+      state.player.y = (targetRoom.wy || 0) + state.dungeon.roomH / 2;
     }
+    _dungeonFloorCache.canvas = null;
+    updateCamera(0, true);
     playSfx("levelup");
     addFloatText(state.player.x, state.player.y - 36, `ANDAR ${prevFloor}/3 ▲`, "#38bdf8");
     state.lastNotice = `Voltou ao Andar ${prevFloor}/3.`;
@@ -1098,8 +1141,10 @@
     state.projectiles = [];
     state.effects = [];
     if (window.PixelFX) window.PixelFX.clear();
-    state.player.x = 270;
-    state.player.y = 250;
+    state.player.x = 720;
+    state.player.y = 560;
+    _dungeonFloorCache.canvas = null;
+    updateCamera(0, true);
     state.player.hp = state.player.maxHp;
     state.player.mp = state.player.maxMp;
     saveProgress();
@@ -1298,7 +1343,7 @@
         p.dashTrail.push({ x: p.x - dir * 5, y: p.y, flipX: p.flipX, anim: "attack2", life: 0.11, maxLife: 0.11 });
       }
 
-      if (state.area === "town" && state.townRoom === "train") {
+      if (state.area === "town") {
         for (const m of state.trainMobs) {
           if (Math.hypot(m.x - p.x, m.y - p.y) <= reach) {
             m.hurtTimer = 0.16;
@@ -1312,8 +1357,7 @@
           }
         }
       } else if (state.dungeon) {
-        const room = state.dungeon.rooms.get(state.dungeon.currentKey);
-        for (const m of room.monsters) {
+        for (const m of getAllFloorMonsters(state.dungeon)) {
           if (m.dead) continue;
           if (Math.hypot(m.x - p.x, m.y - p.y) <= reach) {
             damageMonster(m, dmg, "melee");
@@ -1687,11 +1731,124 @@
     }
   }
 
+  const _dungeonFloorCache = { key: "", canvas: null };
+
+  function isDungeonWalkable(d, wx, wy, radius = 10) {
+    if (!d || !d.tileGrid) return true;
+    const T = d.tileSize || 32;
+    const cols = d.tileCols || 0;
+    const rows = d.tileRows || 0;
+    const pts = [
+      [wx - radius, wy - radius],
+      [wx + radius, wy - radius],
+      [wx - radius, wy + radius],
+      [wx + radius, wy + radius]
+    ];
+    for (const [px, py] of pts) {
+      const gx = Math.floor(px / T);
+      const gy = Math.floor(py / T);
+      if (gx < 0 || gy < 0 || gx >= cols || gy >= rows) return false;
+      if (d.tileGrid[gy][gx] !== 1) return false;
+    }
+    if (!d.bossDefeated && d.bossGates && d.bossGates.length > 0) {
+      for (const g of d.bossGates) {
+        if (wx + radius > g.x && wx - radius < g.x + g.w && wy + radius > g.y && wy - radius < g.y + g.h) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  function moveWithDungeonCollision(d, ent, dx, dy, radius = 10) {
+    if (dx !== 0) {
+      if (isDungeonWalkable(d, ent.x + dx, ent.y, radius)) {
+        ent.x += dx;
+      } else {
+        // Gentle step-back/slide toward walkable center
+        const step = Math.sign(dx) * Math.min(Math.abs(dx), 1.5);
+        if (isDungeonWalkable(d, ent.x + step, ent.y, radius)) ent.x += step;
+      }
+    }
+    if (dy !== 0) {
+      if (isDungeonWalkable(d, ent.x, ent.y + dy, radius)) {
+        ent.y += dy;
+      } else {
+        const step = Math.sign(dy) * Math.min(Math.abs(dy), 1.5);
+        if (isDungeonWalkable(d, ent.x, ent.y + step, radius)) ent.y += step;
+      }
+    }
+  }
+
+  const TOWN_SOLIDS = [
+    // Plaza towers & pond
+    { x: 622, y: 310, w: 44, h: 48 },
+    { x: 774, y: 310, w: 44, h: 48 },
+    { x: 836, y: 556, w: 122, h: 86 },
+    // Training buildings (Archery & Barracks)
+    { x: 136, y: 332, w: 78, h: 64 },
+    { x: 266, y: 332, w: 78, h: 64 },
+    // Market houses
+    { x: 568, y: 54, w: 74, h: 64 },
+    { x: 798, y: 54, w: 74, h: 64 },
+    // Forge barracks
+    { x: 1156, y: 344, w: 88, h: 68 }
+  ];
+
+  function moveWithTownCollision(ent, dx, dy, radius = 12) {
+    const canStand = (nx, ny) => {
+      if (nx < 26 || nx > TOWN_W - 26 || ny < 32 || ny > TOWN_H - 26) return false;
+      for (const b of TOWN_SOLIDS) {
+        if (nx + radius > b.x && nx - radius < b.x + b.w && ny + radius > b.y && ny - radius < b.y + b.h) {
+          return false;
+        }
+      }
+      return true;
+    };
+    if (dx !== 0 && canStand(ent.x + dx, ent.y)) ent.x += dx;
+    if (dy !== 0 && canStand(ent.x, ent.y + dy)) ent.y += dy;
+  }
+
+  function updateActiveDungeonRoom(d, p) {
+    if (!d || !d.rooms) return;
+    let bestRoom = d.rooms.get(d.currentKey) || null;
+    let bestDist = Infinity;
+    for (const r of d.rooms.values()) {
+      if (p.x >= r.wx && p.x <= r.wx + d.roomW && p.y >= r.wy && p.y <= r.wy + d.roomH) {
+        d.currentKey = `${r.gx},${r.gy}`;
+        r.visited = true;
+        return r;
+      }
+      const cx = r.wx + d.roomW / 2;
+      const cy = r.wy + d.roomH / 2;
+      const dist = Math.hypot(p.x - cx, p.y - cy);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestRoom = r;
+      }
+    }
+    if (bestRoom) {
+      d.currentKey = `${bestRoom.gx},${bestRoom.gy}`;
+      bestRoom.visited = true;
+    }
+    return bestRoom;
+  }
+
+  function getAllFloorMonsters(d) {
+    if (!d || !d.rooms) return [];
+    const list = [];
+    for (const r of d.rooms.values()) {
+      if (r.monsters && r.monsters.length > 0) {
+        for (const m of r.monsters) list.push(m);
+      }
+    }
+    return list;
+  }
+
   function findNearestTarget() {
     const p = state.player;
     if (state.area === "town") {
-      if (state.townRoom !== "train") return null;
-      let best = null, bestD = Infinity;
+      let best = null, bestD = 380;
       for (const m of state.trainMobs) {
         const dist = Math.hypot(m.x - p.x, m.y - p.y);
         if (dist < bestD) { bestD = dist; best = m; }
@@ -1699,9 +1856,8 @@
       return best;
     }
     if (!state.dungeon) return null;
-    const room = state.dungeon.rooms.get(state.dungeon.currentKey);
     let best = null, bestD = Infinity;
-    for (const m of room.monsters) {
+    for (const m of getAllFloorMonsters(state.dungeon)) {
       if (m.dead) continue;
       const dist = Math.hypot(m.x - p.x, m.y - p.y);
       if (dist < bestD) { bestD = dist; best = m; }
@@ -1964,15 +2120,22 @@
       };
 
       const routeTownTo = (targetRoom) => {
-        if (state.townRoom === targetRoom) return true;
-        if (state.townRoom === "train") { walkTo(516, 190); return false; }
-        if (state.townRoom === "market") { walkTo(270, 356); return false; }
-        if (state.townRoom === "forge") { walkTo(24, 190); return false; }
-        // In plaza -> pick exit door
-        if (targetRoom === "train") walkTo(24, 190);
-        else if (targetRoom === "market") walkTo(270, 24);
-        else if (targetRoom === "forge") walkTo(516, 190);
-        return false;
+        const targets = {
+          train: { x: 240, y: 515 },
+          market: { x: 605, y: 195 },
+          forge: { x: 1200, y: 515 },
+          plaza: { x: 720, y: 530 }
+        };
+        const t = targets[targetRoom] || targets.plaza;
+        if (Math.hypot(t.x - p.x, t.y - p.y) <= 28) return true;
+        // If crossing between north (market) and west/east (train/forge), route via plaza center (720, 510)
+        const inNorth = p.y < 320;
+        const wantNorth = targetRoom === "market";
+        if ((inNorth && !wantNorth && Math.abs(p.x - 720) > 65) || (!inNorth && wantNorth && Math.abs(p.x - 720) > 90)) {
+          walkTo(720, 510);
+          return false;
+        }
+        return walkTo(t.x, t.y);
       };
 
       if (state.idleTask === "train") {
@@ -2050,14 +2213,14 @@
       const needsRep = state.gold >= 15 && Object.values(state.player.equipped).some(it => it && typeof it.dur === "number" && it.dur < it.maxDur * 0.25);
       if (needsRep) {
         if (!routeTownTo("forge")) return;
-        if (walkTo(270, 195)) window.game.repairAll();
+        if (walkTo(1200, 515)) window.game.repairAll();
         return;
       }
 
       // Buy potions if low and has gold
       if ((state.potions < 5 || state.mpPotions < 5) && state.gold >= 15) {
         if (!routeTownTo("market")) return;
-        if (walkTo(155, 185)) {
+        if (walkTo(605, 195)) {
           state.gold -= 15;
           if (state.potions < 5) state.potions += 1;
           else state.mpPotions += 1;
@@ -2201,18 +2364,30 @@
       return;
     }
 
-    // Navigate to next door via BFS
+    // Navigate to next room via BFS through continuous corridors
     const nextDir = findNextRoomDirection();
-    if (nextDir) {
-      const doorTargets = {
-        n: { x: d.roomW / 2, y: 28 },
-        s: { x: d.roomW / 2, y: d.roomH - 28 },
-        w: { x: 28, y: d.roomH / 2 },
-        e: { x: d.roomW - 28, y: d.roomH / 2 }
-      };
-      const t = doorTargets[nextDir];
-      let dx = t.x - p.x;
-      let dy = t.y - p.y;
+    if (nextDir && room) {
+      const rcx = room.wx + d.roomW / 2;
+      const rcy = room.wy + d.roomH / 2;
+      const cLen = d.corridorLen || 96;
+      let tx = rcx, ty = rcy;
+      if (nextDir === "n" || nextDir === "s") {
+        if (Math.abs(p.x - rcx) > 22) {
+          tx = rcx; ty = rcy;
+        } else {
+          tx = rcx;
+          ty = nextDir === "n" ? (room.wy - cLen - d.roomH * 0.4) : (room.wy + d.roomH + cLen + d.roomH * 0.4);
+        }
+      } else {
+        if (Math.abs(p.y - rcy) > 22) {
+          tx = rcx; ty = rcy;
+        } else {
+          tx = nextDir === "w" ? (room.wx - cLen - d.roomW * 0.4) : (room.wx + d.roomW + cLen + d.roomW * 0.4);
+          ty = rcy;
+        }
+      }
+      let dx = tx - p.x;
+      let dy = ty - p.y;
       const dist = Math.hypot(dx, dy);
       if (dist > 8) {
         // Steer around stairs when passing through before floor sweep is complete
@@ -2381,8 +2556,13 @@
           const kdx = p.x - srcX;
           const kdy = p.y - srcY;
           const kd = Math.hypot(kdx, kdy) || 1;
-          p.x = Math.max(40, Math.min(roomW - 40, p.x + (kdx / kd) * pushDist));
-          p.y = Math.max(40, Math.min(roomH - 40, p.y + (kdy / kd) * pushDist));
+          const kx = (kdx / kd) * pushDist;
+          const ky = (kdy / kd) * pushDist;
+          if (state.area === "dungeon" && state.dungeon) {
+            moveWithDungeonCollision(state.dungeon, p, kx, ky, 10);
+          } else if (state.area === "town") {
+            moveWithTownCollision(p, kx, ky, 12);
+          }
           if (pushDist >= 20) addFloatText(p.x, p.y - 42, "EMPURRÃO!", "#fbbf24");
         }
       }
@@ -2645,8 +2825,16 @@
       }
     }
 
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
+    if (state.area === "town") {
+      moveWithTownCollision(p, p.vx * dt, p.vy * dt, 12);
+    } else if (state.dungeon) {
+      moveWithDungeonCollision(state.dungeon, p, p.vx * dt, p.vy * dt, 10);
+      updateActiveDungeonRoom(state.dungeon, p);
+    } else {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+    updateCamera(dt);
 
     const moveSpd = Math.hypot(p.vx, p.vy);
     if (moveSpd > 82 && p.dashTimer <= 0) {
@@ -2710,139 +2898,113 @@
     else if (moveSpd > 14) p.anim = "walk";
     else p.anim = "idle";
 
-    // Bounds & Room transitions (with gentle corner-sliding into open doorways)
-    const roomW = state.area === "town" ? 540 : state.dungeon.roomW;
-    const roomH = state.area === "town" ? 380 : state.dungeon.roomH;
-    const margin = 38;
-    const midX = roomW / 2, midY = roomH / 2;
-    const slideToDoor = (axis, center) => {
-      const diff = center - p[axis];
-      if (Math.abs(diff) > 2 && Math.abs(diff) < 62) {
-        p[axis] += Math.sign(diff) * Math.min(Math.abs(diff), 190 * dt);
-      }
-    };
-
     if (state.area === "town") {
       if ((p.stunTimer || 0) > 0 || (p.slowTimer || 0) > 0 || (p.burnTimer || 0) > 0 || (p.poisonTimer || 0) > 0) {
         cleansePlayerDebuffs();
       }
-      // Corner-sliding assist toward town exits so player never snags on door edges
-      if (state.townRoom === "plaza") {
-        if (p.x <= margin + 10 && p.vx < -20) slideToDoor("y", midY);
-        if (p.x >= roomW - margin - 10 && p.vx > 20) slideToDoor("y", midY);
-        if (p.y <= margin + 10 && p.vy < -20) slideToDoor("x", midX);
-      } else if (state.townRoom === "train" && p.x >= roomW - margin - 10 && p.vx > 20) {
-        slideToDoor("y", midY);
-      } else if (state.townRoom === "market" && p.y >= roomH - margin - 10 && p.vy > 20) {
-        slideToDoor("x", midX);
-      } else if (state.townRoom === "forge" && p.x <= margin + 10 && p.vx < -20) {
-        slideToDoor("y", midY);
-      }
+      if (p.x < 450) state.townRoom = "train";
+      else if (p.x > 990) state.townRoom = "forge";
+      else if (p.y < 310) state.townRoom = "market";
+      else state.townRoom = "plaza";
 
-      // Town room door transitions (same smooth room-to-room feel as dungeon!)
-      let movedRoom = false;
-      if (state.townRoom === "plaza") {
-        if (p.x <= margin + 1 && Math.abs(p.y - midY) < 40 && p.vx < -10) { state.townRoom = "train"; p.x = roomW - 54; p.y = midY; movedRoom = true; }
-        else if (p.y <= margin + 1 && Math.abs(p.x - midX) < 40 && p.vy < -10) { state.townRoom = "market"; p.x = midX; p.y = roomH - 54; movedRoom = true; }
-        else if (p.x >= roomW - margin - 1 && Math.abs(p.y - midY) < 40 && p.vx > 10) { state.townRoom = "forge"; p.x = 54; p.y = midY; movedRoom = true; }
-      } else if (state.townRoom === "train") {
-        if (p.x >= roomW - margin - 1 && Math.abs(p.y - midY) < 40 && p.vx > 10) { state.townRoom = "plaza"; p.x = 54; p.y = midY; movedRoom = true; }
-      } else if (state.townRoom === "market") {
-        if (p.y >= roomH - margin - 1 && Math.abs(p.x - midX) < 40 && p.vy > 10) { state.townRoom = "plaza"; p.x = midX; p.y = 54; movedRoom = true; }
-      } else if (state.townRoom === "forge") {
-        if (p.x <= margin + 1 && Math.abs(p.y - midY) < 40 && p.vx < -10) { state.townRoom = "plaza"; p.x = roomW - 54; p.y = midY; movedRoom = true; }
-      }
-      if (movedRoom) { p.dashTrail.length = 0; p.stepDust.length = 0; if (p.footprints) p.footprints.length = 0; }
+      for (const m of state.trainMobs) {
+        m.animClock = (m.animClock || 0) + dt;
+        if (m.hurtTimer > 0) m.hurtTimer = Math.max(0, m.hurtTimer - dt);
+        if (m.atkTimer > 0) m.atkTimer = Math.max(0, m.atkTimer - dt);
 
-      if (!movedRoom) {
-        p.x = Math.max(margin, Math.min(roomW - margin, p.x));
-        p.y = Math.max(margin, Math.min(roomH - margin, p.y));
-      }
-
-      if (state.townRoom === "train") {
-        for (const m of state.trainMobs) {
-          m.animClock = (m.animClock || 0) + dt;
-          if (m.hurtTimer > 0) m.hurtTimer = Math.max(0, m.hurtTimer - dt);
-          if (m.atkTimer > 0) m.atkTimer = Math.max(0, m.atkTimer - dt);
-
-          const dx = p.x - m.x;
-          const dy = p.y - m.y;
-          const dist = Math.hypot(dx, dy) || 1;
-          m.flipX = dx < 0;
-
-          if (m.windupTimer > 0) {
-            m.windupTimer -= dt;
-            m.anim = "idle";
-            if (m.windupTimer <= 0) {
-              m.anim = "attack";
-              m.animClock = 0;
-              if (m.kind === "melee") {
-                const angToP = Math.atan2(dy, dx);
-                let diff = Math.abs(angToP - m.coneAngle);
-                if (diff > Math.PI) diff = Math.PI * 2 - diff;
-                if (dist <= m.coneRange && diff <= m.coneHalfAngle) {
-                  if (p.dashTimer > 0) {
-                    addFloatText(p.x, p.y - 28, "DESVIOU!", "#38bdf8");
-                  } else {
-                    p.anim = "block";
-                    gainSkillXp("defense", 8);
-                    addFloatText(p.x, p.y - 26, "0 (BLOQ +DEF)", "#60a5fa");
-                    playSfx("hit");
-                  }
-                }
-              } else {
-                const ang = Math.atan2(dy, dx);
-                state.projectiles.push({
-                  from: "monster",
-                  isTraining: true,
-                  kind: "monster_orb",
-                  element: "air",
-                  attacker: m,
-                  x: m.x + Math.cos(ang) * 14,
-                  y: m.y - 8 + Math.sin(ang) * 14,
-                  vx: Math.cos(ang) * 175,
-                  vy: Math.sin(ang) * 175,
-                  angle: ang,
-                  dmg: 0,
-                  radius: 5,
-                  life: 1.6
-                });
-                playSfx("shoot");
-              }
-            }
-          } else if (m.kind === "melee") {
-            if (dist > m.attackRange) {
-              m.x += (dx / dist) * m.spd * dt;
-              m.y += (dy / dist) * m.spd * dt;
-              m.anim = "walk";
-            } else {
-              m.anim = "idle";
-              if (m.atkTimer <= 0) {
-                m.windupTimer = 0.44;
-                m.coneAngle = Math.atan2(dy, dx);
-                m.atkTimer = 1.45;
-              }
-            }
+        const dx = p.x - m.x;
+        const dy = p.y - m.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const nearTrain = Math.hypot(p.x - m.homeX, p.y - m.homeY) < 400;
+        if (!nearTrain) {
+          m.windupTimer = 0;
+          const hdx = m.homeX - m.x;
+          const hdy = m.homeY - m.y;
+          const hdist = Math.hypot(hdx, hdy);
+          if (hdist > 6) {
+            m.x += (hdx / hdist) * m.spd * 0.7 * dt;
+            m.y += (hdy / hdist) * m.spd * 0.7 * dt;
+            m.flipX = hdx < 0;
+            m.anim = "walk";
           } else {
-            if (dist > m.attackRange) {
-              m.x += (dx / dist) * m.spd * dt;
-              m.y += (dy / dist) * m.spd * dt;
-              m.anim = "walk";
-            } else if (dist < 95) {
-              m.x -= (dx / dist) * m.spd * 0.85 * dt;
-              m.y -= (dy / dist) * m.spd * 0.85 * dt;
-              m.anim = "walk";
+            m.anim = "idle";
+          }
+          continue;
+        }
+        m.flipX = dx < 0;
+
+        if (m.windupTimer > 0) {
+          m.windupTimer -= dt;
+          m.anim = "idle";
+          if (m.windupTimer <= 0) {
+            m.anim = "attack";
+            m.animClock = 0;
+            if (m.kind === "melee") {
+              const angToP = Math.atan2(dy, dx);
+              let diff = Math.abs(angToP - m.coneAngle);
+              if (diff > Math.PI) diff = Math.PI * 2 - diff;
+              if (dist <= m.coneRange && diff <= m.coneHalfAngle) {
+                if (p.dashTimer > 0) {
+                  addFloatText(p.x, p.y - 28, "DESVIOU!", "#38bdf8");
+                } else {
+                  p.anim = "block";
+                  gainSkillXp("defense", 8);
+                  addFloatText(p.x, p.y - 26, "0 (BLOQ +DEF)", "#60a5fa");
+                  playSfx("hit");
+                }
+              }
             } else {
-              m.anim = "idle";
-            }
-            if (m.atkTimer <= 0 && dist <= 230) {
-              m.windupTimer = 0.36;
-              m.atkTimer = 1.65;
+              const ang = Math.atan2(dy, dx);
+              state.projectiles.push({
+                from: "monster",
+                isTraining: true,
+                kind: "monster_orb",
+                element: "air",
+                attacker: m,
+                x: m.x + Math.cos(ang) * 14,
+                y: m.y - 8 + Math.sin(ang) * 14,
+                vx: Math.cos(ang) * 175,
+                vy: Math.sin(ang) * 175,
+                angle: ang,
+                dmg: 0,
+                radius: 5,
+                life: 1.6
+              });
+              playSfx("shoot");
             }
           }
-          m.x = Math.max(58, Math.min(roomW - 58, m.x));
-          m.y = Math.max(82, Math.min(roomH - 58, m.y));
+        } else if (m.kind === "melee") {
+          if (dist > m.attackRange) {
+            m.x += (dx / dist) * m.spd * dt;
+            m.y += (dy / dist) * m.spd * dt;
+            m.anim = "walk";
+          } else {
+            m.anim = "idle";
+            if (m.atkTimer <= 0) {
+              m.windupTimer = 0.44;
+              m.coneAngle = Math.atan2(dy, dx);
+              m.atkTimer = 1.45;
+            }
+          }
+        } else {
+          if (dist > m.attackRange) {
+            m.x += (dx / dist) * m.spd * dt;
+            m.y += (dy / dist) * m.spd * dt;
+            m.anim = "walk";
+          } else if (dist < 95) {
+            m.x -= (dx / dist) * m.spd * 0.85 * dt;
+            m.y -= (dy / dist) * m.spd * 0.85 * dt;
+            m.anim = "walk";
+          } else {
+            m.anim = "idle";
+          }
+          if (m.atkTimer <= 0 && dist <= 230) {
+            m.windupTimer = 0.36;
+            m.atkTimer = 1.65;
+          }
         }
+        m.x = Math.max(70, Math.min(410, m.x));
+        m.y = Math.max(380, Math.min(640, m.y));
       }
 
       // Auto-heal in town
@@ -2850,53 +3012,31 @@
         p.hp = Math.min(p.maxHp, p.hp + 28 * dt);
       }
 
-      // Portal interaction (manual, in plaza)
-      if (state.townRoom === "plaza" && !state.idleMode && Math.hypot(p.x - state.townPortal.x, p.y - state.townPortal.y) < 26) {
+      // Portal interaction (manual, by world distance)
+      if (!state.idleMode && Math.hypot(p.x - state.townPortal.x, p.y - state.townPortal.y) < 28) {
         state.modal = { type: "levelSelect" };
         p.y += 42;
       }
     } else if (state.dungeon) {
       const d = state.dungeon;
-      const room = d.rooms.get(d.currentKey);
-      const aliveMonsters = room.monsters.filter(m => !m.dead).length;
-      if (aliveMonsters === 0) room.cleared = true;
-
-      // Check door transitions if room cleared (with corner-sliding assist)
-      let transitioned = false;
-      if (room.cleared) {
-        if (room.doors.n && p.y <= margin + 10 && p.vy < -20) slideToDoor("x", midX);
-        if (room.doors.s && p.y >= roomH - margin - 10 && p.vy > 20) slideToDoor("x", midX);
-        if (room.doors.w && p.x <= margin + 10 && p.vx < -20) slideToDoor("y", midY);
-        if (room.doors.e && p.x >= roomW - margin - 10 && p.vx > 20) slideToDoor("y", midY);
-
-        if (room.doors.n && p.y <= margin + 1 && Math.abs(p.x - midX) < 40 && p.vy < -10) {
-          transitionRoom(0, -1, midX, roomH - 52); transitioned = true;
-        } else if (room.doors.s && p.y >= roomH - margin - 1 && Math.abs(p.x - midX) < 40 && p.vy > 10) {
-          transitionRoom(0, 1, midX, 52); transitioned = true;
-        } else if (room.doors.w && p.x <= margin + 1 && Math.abs(p.y - midY) < 40 && p.vx < -10) {
-          transitionRoom(-1, 0, roomW - 52, midY); transitioned = true;
-        } else if (room.doors.e && p.x >= roomW - margin - 1 && Math.abs(p.y - midY) < 40 && p.vx > 10) {
-          transitionRoom(1, 0, 52, midY); transitioned = true;
-        }
-        if (transitioned) { p.dashTrail.length = 0; p.stepDust.length = 0; if (p.footprints) p.footprints.length = 0; }
+      for (const r of d.rooms.values()) {
+        if (r.monsters && r.monsters.every(m => m.dead)) r.cleared = true;
       }
+      const room = d.rooms.get(d.currentKey) || d.rooms.values().next().value;
 
-      if (!transitioned) {
-        p.x = Math.max(margin, Math.min(roomW - margin, p.x));
-        p.y = Math.max(margin, Math.min(roomH - margin, p.y));
-      }
-
-      // Chest interaction in chest, boss fallback chest, or surprise treasure room
-      if (room.chest && room.chest.warnCd > 0) room.chest.warnCd -= dt;
-      if ((room.type === "chest" || room.type === "treasure" || (room.type === "boss" && state.dungeon.bossDefeated)) && room.chest && !room.chest.opened) {
-        if (Math.hypot(p.x - room.chest.x, p.y - room.chest.y) < 36) {
-          if (room.type === "treasure") openTreasureChest(room);
-          else openBossChest(room);
+      // Chest interaction across rooms
+      for (const r of d.rooms.values()) {
+        if (r.chest && r.chest.warnCd > 0) r.chest.warnCd -= dt;
+        if ((r.type === "chest" || r.type === "treasure" || (r.type === "boss" && d.bossDefeated)) && r.chest && !r.chest.opened) {
+          if (Math.hypot(p.x - r.chest.x, p.y - r.chest.y) < 36) {
+            if (r.type === "treasure") openTreasureChest(r);
+            else openBossChest(r);
+          }
         }
       }
 
       // Stairs interaction (floors 1 & 2 -> descend to next floor; idle mode waits for full sweep)
-      if (room.type === "stairs" && room.cleared && room.stairs) {
+      if (room && room.type === "stairs" && room.cleared && room.stairs) {
         const canDescend = !state.idleMode || isFloorSweepComplete(d);
         if (canDescend && Math.hypot(p.x - room.stairs.x, p.y - room.stairs.y) < 28) {
           descendFloor();
@@ -2905,63 +3045,66 @@
       }
 
       // Stairs up interaction (floors 2 & 3 -> ascend to previous floor, manual only)
-      if (!state.idleMode && room.stairsUp && d.floor > 1) {
+      if (!state.idleMode && room && room.stairsUp && d.floor > 1) {
         if (Math.hypot(p.x - room.stairsUp.x, p.y - room.stairsUp.y) < 28) {
           ascendFloor();
           return;
         }
       }
 
-      // Spike traps
-      if (room.traps) {
-        for (const tr of room.traps) {
-          if (tr.hurtCd > 0) tr.hurtCd -= dt;
-          const active = Math.sin(simTime * 2.2 + tr.phase) > 0.25;
-          if (active && tr.hurtCd <= 0 && p.dashTimer <= 0 && Math.hypot(p.x - tr.x, p.y - tr.y) < 18) {
-            tr.hurtCd = 1.1;
-            const trapDmg = Math.max(4, Math.round(p.maxHp * 0.08));
-            p.hp -= trapDmg;
-            p.hurtTimer = 0.16;
-            addFloatText(p.x, p.y - 26, `ARMADILHA! -${trapDmg}`, "#f87171");
-            playSfx("hurt");
-            if (p.hp <= 0) { p.hp = 0; handleDeath(); return; }
+      // Spike traps & drops across floor rooms
+      for (const r of d.rooms.values()) {
+        if (r.traps) {
+          for (const tr of r.traps) {
+            if (tr.hurtCd > 0) tr.hurtCd -= dt;
+            const active = Math.sin(simTime * 2.2 + tr.phase) > 0.25;
+            if (active && tr.hurtCd <= 0 && p.dashTimer <= 0 && Math.hypot(p.x - tr.x, p.y - tr.y) < 18) {
+              tr.hurtCd = 1.1;
+              const trapDmg = Math.max(4, Math.round(p.maxHp * 0.08));
+              p.hp -= trapDmg;
+              p.hurtTimer = 0.16;
+              addFloatText(p.x, p.y - 26, `ARMADILHA! -${trapDmg}`, "#f87171");
+              playSfx("hurt");
+              if (p.hp <= 0) { p.hp = 0; handleDeath(); return; }
+            }
+          }
+        }
+        if (r.drops) {
+          for (let i = r.drops.length - 1; i >= 0; i--) {
+            const dr = r.drops[i];
+            if (Math.hypot(dr.x - p.x, dr.y - p.y) < 34) {
+              if (dr.type === "gold") {
+                state.runGold += dr.amount;
+                addFloatText(p.x, p.y - 24, `+${dr.amount} Ouro`, "#fbbf24");
+              } else if (dr.type === "key") {
+                state.dungeonKeys = (state.dungeonKeys || 0) + 1;
+                addFloatText(p.x, p.y - 24, `+1 Chave`, "#fde047");
+              } else if (dr.type === "item") {
+                state.runLoot.push(dr.item);
+                addFloatText(p.x, p.y - 30, dr.item.name, dr.item.rarity === "unique" ? "#f59e0b" : dr.item.rarity === "epic" ? "#c084fc" : "#93c5fd");
+              } else if (dr.type === "gem") {
+                if (!state.gems) state.gems = { fire: 0, water: 0, earth: 0, air: 0 };
+                state.gems[dr.element] = (state.gems[dr.element] || 0) + 1;
+                const info = window.GemSystem && window.GemSystem.getElementInfo(dr.element);
+                addFloatText(p.x, p.y - 30, `+1 Gema de ${info ? info.name : dr.element}!`, info ? info.color : "#fde047");
+                saveProgress();
+              }
+              playSfx("coin");
+              r.drops.splice(i, 1);
+            }
           }
         }
       }
 
-      // Pick up drops
-      for (let i = room.drops.length - 1; i >= 0; i--) {
-        const dr = room.drops[i];
-        if (Math.hypot(dr.x - p.x, dr.y - p.y) < 34) {
-          if (dr.type === "gold") {
-            state.runGold += dr.amount;
-            addFloatText(p.x, p.y - 24, `+${dr.amount} Ouro`, "#fbbf24");
-          } else if (dr.type === "key") {
-            state.dungeonKeys = (state.dungeonKeys || 0) + 1;
-            addFloatText(p.x, p.y - 24, `+1 Chave`, "#fde047");
-          } else if (dr.type === "item") {
-            state.runLoot.push(dr.item);
-            addFloatText(p.x, p.y - 30, dr.item.name, dr.item.rarity === "unique" ? "#f59e0b" : dr.item.rarity === "epic" ? "#c084fc" : "#93c5fd");
-          } else if (dr.type === "gem") {
-            if (!state.gems) state.gems = { fire: 0, water: 0, earth: 0, air: 0 };
-            state.gems[dr.element] = (state.gems[dr.element] || 0) + 1;
-            const info = window.GemSystem && window.GemSystem.getElementInfo(dr.element);
-            addFloatText(p.x, p.y - 30, `+1 Gema de ${info ? info.name : dr.element}!`, info ? info.color : "#fde047");
-            saveProgress();
+      // Update monsters across all rooms on the floor
+      for (const r of d.rooms.values()) {
+        for (let i = r.monsters.length - 1; i >= 0; i--) {
+          const m = r.monsters[i];
+          if (m.dead) {
+            m.deathTimer -= dt;
+            if (m.deathTimer <= 0) r.monsters.splice(i, 1);
+            continue;
           }
-          playSfx("coin");
-          room.drops.splice(i, 1);
-        }
-      }
-
-      // Update monsters
-      for (let i = room.monsters.length - 1; i >= 0; i--) {
-        const m = room.monsters[i];
-        if (m.dead) {
-          m.deathTimer -= dt;
-          if (m.deathTimer <= 0) room.monsters.splice(i, 1);
-          continue;
-        }
         if (m.hurtTimer > 0) m.hurtTimer = Math.max(0, m.hurtTimer - dt);
         if (m.atkTimer > 0) m.atkTimer -= dt;
         if (m.slowTimer > 0) m.slowTimer = Math.max(0, m.slowTimer - dt);
@@ -3189,19 +3332,16 @@
             m.anim = "attack";
           } else if (m.attackMode === "ranged" && dist < 68) {
             // Ranged monsters back away slightly when crowded
-            m.x = Math.max(margin, Math.min(roomW - margin, m.x - (dx / dist) * m.speed * 0.65 * _moveMult * dt));
-            m.y = Math.max(margin, Math.min(roomH - margin, m.y - (dy / dist) * m.speed * 0.65 * _moveMult * dt));
+            moveWithDungeonCollision(d, m, -(dx / dist) * m.speed * 0.65 * _moveMult * dt, -(dy / dist) * m.speed * 0.65 * _moveMult * dt, 10);
             m.anim = m.hurtTimer > 0 ? "hurt" : "walk";
           } else if (m.attackMode === "hybrid") {
-            m.x += (dx / dist) * m.speed * _moveMult * dt;
-            m.y += (dy / dist) * m.speed * _moveMult * dt;
+            moveWithDungeonCollision(d, m, (dx / dist) * m.speed * _moveMult * dt, (dy / dist) * m.speed * _moveMult * dt, 10);
             m.anim = m.hurtTimer > 0 ? "hurt" : "walk";
           } else {
             m.anim = m.hurtTimer > 0 ? "hurt" : "idle";
           }
         } else if (dist > m.range) {
-          m.x += (dx / dist) * m.speed * _moveMult * dt;
-          m.y += (dy / dist) * m.speed * _moveMult * dt;
+          moveWithDungeonCollision(d, m, (dx / dist) * m.speed * _moveMult * dt, (dy / dist) * m.speed * _moveMult * dt, 10);
           m.anim = m.hurtTimer > 0 ? "hurt" : "walk";
         } else {
           if (m.atkTimer <= 0) {
@@ -3217,6 +3357,7 @@
           } else {
             m.anim = m.hurtTimer > 0 ? "hurt" : "idle";
           }
+        }
         }
       }
     }
@@ -3250,7 +3391,7 @@
       pr.life -= dt;
       let hit = false;
 
-      if (state.area === "town" && state.townRoom === "train") {
+      if (state.area === "town") {
         if (pr.from === "monster") {
           if (Math.hypot(p.x - pr.x, p.y - pr.y) < 18) {
             if (p.dashTimer > 0) {
@@ -3285,7 +3426,10 @@
           }
         }
       } else if (state.dungeon) {
-        if (pr.from === "monster") {
+        if (!isDungeonWalkable(state.dungeon, pr.x, pr.y, 2)) {
+          hit = true;
+        }
+        if (!hit && pr.from === "monster") {
           if (Math.hypot(p.x - pr.x, p.y - pr.y) < 18) {
             const bonuses = getCombatBonuses();
             if (p.dashTimer > 0) {
@@ -3314,8 +3458,8 @@
             hit = true;
           }
         } else {
-          const room = state.dungeon.rooms.get(state.dungeon.currentKey);
-          for (const m of room.monsters) {
+          const allMons = getAllFloorMonsters(state.dungeon);
+          for (const m of allMons) {
             if (m.dead) continue;
             if (Math.hypot(m.x - pr.x, m.y - pr.y) < (m.isBoss ? 38 : 26)) {
               if (pr.kind === "orb") {
@@ -3323,7 +3467,7 @@
               }
               if (pr.aoe) {
                 state.effects.push({ type: "aoe", x: pr.x, y: pr.y, radius: pr.aoe, life: 0.22, maxLife: 0.22 });
-                for (const m2 of room.monsters) {
+                for (const m2 of allMons) {
                   if (!m2.dead && Math.hypot(m2.x - pr.x, m2.y - pr.y) <= pr.aoe) {
                     damageMonster(m2, pr.dmg, pr.skill, pr.extraCrit, false, !!pr.isSkill);
                   }
@@ -3338,7 +3482,8 @@
         }
       }
 
-      if (hit || pr.life <= 0 || pr.x < 16 || pr.x > roomW - 16 || pr.y < 16 || pr.y > roomH - 16) {
+      const { w: pWorldW, h: pWorldH } = getWorldBounds();
+      if (hit || pr.life <= 0 || pr.x < 16 || pr.x > pWorldW - 16 || pr.y < 16 || pr.y > pWorldH - 16) {
         state.projectiles.splice(i, 1);
       }
     }
@@ -3390,9 +3535,8 @@
       return;
     }
 
-    const roomW = state.area === "town" ? 540 : state.dungeon ? state.dungeon.roomW : 540;
-    const roomH = state.area === "town" ? 380 : state.dungeon ? state.dungeon.roomH : 380;
-    const { ox: offsetX, oy: offsetY } = getRoomOffsets(roomW, roomH);
+    const { w: worldW, h: worldH } = getWorldBounds();
+    const { ox: offsetX, oy: offsetY } = getRoomOffsets(worldW, worldH);
 
     ctx.fillStyle = "#0b0e14";
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
@@ -3401,9 +3545,9 @@
     ctx.translate(offsetX, offsetY);
 
     if (state.area === "town") {
-      renderTown(roomW, roomH);
+      renderTown(worldW, worldH);
     } else if (state.dungeon) {
-      renderDungeonRoom(roomW, roomH);
+      renderDungeonRoom(worldW, worldH);
     }
 
     const p = state.player;
@@ -3693,57 +3837,44 @@
     if (window.RenderFX) {
       ctx.save();
       ctx.beginPath();
-      ctx.rect(0, 0, roomW, roomH);
+      ctx.rect(0, 0, worldW, worldH);
       ctx.clip();
 
       // 1. Drifting cloud shadows across Town during daytime
       if (state.area === "town" && window.RenderFX.drawCloudShadows) {
-        window.RenderFX.drawCloudShadows(ctx, roomW, roomH, simTime, sunVisFactor);
+        window.RenderFX.drawCloudShadows(ctx, worldW, worldH, simTime, sunVisFactor);
       }
 
       // 2. Smooth Day / Dawn / Dusk / Night ambient tint
       if (window.RenderFX.drawDayNightAtmosphere) {
-        window.RenderFX.drawDayNightAtmosphere(ctx, roomW, roomH, cycleVis, state.area === "dungeon");
+        window.RenderFX.drawDayNightAtmosphere(ctx, worldW, worldH, cycleVis, state.area === "dungeon");
       }
 
       // 3. Point lights (campfires, torches, house windows, portal) glow warmer & brighter at Dusk/Night!
       if (window.RenderFX.enabled !== false) {
         const lights = [];
         if (state.area === "town") {
-          if (state.townRoom === "plaza") {
-            lights.push({ x: state.townPortal.x, y: state.townPortal.y, r: Math.round(80 * nightGlowMult), rgb: "147, 112, 255", alpha: 0.25 * nightGlowMult, flicker: 5, speed: 4 });
-            // 4 wrought-iron street lamps around the cobblestone plaza
-            const lampAlpha = (0.14 + cycleVis.nightFactor * 0.22 + cycleVis.duskFactor * 0.14);
-            for (const [lx, ly] of [[152, 86], [388, 86], [152, 232], [388, 232]]) {
-              lights.push({ x: lx, y: ly, r: Math.round(68 * nightGlowMult), rgb: "255, 192, 104", alpha: lampAlpha, flicker: 4, speed: 7 });
-            }
-            if (cycleVis.nightFactor > 0.08 || cycleVis.duskFactor > 0.18) {
-              const gateA = 0.24 * (cycleVis.nightFactor + cycleVis.duskFactor * 0.6);
-              lights.push({ x: 224, y: 22, r: 52, rgb: "255, 176, 84", alpha: gateA, flicker: 4, speed: 8 });
-              lights.push({ x: 316, y: 22, r: 52, rgb: "255, 176, 84", alpha: gateA, flicker: 4, speed: 8 });
-            }
-          } else if (state.townRoom === "train") {
-            lights.push({ x: 260, y: 115, r: Math.round(82 * nightGlowMult), rgb: "255, 224, 150", alpha: 0.18 * nightGlowMult, flicker: 3, speed: 4 });
-            lights.push({ x: 165, y: 195, r: 54, rgb: "255, 210, 140", alpha: 0.13 * nightGlowMult, flicker: 2, speed: 5 });
-            lights.push({ x: 355, y: 195, r: 54, rgb: "147, 197, 253", alpha: 0.13 * nightGlowMult, flicker: 2, speed: 5 });
-          } else if (state.townRoom === "market") {
-            lights.push({ x: 155, y: 138, r: Math.round(74 * nightGlowMult), rgb: "255, 172, 110", alpha: 0.22 * nightGlowMult, flicker: 4, speed: 6 });
-            lights.push({ x: 385, y: 138, r: Math.round(74 * nightGlowMult), rgb: "160, 205, 255", alpha: 0.20 * nightGlowMult, flicker: 4, speed: 6 });
-            if (cycleVis.nightFactor > 0.1 || cycleVis.duskFactor > 0.2) {
-              lights.push({ x: 155, y: 78, r: 62, rgb: "255, 204, 115", alpha: 0.28 * (cycleVis.nightFactor + cycleVis.duskFactor * 0.5), flicker: 2, speed: 3 });
-              lights.push({ x: 385, y: 78, r: 62, rgb: "255, 204, 115", alpha: 0.28 * (cycleVis.nightFactor + cycleVis.duskFactor * 0.5), flicker: 2, speed: 3 });
-            }
-          } else if (state.townRoom === "forge") {
-            lights.push({ x: 192, y: 194, r: Math.round(96 * nightGlowMult), rgb: "255, 150, 65", alpha: 0.28 * nightGlowMult, flicker: 7, speed: 9 });
-            lights.push({ x: 270, y: 195, r: 58, rgb: "255, 210, 120", alpha: 0.18 * nightGlowMult, flicker: 3, speed: 5 });
-            if (cycleVis.nightFactor > 0.1 || cycleVis.duskFactor > 0.2) {
-              lights.push({ x: 270, y: 74, r: 64, rgb: "255, 198, 112", alpha: 0.28 * (cycleVis.nightFactor + cycleVis.duskFactor * 0.5), flicker: 2, speed: 3 });
-            }
+          lights.push({ x: state.townPortal.x, y: state.townPortal.y, r: Math.round(80 * nightGlowMult), rgb: "147, 112, 255", alpha: 0.25 * nightGlowMult, flicker: 5, speed: 4 });
+          const lampAlpha = (0.14 + cycleVis.nightFactor * 0.22 + cycleVis.duskFactor * 0.14);
+          for (const [lx, ly] of [[602, 414], [838, 414], [602, 558], [838, 558], [674, 258], [766, 258]]) {
+            lights.push({ x: lx, y: ly, r: Math.round(68 * nightGlowMult), rgb: "255, 192, 104", alpha: lampAlpha, flicker: 4, speed: 7 });
           }
+          if (cycleVis.nightFactor > 0.08 || cycleVis.duskFactor > 0.18) {
+            const gateA = 0.24 * (cycleVis.nightFactor + cycleVis.duskFactor * 0.6);
+            lights.push({ x: 668, y: 352, r: 52, rgb: "255, 176, 84", alpha: gateA, flicker: 4, speed: 8 });
+            lights.push({ x: 772, y: 352, r: 52, rgb: "255, 176, 84", alpha: gateA, flicker: 4, speed: 8 });
+          }
+          // Market & Forge warm lights
+          lights.push({ x: 605, y: 142, r: Math.round(74 * nightGlowMult), rgb: "255, 172, 110", alpha: 0.22 * nightGlowMult, flicker: 4, speed: 6 });
+          lights.push({ x: 835, y: 142, r: Math.round(74 * nightGlowMult), rgb: "160, 205, 255", alpha: 0.20 * nightGlowMult, flicker: 4, speed: 6 });
+          lights.push({ x: 1122, y: 514, r: Math.round(96 * nightGlowMult), rgb: "255, 150, 65", alpha: 0.28 * nightGlowMult, flicker: 7, speed: 9 });
+          lights.push({ x: 1200, y: 515, r: 58, rgb: "255, 210, 120", alpha: 0.18 * nightGlowMult, flicker: 3, speed: 5 });
         } else if (state.dungeon) {
           const curR = state.dungeon.rooms.get(state.dungeon.currentKey);
-          lights.push({ x: 150, y: 40, r: 76, rgb: "255, 162, 72", alpha: 0.24, flicker: 5, speed: 8 });
-          lights.push({ x: roomW - 150, y: 40, r: 76, rgb: "255, 162, 72", alpha: 0.24, flicker: 5, speed: 8 });
+          if (curR) {
+            lights.push({ x: curR.wx + 150, y: curR.wy + 40, r: 76, rgb: "255, 162, 72", alpha: 0.24, flicker: 5, speed: 8 });
+            lights.push({ x: curR.wx + (curR.w || state.dungeon.roomW) - 150, y: curR.wy + 40, r: 76, rgb: "255, 162, 72", alpha: 0.24, flicker: 5, speed: 8 });
+          }
           if (curR && curR.chest && !curR.chest.opened) {
             lights.push({ x: curR.chest.x, y: curR.chest.y, r: 64, rgb: "255, 215, 90", alpha: 0.26, flicker: 4, speed: 5 });
           }
@@ -3754,15 +3885,15 @@
           }
         }
         window.RenderFX.drawLightScatter(ctx, lights, simTime);
-        window.RenderFX.drawSoftParticles(ctx, renderEnv, roomW, roomH, 1 / 60);
+        window.RenderFX.drawSoftParticles(ctx, renderEnv, worldW, worldH, 1 / 60);
       }
 
       // 4. Drifting sunbeams during the Day (and soft volumetric rays in Dungeon)
-      window.RenderFX.drawVolumetricLight(ctx, roomW, roomH, renderEnv, simTime, cycleVis);
+      window.RenderFX.drawVolumetricLight(ctx, worldW, worldH, renderEnv, simTime, cycleVis);
 
       // 5. Bioluminescent Fireflies floating across Town at Night (PixelFX renders authentic pixel-art fireflies when active)
       if (state.area === "town" && !(window.PixelFX && window.PixelFX.setSceneState) && window.RenderFX.drawTownFireflies) {
-        window.RenderFX.drawTownFireflies(ctx, roomW, roomH, simTime, 1 / 60, cycleVis.nightFactor + cycleVis.duskFactor * 0.25);
+        window.RenderFX.drawTownFireflies(ctx, worldW, worldH, simTime, 1 / 60, cycleVis.nightFactor + cycleVis.duskFactor * 0.25);
       }
 
       ctx.restore();
@@ -3802,10 +3933,10 @@
           simTime,
           roomOx: offsetX,
           roomOy: offsetY,
-          roomW,
-          roomH,
-          portalX: state.townPortal ? state.townPortal.x : 270,
-          portalY: state.townPortal ? state.townPortal.y : 175,
+          roomW: worldW,
+          roomH: worldH,
+          portalX: state.townPortal ? state.townPortal.x : 720,
+          portalY: state.townPortal ? state.townPortal.y : 490,
           chestX: unopenedChest ? unopenedChest.x : 0,
           chestY: unopenedChest ? unopenedChest.y : 0,
           cycle: cycleVis
@@ -3917,17 +4048,11 @@
   }
 
   function renderTownMinimap() {
-    const rooms = [
-      { id: "plaza", gx: 0, gy: 0, col: "#7c3aed", label: "Praça" },
-      { id: "train", gx: -1, gy: 0, col: "#ca8a04", label: "Treino" },
-      { id: "market", gx: 0, gy: -1, col: "#059669", label: "Lojas" },
-      { id: "forge", gx: 1, gy: 0, col: "#dc2626", label: "Forja" }
-    ];
     const mmEl = document.getElementById("minimapCanvas");
     const mctx = mmEl ? mmEl.getContext("2d") : ctx;
-    const mw = mmEl ? mmEl.width : 143;
-    const mh = mmEl ? mmEl.height : 88;
-    const ox = mmEl ? 0 : (VIEW_W - 155);
+    const mw = mmEl ? mmEl.width : 164;
+    const mh = mmEl ? mmEl.height : 104;
+    const ox = mmEl ? 0 : (VIEW_W - 176);
     const oy = mmEl ? 0 : 12;
 
     mctx.save();
@@ -3937,26 +4062,61 @@
     mctx.strokeStyle = "#475569";
     mctx.lineWidth = 1;
     mctx.strokeRect(ox + 0.5, oy + 0.5, mw - 1, mh - 1);
+
+    const padX = 8, padY = 18;
+    const mapW = mw - padX * 2;
+    const mapH = mh - padY - 6;
+    const sx = mapW / TOWN_W;
+    const sy = mapH / TOWN_H;
+
+    // Continuous town grass & roads
+    mctx.fillStyle = "rgba(34, 84, 61, 0.55)";
+    mctx.fillRect(ox + padX, oy + padY, mapW, mapH);
+    mctx.fillStyle = "#64748b";
+    // West-East avenue & North avenue
+    mctx.fillRect(ox + padX + 96 * sx, oy + padY + 460 * sy, 1244 * sx, 100 * sy);
+    mctx.fillRect(ox + padX + 660 * sx, oy + padY + 120 * sy, 120 * sx, 440 * sy);
+
+    const zones = [
+      { x: 480, y: 340, w: 480, h: 340, col: "rgba(124, 58, 237, 0.72)", label: "Praça" },
+      { x: 60, y: 360, w: 360, h: 300, col: "rgba(202, 138, 4, 0.72)", label: "Treino" },
+      { x: 500, y: 60, w: 440, h: 220, col: "rgba(5, 150, 105, 0.72)", label: "Lojas" },
+      { x: 1020, y: 360, w: 360, h: 300, col: "rgba(220, 38, 38, 0.72)", label: "Forja" }
+    ];
+    mctx.font = "8.5px monospace";
+    mctx.textAlign = "center";
+    for (const z of zones) {
+      const rx = ox + padX + z.x * sx;
+      const ry = oy + padY + z.y * sy;
+      const rw = z.w * sx;
+      const rh = z.h * sy;
+      mctx.fillStyle = z.col;
+      mctx.fillRect(rx, ry, rw, rh);
+      mctx.fillStyle = "#f8fafc";
+      mctx.fillText(z.label, rx + rw / 2, ry + rh / 2 + 3);
+    }
+
+    // Pond & Portal
+    mctx.fillStyle = "#38bdf8";
+    mctx.fillRect(ox + padX + 840 * sx, oy + padY + 560 * sy, 114 * sx, 78 * sy);
+    mctx.fillStyle = "#c084fc";
+    mctx.beginPath();
+    mctx.arc(ox + padX + state.townPortal.x * sx, oy + padY + state.townPortal.y * sy, 3, 0, Math.PI * 2);
+    mctx.fill();
+
+    // Real-time player dot
+    mctx.fillStyle = "#ffffff";
+    mctx.beginPath();
+    mctx.arc(ox + padX + state.player.x * sx, oy + padY + state.player.y * sy, 3, 0, Math.PI * 2);
+    mctx.fill();
+    mctx.strokeStyle = "#0f172a";
+    mctx.lineWidth = 1;
+    mctx.stroke();
+
     mctx.fillStyle = "#cbd5e1";
     mctx.font = "bold 9.5px monospace";
     mctx.textAlign = "left";
     mctx.fillText("Mapa da Cidade", ox + 6, oy + 12);
-    mctx.font = "10.5px monospace";
-    mctx.textAlign = "center";
-    const cx = ox + Math.round(mw * 0.5), cy = oy + Math.round(mh * 0.62);
-    for (const r of rooms) {
-      const rx = cx + r.gx * 34;
-      const ry = cy + r.gy * 25;
-      mctx.fillStyle = r.col;
-      mctx.fillRect(rx - 15, ry - 9, 30, 18);
-      if (state.townRoom === r.id) {
-        mctx.strokeStyle = "#ffffff";
-        mctx.lineWidth = 2;
-        mctx.strokeRect(rx - 15, ry - 9, 30, 18);
-      }
-      mctx.fillStyle = "#f8fafc";
-      mctx.fillText(r.label, rx, ry + 3);
-    }
     mctx.restore();
   }
 
@@ -3979,41 +4139,36 @@
   function getTownFloorCanvas(tr, w, h) {
     const gfxKey = window.RenderFX ? window.RenderFX.gfxQuality : "high";
     const tsReady = !!(window.TileMap && window.TileMap.isTinySwordsReady && window.TileMap.isTinySwordsReady());
-    const key = `${tr}|${w}x${h}|${gfxKey}|ts_${tsReady ? "1" : "0"}`;
+    const key = `town_world_${w}x${h}|${gfxKey}|ts_${tsReady ? "1" : "0"}`;
     if (_townFloorCache.has(key)) return _townFloorCache.get(key);
     const T = window.TileMap.TILE;
     const cols = Math.ceil(w / T);
     const rows = Math.ceil(h / T);
     const grid = [];
 
+    // Continuous Town grid: 0 = grass, 1 = yard/dirt road, 2 = plaza stone paving
     for (let gy = 0; gy < rows; gy++) {
       const rowArr = [];
       for (let gx = 0; gx < cols; gx++) {
-        let isPath = false;
-        if (tr === "train") {
-          const isArena = (gx >= 3 && gx <= cols - 4 && gy >= 3 && gy <= rows - 3);
-          const isEastPath = (gx >= cols - 4 && Math.abs(gy - 5) <= 1);
-          isPath = isArena || isEastPath;
-        } else if (tr === "market") {
-          const isMarketYard = (gx >= 3 && gx <= cols - 4 && gy >= 4 && gy <= rows - 3);
-          const isSouthPath = (Math.abs(gx - 8) <= 1 && gy >= rows - 4);
-          isPath = isSouthPath || isMarketYard;
-        } else if (tr === "forge") {
-          const isForgeYard = (gx >= 5 && gx <= cols - 5 && gy >= 4 && gy <= rows - 3);
-          const isWestPath = (gx <= 5 && Math.abs(gy - 5) <= 1);
-          isPath = isWestPath || isForgeYard;
-        } else {
-          // Urban Plaza: octagonal/circular paved cobblestone central square + stone streets to North (Lojas), West (Treino), East (Forja)
-          const dx = Math.abs(gx - 8);
-          const dy = Math.abs(gy - 5.2);
-          const octDist = dx + dy * 1.15;
-          const isOctagonSquare = (dx <= 3.6 && dy <= 2.9 && octDist <= 5.2);
-          const isNorthAve = (Math.abs(gx - 8) <= 1 && gy <= 5);
-          const isWestEastAve = (Math.abs(gy - 5) <= 1 && gx >= 0 && gx <= cols - 1);
-          const isSouthCourt = (Math.abs(gx - 5) <= 2 && gy >= 6 && gy <= 8); // Stone patio for benches & fountain
-          isPath = isOctagonSquare || isNorthAve || isWestEastAve || isSouthCourt;
-        }
-        rowArr.push(isPath ? 1 : 0);
+        const wx = gx * T + T * 0.5;
+        const wy = gy * T + T * 0.5;
+        let tileKind = 0;
+        // Plaza octagon around (720, 510)
+        const pdx = Math.abs(wx - 720) / T;
+        const pdy = Math.abs(wy - 500) / T;
+        const isPlaza = (pdx <= 4.2 && pdy <= 3.2 && (pdx + pdy * 1.15) <= 5.8) ||
+          (Math.abs(wx - 620) <= 72 && wy >= 530 && wy <= 645);
+        // Connecting avenues
+        const isNorthAve = Math.abs(wx - 720) <= 52 && wy >= 140 && wy <= 510;
+        const isWestEastAve = Math.abs(wy - 510) <= 48 && wx >= 160 && wx <= 1280;
+        // Yards
+        const isTrainYard = wx >= 96 && wx <= 390 && wy >= 390 && wy <= 640;
+        const isMarketYard = wx >= 510 && wx <= 930 && wy >= 120 && wy <= 265;
+        const isForgeYard = wx >= 1060 && wx <= 1340 && wy >= 400 && wy <= 640;
+
+        if (isPlaza || isNorthAve || isWestEastAve) tileKind = 2;
+        else if (isTrainYard || isMarketYard || isForgeYard) tileKind = 1;
+        rowArr.push(tileKind);
       }
       grid.push(rowArr);
     }
@@ -4029,10 +4184,12 @@
         const px = gx * T;
         const py = gy * T;
         const v = Math.floor(window.TileMap.hash(gx, gy) * 6);
-        if (grid[gy][gx]) {
-          const tileC = tsReady
-            ? window.TileMap.getTinySwordsPathTile(v, tr)
-            : (tr === "plaza" ? window.TileMap.getCobbleTile(v) : window.TileMap.getDirtTile(v));
+        const k = grid[gy][gx];
+        if (k === 2) {
+          const tileC = tsReady ? window.TileMap.getTinySwordsPathTile(v, "plaza") : window.TileMap.getCobbleTile(v);
+          octx.drawImage(tileC, px, py);
+        } else if (k === 1) {
+          const tileC = tsReady ? window.TileMap.getTinySwordsPathTile(v, "yard") : window.TileMap.getDirtTile(v);
           octx.drawImage(tileC, px, py);
         } else {
           const grassC = tsReady ? window.TileMap.getTinySwordsGrassTile(v) : window.TileMap.getGrassTile(v);
@@ -4041,274 +4198,181 @@
       }
     }
 
-    // Soft organic autotiling borders (rounded corners, grass tufts, curb stones & pebbles)
-    if (window.TileMap.drawAutotileTransitions) {
-      window.TileMap.drawAutotileTransitions(octx, grid, cols, rows, tr === "plaza" ? "cobble" : "dirt");
-    }
-
-    // Subtle FastNoise Lite organic variation baked into the cached Town floor
     if (window.RenderFX && window.RenderFX.fbm2D) {
-      const seed = tr === "plaza" ? 101 : tr === "market" ? 203 : tr === "forge" ? 307 : 409;
-      for (let py = 0; py < h; py += 16) {
-        for (let px = 0; px < w; px += 16) {
-          const n = window.RenderFX.fbm2D(px * 0.025, py * 0.025, seed, 2);
+      for (let py = 0; py < h; py += 24) {
+        for (let px = 0; px < w; px += 24) {
+          const n = window.RenderFX.fbm2D(px * 0.02, py * 0.02, 101, 2);
           if (n > 0.65) {
-            octx.fillStyle = tr === "plaza" ? "rgba(255, 250, 235, 0.045)" : "rgba(255, 232, 185, 0.05)";
-            octx.fillRect(px, py, 16, 16);
+            octx.fillStyle = "rgba(255, 248, 220, 0.04)";
+            octx.fillRect(px, py, 24, 24);
           } else if (n < 0.33) {
-            octx.fillStyle = "rgba(12, 20, 18, 0.055)";
-            octx.fillRect(px, py, 16, 16);
+            octx.fillStyle = "rgba(12, 20, 18, 0.05)";
+            octx.fillRect(px, py, 24, 24);
           }
         }
       }
     }
 
-    // Only keep in cache once Tiny Swords terrain & core tileset images have finished loading
     if (tsReady && window.GameAssets && window.GameAssets.isReady && window.GameAssets.isReady()) {
-      if (_townFloorCache.size > 12) _townFloorCache.clear();
+      if (_townFloorCache.size > 6) _townFloorCache.clear();
       _townFloorCache.set(key, off);
     }
     return off;
   }
 
   function renderTown(w, h) {
-    const tr = state.townRoom;
     const cycleNow = getDayCycleInfo();
     const lampGlowStrength = Math.min(1, (cycleNow.nightFactor || 0) + (cycleNow.duskFactor || 0) * 0.6 + 0.18);
+    const pArt = window.ProceduralArt || window.TileMap;
 
-    // 1. Cached Autotiled Town Floor (Cobblestone Plaza + Organic Dirt Yards)
-    ctx.drawImage(getTownFloorCanvas(tr, w, h), 0, 0);
+    // 1. Baked Continuous Town Floor (1440x1020)
+    ctx.drawImage(getTownFloorCanvas("world", w, h), 0, 0);
 
-    // Clean stone/timber road threshold between Town areas
-    const drawTownDoor = (dx, dy, dw, dh, lbl, lx, ly, stoneStyle = false) => {
-      ctx.save();
-      ctx.imageSmoothingEnabled = false;
-      const horiz = dw > dh;
+    // ===== ZONE 1: CENTRAL PLAZA =====
+    window.TileMap.drawTinySwordsPond(ctx, 836, 558, 118, 82, simTime, true);
+    window.TileMap.drawReeds(ctx, 948, 632, true);
 
-      ctx.fillStyle = "rgba(12, 16, 20, 0.34)";
-      ctx.fillRect(Math.round(dx - 1), Math.round(dy - 1), Math.round(dw + 2), Math.round(dh + 2));
-      ctx.fillStyle = stoneStyle ? "#4b5563" : "#6b4226";
-      ctx.fillRect(Math.round(dx), Math.round(dy), Math.round(dw), Math.round(dh));
-      ctx.fillStyle = stoneStyle ? "#7c8596" : "#8c5a37";
-      ctx.fillRect(Math.round(dx + 2), Math.round(dy + 2), Math.round(dw - 4), Math.round(dh - 4));
+    pArt.drawStoneLowWall(ctx, 476, 336, 6, true, true);
+    pArt.drawStoneLowWall(ctx, 774, 336, 6, true, true);
+    pArt.drawStoneLowWall(ctx, 476, 678, 16, true, true);
+    window.TileMap.drawTinySwordsBuilding(ctx, "Tower", 644, 358, 44, "blue");
+    window.TileMap.drawTinySwordsBuilding(ctx, "Tower", 796, 358, 44, "blue");
+    window.TileMap.drawTorch(ctx, 668, 352, simTime);
+    window.TileMap.drawTorch(ctx, 772, 352, simTime);
 
-      ctx.fillStyle = stoneStyle ? "#374151" : "#472a16";
-      if (horiz) {
-        for (let sx = dx + 12; sx < dx + dw - 6; sx += 12) {
-          ctx.fillRect(Math.round(sx), Math.round(dy + 2), 2, Math.round(dh - 4));
-        }
-      } else {
-        for (let sy = dy + 12; sy < dy + dh - 6; sy += 12) {
-          ctx.fillRect(Math.round(dx + 2), Math.round(sy), Math.round(dw - 4), 2);
-        }
-      }
-      ctx.restore();
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 504, 408, 0, simTime);
+    window.TileMap.drawTinySwordsStump(ctx, 552, 424, 0);
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 932, 408, 1, simTime);
+    window.TileMap.drawTinySwordsStump(ctx, 884, 426, 2);
+    window.TileMap.drawTinySwordsSheep(ctx, 578, 406, simTime, false, true);
+    window.TileMap.drawTinySwordsSheep(ctx, 862, 408, simTime + 1.4, true, false);
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 512, 650, 2, simTime);
+    window.TileMap.drawTinySwordsStump(ctx, 558, 662, 1);
 
-      drawCrispMapLabel(lbl, lx, ly, "#fef3c7", "bold 13.5px 'Segoe UI', Tahoma, monospace");
-    };
+    pArt.drawNoticeBoard(ctx, 566, 566);
+    pArt.drawPlazaFountain(ctx, 626, 606, simTime);
+    pArt.drawWoodenBench(ctx, 572, 634);
+    pArt.drawWoodenBench(ctx, 694, 614);
 
-    const drawAreaTitle = (title) => {
-      drawCrispMapLabel(title, w / 2, 37, "#fef08a", "bold 15px 'Segoe UI', Tahoma, monospace");
-    };
+    pArt.drawIronLampPost(ctx, 602, 444, simTime, lampGlowStrength);
+    pArt.drawIronLampPost(ctx, 838, 444, simTime, lampGlowStrength);
+    pArt.drawIronLampPost(ctx, 602, 588, simTime, lampGlowStrength);
+    pArt.drawIronLampPost(ctx, 838, 588, simTime, lampGlowStrength);
 
-    if (tr === "plaza") {
-      const pArt = window.ProceduralArt || window.TileMap;
-      // Lower-right pond using Tiny Swords Water + animated Water Foam + Rocks
-      window.TileMap.drawTinySwordsPond(ctx, 384, 256, 114, 78, simTime);
-      window.TileMap.drawReeds(ctx, 492, 328, true);
+    window.TileMap.drawTinySwordsBushCluster(ctx, 548, 454, 0, simTime);
+    window.TileMap.drawTinySwordsBushCluster(ctx, 884, 452, 1, simTime);
+    window.TileMap.drawTinySwordsBushCluster(ctx, 806, 642, 2, simTime);
+    window.TileMap.drawTinySwordsRock(ctx, 580, 446, 0);
+    window.TileMap.drawTinySwordsRock(ctx, 862, 446, 1);
 
-      // Low carved stone perimeter walls + Tiny Swords Towers framing the North exit
-      pArt.drawStoneLowWall(ctx, 34, 6, 7, true, true);
-      pArt.drawStoneLowWall(ctx, 310, 6, 7, true, true);
-      pArt.drawStoneLowWall(ctx, 34, h - 26, 17, true, true);
-      window.TileMap.drawTinySwordsBuilding(ctx, "Tower", 206, 48, 42);
-      window.TileMap.drawTinySwordsBuilding(ctx, "Tower", 334, 48, 42);
+    // Direction signs on open avenues
+    drawCrispMapLabel("← Treino", 460, 510, "#fef3c7", "bold 13px 'Segoe UI', Tahoma, monospace");
+    drawCrispMapLabel("↑ Lojas", 720, 344, "#fef3c7", "bold 13px 'Segoe UI', Tahoma, monospace");
+    drawCrispMapLabel("Forja →", 980, 510, "#fef3c7", "bold 13px 'Segoe UI', Tahoma, monospace");
 
-      // North gate pillar lanterns
-      window.TileMap.drawTorch(ctx, 224, 20, simTime);
-      window.TileMap.drawTorch(ctx, 316, 20, simTime);
+    const px = state.townPortal.x, py = state.townPortal.y;
+    if (pArt.drawPortalRunePedestal) pArt.drawPortalRunePedestal(ctx, px, py, simTime);
+    if (!window.GameAssets.drawPortal(ctx, px, py, simTime)) {
+      ctx.fillStyle = "#7c3aed";
+      ctx.beginPath(); ctx.arc(px, py, 22, 0, Math.PI * 2); ctx.fill();
+    }
+    drawCrispMapLabel("PORTAL MASMORRA", px, py - 46, "#f5f3ff", "bold 14.5px 'Segoe UI', Tahoma, monospace");
+    drawCrispMapLabel(`Nível ${state.selectedLevel}`, px, py + 41, "#e9d5ff", "bold 12px 'Segoe UI', Tahoma, monospace");
 
-      drawTownDoor(0, h / 2 - 28, 22, 56, "← Treino", 56, h / 2, true);
-      drawTownDoor(w / 2 - 28, 0, 56, 22, "↑ Lojas", w / 2, 35, true);
-      drawTownDoor(w - 22, h / 2 - 28, 22, 56, "Forja →", w - 56, h / 2, true);
+    // ===== ZONE 2: WEST TRAINING GROUNDS =====
+    window.TileMap.drawTinySwordsBuilding(ctx, "Archery", 175, 396, 78, "red");
+    window.TileMap.drawTinySwordsBuilding(ctx, "Barracks", 305, 396, 78, "red");
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 58, 396, 0, simTime);
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 412, 396, 1, simTime);
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 58, 650, 2, simTime);
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 412, 650, 0, simTime);
+    window.TileMap.drawTinySwordsStump(ctx, 106, 424, 1);
+    window.TileMap.drawTinySwordsProp(ctx, "Wood Resource", 136, 634, 28);
+    window.TileMap.drawTinySwordsStump(ctx, 374, 424, 3);
+    window.TileMap.drawTinySwordsBushCluster(ctx, 114, 400, 0, simTime);
+    window.TileMap.drawTinySwordsBushCluster(ctx, 366, 400, 1, simTime);
+    window.TileMap.drawTinySwordsBushCluster(ctx, 358, 634, 2, simTime);
+    window.TileMap.drawTinySwordsRock(ctx, 118, 626, 0);
+    window.TileMap.drawTinySwordsRock(ctx, 144, 634, 1);
+    drawCrispMapLabel("CAMPO DE TREINAMENTO", 240, 344, "#fef08a", "bold 14.5px 'Segoe UI', Tahoma, monospace");
 
-      // Tiny Swords animated tree clusters, stumps & grazing sheep in the plaza lawns (clear of routes)
-      window.TileMap.drawTinySwordsTreeCluster(ctx, 56, 88, 0, simTime);
-      window.TileMap.drawTinySwordsStump(ctx, 102, 104, 0);
-      window.TileMap.drawTinySwordsTreeCluster(ctx, 482, 88, 1, simTime);
-      window.TileMap.drawTinySwordsStump(ctx, 434, 106, 2);
-      window.TileMap.drawTinySwordsSheep(ctx, 128, 86, simTime, false, true);
-      window.TileMap.drawTinySwordsSheep(ctx, 412, 88, simTime + 1.4, true, false);
-      window.TileMap.drawTinySwordsTreeCluster(ctx, 62, 330, 2, simTime);
-      window.TileMap.drawTinySwordsStump(ctx, 108, 342, 1);
-
-      // Lower-Left Civic Courtyard: Notice Board + Fountain + Benches
-      pArt.drawNoticeBoard(ctx, 116, 246);
-      pArt.drawPlazaFountain(ctx, 176, 286, simTime);
-      pArt.drawWoodenBench(ctx, 122, 314);
-      pArt.drawWoodenBench(ctx, 244, 294);
-
-      // 4 Wrought-Iron Street Lampposts around the octagonal cobblestone plaza
-      pArt.drawIronLampPost(ctx, 152, 124, simTime, lampGlowStrength);
-      pArt.drawIronLampPost(ctx, 388, 124, simTime, lampGlowStrength);
-      pArt.drawIronLampPost(ctx, 152, 268, simTime, lampGlowStrength);
-      pArt.drawIronLampPost(ctx, 388, 268, simTime, lampGlowStrength);
-
-      // Tiny Swords bushes & rocks accents (richer vegetation clusters)
-      window.TileMap.drawTinySwordsBushCluster(ctx, 98, 134, 0, simTime);
-      window.TileMap.drawTinySwordsBushCluster(ctx, 434, 132, 1, simTime);
-      window.TileMap.drawTinySwordsBushCluster(ctx, 356, 322, 2, simTime);
-      window.TileMap.drawTinySwordsBush(ctx, 182, 54, 2, simTime, 0.88);
-      window.TileMap.drawTinySwordsBush(ctx, 358, 54, 3, simTime, 0.88);
-      window.TileMap.drawTinySwordsRock(ctx, 130, 126, 0);
-      window.TileMap.drawTinySwordsRock(ctx, 412, 126, 1);
-
-      // Circular Stone Dais with Subtle Glowing Runes beneath the Dungeon Portal
-      const px = state.townPortal.x, py = state.townPortal.y;
-      if (pArt.drawPortalRunePedestal) {
-        pArt.drawPortalRunePedestal(ctx, px, py, simTime);
-      }
-      if (!window.GameAssets.drawPortal(ctx, px, py, simTime)) {
-        ctx.fillStyle = "#4b5563";
-        ctx.beginPath(); ctx.arc(px, py, 34, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = "#9ca3af"; ctx.lineWidth = 2; ctx.stroke();
-        const pulse = 22 + Math.sin(simTime * 4) * 3;
-        ctx.fillStyle = "rgba(139, 92, 246, 0.40)";
-        ctx.beginPath(); ctx.arc(px, py, pulse + 8, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#7c3aed";
-        ctx.beginPath(); ctx.arc(px, py, pulse, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = "#ddd6fe"; ctx.lineWidth = 2; ctx.stroke();
-      }
-      drawCrispMapLabel("PORTAL MASMORRA", px, py - 46, "#f5f3ff", "bold 14.5px 'Segoe UI', Tahoma, monospace");
-      drawCrispMapLabel(`Nível ${state.selectedLevel}`, px, py + 41, "#e9d5ff", "bold 12px 'Segoe UI', Tahoma, monospace");
-    } else if (tr === "train") {
-      window.TileMap.drawFence(ctx, 38, 6, 16);
-      window.TileMap.drawFence(ctx, 38, h - 28, 16);
-
-      window.TileMap.drawTinySwordsBuilding(ctx, "Archery", 205, 84, 78, "red");
-      window.TileMap.drawTinySwordsBuilding(ctx, "Barracks", 335, 84, 78, "red");
-      window.TileMap.drawTinySwordsTreeCluster(ctx, 58, 92, 0, simTime);
-      window.TileMap.drawTinySwordsTreeCluster(ctx, 482, 92, 1, simTime);
-      window.TileMap.drawTinySwordsTreeCluster(ctx, 58, 326, 2, simTime);
-      window.TileMap.drawTinySwordsTreeCluster(ctx, 482, 326, 0, simTime);
-      window.TileMap.drawTinySwordsStump(ctx, 106, 114, 1);
-      window.TileMap.drawTinySwordsProp(ctx, "Wood Resource", 136, 314, 28);
-      window.TileMap.drawTinySwordsStump(ctx, 434, 114, 3);
-
-      window.TileMap.drawTinySwordsBushCluster(ctx, 114, 90, 0, simTime);
-      window.TileMap.drawTinySwordsBushCluster(ctx, 426, 90, 1, simTime);
-      window.TileMap.drawTinySwordsBushCluster(ctx, 418, 314, 2, simTime);
-      window.TileMap.drawTinySwordsRock(ctx, 118, 306, 0);
-      window.TileMap.drawTinySwordsRock(ctx, 144, 314, 1);
-
-      drawTownDoor(w - 24, h / 2 - 28, 24, 56, "Praça →", w - 56, h / 2);
-      drawAreaTitle("CAMPO DE TREINAMENTO");
-
-      for (const m of state.trainMobs) {
-        if (window.RenderFX) {
-          window.RenderFX.drawSoftShadow(ctx, m.x, m.y + 11, 15, 5.5, 0.42, 3, 2);
-        } else {
-          ctx.save();
-          ctx.fillStyle = "rgba(0,0,0,0.35)";
-          ctx.beginPath(); ctx.ellipse(m.x, m.y + 11, 15, 5.5, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.restore();
-        }
-        if (m.windupTimer > 0 && m.kind === "melee") {
-          ctx.save();
-          ctx.fillStyle = "rgba(249, 115, 22, 0.24)";
-          ctx.strokeStyle = "rgba(251, 146, 60, 0.75)";
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.moveTo(m.x, m.y);
-          ctx.arc(m.x, m.y, m.coneRange, m.coneAngle - m.coneHalfAngle, m.coneAngle + m.coneHalfAngle);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          ctx.restore();
-        }
-        const mFlash = m.hurtTimer > 0.08 ? "hitflash" : null;
-        const mShakeX = m.hurtTimer > 0 ? Math.sin(simTime * 55) * 2.2 * (m.hurtDir || 1) : 0;
-        const mTilt = m.hurtTimer > 0 ? Math.sin(simTime * 42) * 0.1 * (m.hurtDir || 1) : 0;
-        window.GameAssets.drawSprite(ctx, m.sprite, m.anim || "idle", m.animClock || simTime, m.x + mShakeX, m.y, m.scale, m.flipX, mFlash, mTilt);
-
-        // Infinite HP bar
+    for (const m of state.trainMobs) {
+      if (window.RenderFX) window.RenderFX.drawSoftShadow(ctx, m.x, m.y + 11, 15, 5.5, 0.42, 3, 2);
+      if (m.windupTimer > 0 && m.kind === "melee") {
         ctx.save();
-        ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
-        ctx.fillRect(Math.round(m.x - 18), Math.round(m.y - 36), 36, 5);
-        ctx.fillStyle = m.kind === "melee" ? "#34d399" : "#a78bfa";
-        ctx.fillRect(Math.round(m.x - 17), Math.round(m.y - 35), 34, 3);
+        ctx.fillStyle = "rgba(249, 115, 22, 0.24)";
+        ctx.strokeStyle = "rgba(251, 146, 60, 0.75)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(m.x, m.y);
+        ctx.arc(m.x, m.y, m.coneRange, m.coneAngle - m.coneHalfAngle, m.coneAngle + m.coneHalfAngle);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
         ctx.restore();
-        drawCrispMapLabel(`${m.name} (∞)`, m.x, m.y + 26, m.kind === "melee" ? "#a7f3d0" : "#ddd6fe", "bold 12px 'Segoe UI', Tahoma, monospace");
       }
-    } else if (tr === "market") {
-      window.TileMap.drawFence(ctx, 38, 6, 16);
-      window.TileMap.drawFence(ctx, 38, h - 28, 7);
-      window.TileMap.drawFence(ctx, 310, h - 28, 7);
-
-      window.TileMap.drawTinySwordsBuilding(ctx, "House2", 155, 86, 74, "purple");
-      window.TileMap.drawTinySwordsBuilding(ctx, "House3", 385, 86, 74, "yellow");
-      window.TileMap.drawTinySwordsProp(ctx, "Gold_Resource", 442, 112, 34);
-      window.TileMap.drawTinySwordsProp(ctx, "Gold Stone 1", 98, 114, 34);
-      window.TileMap.drawTinySwordsProp(ctx, "Wood Resource", 270, 96, 30);
-      window.TileMap.drawTinySwordsTreeCluster(ctx, 58, 86, 0, simTime);
-      window.TileMap.drawTinySwordsTreeCluster(ctx, 482, 86, 1, simTime);
-      window.TileMap.drawTinySwordsTreeCluster(ctx, 58, 324, 1, simTime);
-      window.TileMap.drawTinySwordsTreeCluster(ctx, 482, 324, 0, simTime);
-      window.TileMap.drawTinySwordsBushCluster(ctx, 96, 148, 0, simTime);
-      window.TileMap.drawTinySwordsBushCluster(ctx, 444, 148, 1, simTime);
-      window.TileMap.drawTinySwordsBushCluster(ctx, 118, 318, 2, simTime);
-      window.TileMap.drawTinySwordsBushCluster(ctx, 422, 318, 0, simTime);
-      window.TileMap.drawTinySwordsRock(ctx, 134, 306, 2);
-      window.TileMap.drawTinySwordsRock(ctx, 406, 306, 3);
-      window.TileMap.drawIronLampPost(ctx, 224, 326, simTime, lampGlowStrength);
-      window.TileMap.drawIronLampPost(ctx, 316, 326, simTime, lampGlowStrength);
-
-      // Keep "↓ Praça" label right next to the south exit (h - 32), well clear of any HUD action pill
-      drawTownDoor(w / 2 - 28, h - 22, 56, 22, "↓ Praça", w / 2, h - 32);
-      drawAreaTitle("MERCADO DA CIDADE");
-
-      window.TileMap.drawStall(ctx, 155, 122, "Poções (B)", "#b91c1c");
-      window.GameAssets.drawItemIcon(ctx, 0, 25, 144, 112, 22);
-
-      window.TileMap.drawStall(ctx, 385, 122, "Vender Itens (V)", "#1d4ed8");
-      window.GameAssets.drawItemIcon(ctx, 3, 0, 374, 112, 22);
-    } else if (tr === "forge") {
-      window.TileMap.drawFence(ctx, 38, 6, 16);
-      window.TileMap.drawFence(ctx, 38, h - 28, 16);
-
-      window.TileMap.drawTinySwordsBuilding(ctx, "Barracks", 270, 88, 86, "black");
-      window.TileMap.drawTinySwordsProp(ctx, "Gold Stone 2", 342, 118, 34);
-      window.TileMap.drawTinySwordsProp(ctx, "Tool_01", 232, 198, 24);
-      window.TileMap.drawTinySwordsProp(ctx, "Tool_02", 306, 196, 24);
-      window.TileMap.drawTinySwordsProp(ctx, "Tool_03", 242, 222, 22);
-      window.TileMap.drawTinySwordsProp(ctx, "Tool_04", 296, 222, 22);
-      window.TileMap.drawTinySwordsStump(ctx, 126, 114, 0);
-
-      window.TileMap.drawTinySwordsTreeCluster(ctx, 58, 94, 2, simTime);
-      window.TileMap.drawTinySwordsTreeCluster(ctx, 482, 94, 0, simTime);
-      window.TileMap.drawTinySwordsTreeCluster(ctx, 58, 326, 1, simTime);
-      window.TileMap.drawTinySwordsTreeCluster(ctx, 482, 326, 2, simTime);
-
-      window.TileMap.drawTinySwordsBushCluster(ctx, 356, 180, 0, simTime);
-      window.TileMap.drawTinySwordsBushCluster(ctx, 126, 94, 1, simTime);
-      window.TileMap.drawTinySwordsBushCluster(ctx, 412, 316, 2, simTime);
-      window.TileMap.drawTinySwordsRock(ctx, 376, 194, 0);
-      window.TileMap.drawTinySwordsRock(ctx, 132, 298, 2);
-
-      const nearForge = Math.hypot(state.player.x - 270, state.player.y - 180) < 92;
-      window.TileMap.drawCampfire(ctx, 192, 198, simTime);
-      window.TileMap.drawTinySwordsFire(ctx, 192, 194, simTime, 0);
-      window.TileMap.drawAnvil(ctx, 270, 195, nearForge);
-
-      drawTownDoor(0, h / 2 - 28, 24, 56, "← Praça", 56, h / 2);
-      drawAreaTitle("FORJA DO FERREIRO");
+      const mFlash = m.hurtTimer > 0.08 ? "hitflash" : null;
+      const mShakeX = m.hurtTimer > 0 ? Math.sin(simTime * 55) * 2.2 * (m.hurtDir || 1) : 0;
+      const mTilt = m.hurtTimer > 0 ? Math.sin(simTime * 42) * 0.1 * (m.hurtDir || 1) : 0;
+      window.GameAssets.drawSprite(ctx, m.sprite, m.anim || "idle", m.animClock || simTime, m.x + mShakeX, m.y, m.scale, m.flipX, mFlash, mTilt);
+      ctx.save();
+      ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+      ctx.fillRect(Math.round(m.x - 18), Math.round(m.y - 36), 36, 5);
+      ctx.fillStyle = m.kind === "melee" ? "#34d399" : "#a78bfa";
+      ctx.fillRect(Math.round(m.x - 17), Math.round(m.y - 35), 34, 3);
+      ctx.restore();
+      drawCrispMapLabel(`${m.name} (∞)`, m.x, m.y + 26, m.kind === "melee" ? "#a7f3d0" : "#ddd6fe", "bold 12px 'Segoe UI', Tahoma, monospace");
     }
 
-    // Draw ONLY NPCs belonging to the current Town Room (with soft shadow & crisp outlined label) + compact speech bubble
+    // ===== ZONE 3: NORTH MARKET =====
+    window.TileMap.drawTinySwordsBuilding(ctx, "House2", 605, 118, 74, "purple");
+    window.TileMap.drawTinySwordsBuilding(ctx, "House3", 835, 118, 74, "yellow");
+    window.TileMap.drawTinySwordsProp(ctx, "Gold_Resource", 892, 134, 34);
+    window.TileMap.drawTinySwordsProp(ctx, "Gold Stone 1", 548, 134, 34);
+    window.TileMap.drawTinySwordsProp(ctx, "Wood Resource", 720, 116, 30);
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 496, 108, 0, simTime);
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 944, 108, 1, simTime);
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 496, 286, 1, simTime);
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 944, 286, 0, simTime);
+    window.TileMap.drawTinySwordsBushCluster(ctx, 546, 168, 0, simTime);
+    window.TileMap.drawTinySwordsBushCluster(ctx, 894, 168, 1, simTime);
+    window.TileMap.drawTinySwordsRock(ctx, 574, 276, 2);
+    window.TileMap.drawTinySwordsRock(ctx, 866, 276, 3);
+    pArt.drawIronLampPost(ctx, 674, 288, simTime, lampGlowStrength);
+    pArt.drawIronLampPost(ctx, 766, 288, simTime, lampGlowStrength);
+    drawCrispMapLabel("MERCADO DA CIDADE", 720, 48, "#fef08a", "bold 14.5px 'Segoe UI', Tahoma, monospace");
+    window.TileMap.drawStall(ctx, 605, 142, "Poções (B)", "#b91c1c");
+    window.GameAssets.drawItemIcon(ctx, 0, 25, 594, 132, 22);
+    window.TileMap.drawStall(ctx, 835, 142, "Vender Itens (V)", "#1d4ed8");
+    window.GameAssets.drawItemIcon(ctx, 3, 0, 824, 132, 22);
+
+    // ===== ZONE 4: EAST FORGE =====
+    window.TileMap.drawTinySwordsBuilding(ctx, "Barracks", 1200, 412, 86, "black");
+    window.TileMap.drawTinySwordsProp(ctx, "Gold Stone 2", 1272, 438, 34);
+    window.TileMap.drawTinySwordsProp(ctx, "Tool_01", 1162, 518, 24);
+    window.TileMap.drawTinySwordsProp(ctx, "Tool_02", 1236, 516, 24);
+    window.TileMap.drawTinySwordsProp(ctx, "Tool_03", 1172, 542, 22);
+    window.TileMap.drawTinySwordsProp(ctx, "Tool_04", 1226, 542, 22);
+    window.TileMap.drawTinySwordsStump(ctx, 1056, 434, 0);
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 1028, 404, 2, simTime);
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 1372, 404, 0, simTime);
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 1028, 650, 1, simTime);
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 1372, 650, 2, simTime);
+    window.TileMap.drawTinySwordsBushCluster(ctx, 1286, 500, 0, simTime);
+    window.TileMap.drawTinySwordsBushCluster(ctx, 1056, 414, 1, simTime);
+    window.TileMap.drawTinySwordsBushCluster(ctx, 1342, 636, 2, simTime);
+    window.TileMap.drawTinySwordsRock(ctx, 1306, 514, 0);
+    window.TileMap.drawTinySwordsRock(ctx, 1062, 618, 2);
+    const nearForge = Math.hypot(state.player.x - 1200, state.player.y - 500) < 92;
+    window.TileMap.drawCampfire(ctx, 1122, 518, simTime);
+    window.TileMap.drawTinySwordsFire(ctx, 1122, 514, simTime, 0);
+    window.TileMap.drawAnvil(ctx, 1200, 515, nearForge);
+    drawCrispMapLabel("FORJA DO FERREIRO", 1200, 344, "#fef08a", "bold 14.5px 'Segoe UI', Tahoma, monospace");
+
+    // Draw all Town NPCs in world space + speech bubble for nearest
     let nearestNpc = null;
-    let nearestDist = 72;
+    let nearestDist = 78;
     for (const npc of state.npcs) {
-      if (npc.room !== tr) continue;
       if (window.RenderFX) {
         window.RenderFX.drawSoftShadow(ctx, npc.x, npc.y + 10, 13, 4.5, 0.40, 3, 2);
       }
@@ -4420,217 +4484,246 @@
     return off;
   }
 
-  function renderDungeonRoom(w, h) {
-    const d = state.dungeon;
-    const room = d.rooms.get(d.currentKey);
+  function getDungeonFloorCanvas(d) {
+    const tsReady = !!(window.TileMap && window.TileMap.isTinySwordsReady && window.TileMap.isTinySwordsReady());
     const biome = d.biome || (window.DungeonGen.getBiomeForLevel ? window.DungeonGen.getBiomeForLevel(d.level) : null);
-    const T = window.TileMap.TILE;
-    const cols = Math.ceil(w / T);
-    const rows = Math.ceil(h / T);
-    const theme = room.type === "boss" ? "boss" : room.type === "chest" ? "chest" : "normal";
-
-    // 1. Dungeon stone slab floor & directional 2.5D brick walls themed across ALL 10 Biomes
     const bId = biome ? biome.id : "crypt";
+    const key = `${d.seed}|${d.level}|${d.floor}|${d.worldW}x${d.worldH}|${bId}|ts_${tsReady ? 1 : 0}`;
+    if (_dungeonFloorCache.key === key && _dungeonFloorCache.canvas) {
+      return _dungeonFloorCache.canvas;
+    }
+    const T = d.tileSize || 32;
+    const cols = d.tileCols || Math.ceil(d.worldW / T);
+    const rows = d.tileRows || Math.ceil(d.worldH / T);
+    const grid = d.tileGrid;
+
+    const off = document.createElement("canvas");
+    off.width = d.worldW;
+    off.height = d.worldH;
+    const octx = off.getContext("2d");
+    octx.imageSmoothingEnabled = false;
+    octx.fillStyle = "#0b0e14";
+    octx.fillRect(0, 0, off.width, off.height);
+
+    const findRoomThemeAt = (wx, wy) => {
+      for (const r of d.rooms.values()) {
+        if (wx >= r.wx && wx <= r.wx + d.roomW && wy >= r.wy && wy <= r.wy + d.roomH) {
+          return r.type === "boss" ? "boss" : r.type === "chest" ? "chest" : "normal";
+        }
+      }
+      return "normal";
+    };
+
     for (let gy = 0; gy < rows; gy++) {
       for (let gx = 0; gx < cols; gx++) {
         const px = gx * T;
         const py = gy * T;
-        const v = Math.floor(window.TileMap.hash(gx + room.gx * 17, gy + room.gy * 31) * 16);
-        const isTop = gy === 0;
-        const isBot = gy === rows - 1;
-        const isLeft = gx === 0;
-        const isRight = gx === cols - 1;
-        if (isTop || isBot || isLeft || isRight) {
-          let pos = "t";
-          if (isTop && isLeft) pos = "tl";
-          else if (isTop && isRight) pos = "tr";
-          else if (isBot && isLeft) pos = "bl";
-          else if (isBot && isRight) pos = "br";
-          else if (isTop) pos = "t";
-          else if (isBot) pos = "b";
-          else if (isLeft) pos = "l";
-          else if (isRight) pos = "r";
-          ctx.drawImage(window.TileMap.getDungeonWallTile(pos, theme, v, bId), px, py);
-        } else if (gy === 1 && gx > 0 && gx < cols - 1) {
-          // Front brick wall depth row (pixel-poem 2.5D dungeon style, biome-styled)
-          ctx.drawImage(window.TileMap.getDungeonWallTile("front", theme, v, bId), px, py);
-        } else {
-          ctx.drawImage(window.TileMap.getDungeonFloorTile(v, theme, bId), px, py);
+        const v = Math.floor(window.TileMap.hash(gx + 13, gy + 29) * 16);
+        const isWalk = grid && grid[gy] && grid[gy][gx] === 1;
+        if (isWalk) {
+          const theme = findRoomThemeAt(px + T * 0.5, py + T * 0.5);
+          octx.drawImage(window.TileMap.getDungeonFloorTile(v, theme, bId), px, py);
+        } else if (grid) {
+          const up = gy > 0 && grid[gy - 1][gx] === 1;
+          const down = gy < rows - 1 && grid[gy + 1][gx] === 1;
+          const left = gx > 0 && grid[gy][gx - 1] === 1;
+          const right = gx < cols - 1 && grid[gy][gx + 1] === 1;
+          const diag = (gy > 0 && gx > 0 && grid[gy - 1][gx - 1] === 1) ||
+            (gy > 0 && gx < cols - 1 && grid[gy - 1][gx + 1] === 1) ||
+            (gy < rows - 1 && gx > 0 && grid[gy + 1][gx - 1] === 1) ||
+            (gy < rows - 1 && gx < cols - 1 && grid[gy + 1][gx + 1] === 1);
+          if (down) {
+            octx.drawImage(window.TileMap.getDungeonWallTile("front", "normal", v, bId), px, py);
+          } else if (up || left || right || diag) {
+            const pos = up ? "b" : left ? "r" : right ? "l" : "t";
+            octx.drawImage(window.TileMap.getDungeonWallTile(pos, "normal", v, bId), px, py);
+          }
         }
       }
     }
 
-    // 1b. Procedural 2D biome organic noise overlay (cached per room)
-    const biomeCanvas = getBiomeOverlayCanvas(d, room, w, h, T);
-    if (biomeCanvas) {
-      ctx.drawImage(biomeCanvas, 0, 0);
+    if (biome && window.DungeonGen && window.DungeonGen.fbm2D) {
+      const step = 16;
+      const seed = (d.seed || 1) + d.floor * 313;
+      for (let py = 0; py < off.height; py += step) {
+        const gy = Math.floor(py / T);
+        for (let px = 0; px < off.width; px += step) {
+          const gx = Math.floor(px / T);
+          if (!grid || !grid[gy] || grid[gy][gx] !== 1) continue;
+          const n = window.DungeonGen.fbm2D(px * 0.022, py * 0.022, seed, 2);
+          if (n > 0.62) {
+            octx.fillStyle = biome.patchColor || "rgba(255,255,255,0.08)";
+            octx.fillRect(px, py, step, step);
+          } else if (n < 0.34) {
+            octx.fillStyle = biome.patchColor2 || "rgba(0,0,0,0.14)";
+            octx.fillRect(px, py, step, step);
+          }
+        }
+      }
     }
 
-    // 1c. Subtle atmospheric biome tint over floor & walls (before entities for crisp readability)
     if (biome && biome.tint) {
-      ctx.fillStyle = biome.tint;
-      ctx.fillRect(0, 0, w, h);
+      octx.fillStyle = biome.tint;
+      octx.fillRect(0, 0, off.width, off.height);
     }
 
-    // Cast shadow from top & left walls onto floor (2.5D Dungeon depth)
-    ctx.fillStyle = "rgba(0, 0, 0, 0.36)";
-    ctx.fillRect(T, T * 2, w - T * 2, 12);
-    ctx.fillRect(T, T * 2, 10, h - T * 3);
-
-    // Deterministic atmospheric dungeon props (cobwebs, skulls, bones, rubble, candlesticks)
-    const roomSeed = room.gx * 73 + room.gy * 137;
-    if (window.TileMap.hash(roomSeed, 1) > 0.3) window.TileMap.drawDungeonProp(ctx, "cobweb", T + 2, T * 2 + 2, simTime);
-    if (window.TileMap.hash(roomSeed, 2) > 0.35) window.TileMap.drawDungeonProp(ctx, "skull", 84, h - 56, simTime);
-    if (window.TileMap.hash(roomSeed, 3) > 0.3) window.TileMap.drawDungeonProp(ctx, "bones", w - 84, h - 56, simTime);
-    if (window.TileMap.hash(roomSeed, 4) > 0.3) window.TileMap.drawDungeonProp(ctx, "rubble", w - 76, 92, simTime);
-    window.TileMap.drawDungeonProp(ctx, "shackle", w / 2 - 105, 42, simTime);
-    window.TileMap.drawDungeonProp(ctx, "shackle", w / 2 + 105, 42, simTime);
-    if (room.type === "boss" || room.type === "chest" || room.type === "treasure") {
-      window.TileMap.drawDungeonProp(ctx, "candle", w / 2 - 70, 74, simTime);
-      window.TileMap.drawDungeonProp(ctx, "candle", w / 2 + 70, 74, simTime);
+    if (tsReady && window.GameAssets && window.GameAssets.isReady && window.GameAssets.isReady()) {
+      _dungeonFloorCache.key = key;
+      _dungeonFloorCache.canvas = off;
     }
+    return off;
+  }
 
-    // Biome-themed visual props (trees, mossy rocks, lava/poison/water pools, ice/arcane crystals, pillars)
-    if (window.TileMap.drawBiomeDecor) {
-      window.TileMap.drawBiomeDecor(ctx, biome ? biome.id : "crypt", w, h, roomSeed, simTime);
-    } else {
-      window.TileMap.drawDungeonPillar(ctx, 46, 52);
-      window.TileMap.drawDungeonPillar(ctx, w - 46, 52);
-      window.TileMap.drawDungeonPillar(ctx, 46, h - 42);
-      window.TileMap.drawDungeonPillar(ctx, w - 46, h - 42);
-    }
+  function renderDungeonRoom(w, h) {
+    const d = state.dungeon;
+    const biome = d.biome || (window.DungeonGen.getBiomeForLevel ? window.DungeonGen.getBiomeForLevel(d.level) : null);
+    const T = window.TileMap.TILE;
+    const bId = biome ? biome.id : "crypt";
 
-    // Atmospheric vignette & Moonlighter warm floating motes
-    const vig = ctx.createRadialGradient(w / 2, h / 2, w * 0.22, w / 2, h / 2, w * 0.65);
-    vig.addColorStop(0, "rgba(0,0,0,0)");
-    vig.addColorStop(1, "rgba(0,0,0,0.45)");
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, w, h);
+    // 1. Baked Continuous Floor + Walls + Corridors
+    ctx.drawImage(getDungeonFloorCanvas(d), 0, 0);
 
-    for (let i = 0; i < 10; i++) {
-      const mx = ((i * 97 + simTime * (8 + (i % 3) * 4)) % (w - 80)) + 40;
-      const my = ((i * 61 + Math.sin(simTime * 1.4 + i) * 18) % (h - 80)) + 40;
-      ctx.fillStyle = room.type === "boss"
-        ? "rgba(251, 146, 60, 0.38)"
-        : (biome && biome.moteColor) || "rgba(125, 211, 252, 0.32)";
-      ctx.fillRect(Math.round(mx), Math.round(my), 2, 2);
-    }
+    // 2. Visible Rooms Decor, Props, Torches, Traps, Stairs, Chests & Drops
+    for (const room of d.rooms.values()) {
+      const rw = room.w || d.roomW;
+      const rh = room.h || d.roomH;
+      if (room.wx + rw < camera.x - 90 || room.wx > camera.x + VIEW_W + 90 || room.wy + rh < camera.y - 90 || room.wy > camera.y + VIEW_H + 90) {
+        continue;
+      }
+      const roomSeed = room.gx * 73 + room.gy * 137;
+      ctx.save();
+      ctx.translate(room.wx, room.wy);
 
-    // Animated wall torches & banners
-    window.TileMap.drawTorch(ctx, 110, 22, simTime);
-    window.TileMap.drawTorch(ctx, w - 110, 22, simTime);
-    const bannerIdx = room.type === "boss" ? 0 : room.type === "chest" ? 2 : 1;
-    window.TileMap.drawDungeonBanner(ctx, 155, 14, bannerIdx, simTime);
-    window.TileMap.drawDungeonBanner(ctx, w - 155, 14, bannerIdx, simTime);
+      if (window.TileMap.hash(roomSeed, 1) > 0.3) window.TileMap.drawDungeonProp(ctx, "cobweb", T + 2, T * 2 + 2, simTime);
+      if (window.TileMap.hash(roomSeed, 2) > 0.35) window.TileMap.drawDungeonProp(ctx, "skull", 84, rh - 56, simTime);
+      if (window.TileMap.hash(roomSeed, 3) > 0.3) window.TileMap.drawDungeonProp(ctx, "bones", rw - 84, rh - 56, simTime);
+      if (window.TileMap.hash(roomSeed, 4) > 0.3) window.TileMap.drawDungeonProp(ctx, "rubble", rw - 76, 92, simTime);
+      window.TileMap.drawDungeonProp(ctx, "shackle", rw / 2 - 105, 42, simTime);
+      window.TileMap.drawDungeonProp(ctx, "shackle", rw / 2 + 105, 42, simTime);
+      if (room.type === "boss" || room.type === "chest" || room.type === "treasure") {
+        window.TileMap.drawDungeonProp(ctx, "candle", rw / 2 - 70, 74, simTime);
+        window.TileMap.drawDungeonProp(ctx, "candle", rw / 2 + 70, 74, simTime);
+      }
 
-    // Doors (stylized biome-themed gates when active, or sealed/cracked masonry alcoves on inactive walls!)
-    const locked = !room.cleared;
-    if (room.doors.n) window.TileMap.drawDungeonDoor(ctx, w / 2 - 28, 0, 56, 30, locked, true, bId);
-    else if (window.TileMap.drawSealedWallNiche) window.TileMap.drawSealedWallNiche(ctx, w / 2 - 28, 4, 56, 26, true, roomSeed + 1, bId);
+      if (window.TileMap.drawBiomeDecor) {
+        window.TileMap.drawBiomeDecor(ctx, bId, rw, rh, roomSeed, simTime);
+      }
 
-    if (room.doors.s) window.TileMap.drawDungeonDoor(ctx, w / 2 - 28, h - 30, 56, 30, locked, true, bId);
-    else if (window.TileMap.drawSealedWallNiche) window.TileMap.drawSealedWallNiche(ctx, w / 2 - 28, h - 28, 56, 24, true, roomSeed + 2, bId);
+      window.TileMap.drawTorch(ctx, 110, 22, simTime);
+      window.TileMap.drawTorch(ctx, rw - 110, 22, simTime);
+      const bannerIdx = room.type === "boss" ? 0 : room.type === "chest" ? 2 : 1;
+      window.TileMap.drawDungeonBanner(ctx, 155, 14, bannerIdx, simTime);
+      window.TileMap.drawDungeonBanner(ctx, rw - 155, 14, bannerIdx, simTime);
+      ctx.restore();
 
-    if (room.doors.w) window.TileMap.drawDungeonDoor(ctx, 0, h / 2 - 28, 30, 56, locked, false, bId);
-    else if (window.TileMap.drawSealedWallNiche) window.TileMap.drawSealedWallNiche(ctx, 2, h / 2 - 28, 26, 56, false, roomSeed + 3, bId);
+      // Traps, Stairs, Chest & Drops (already in world coordinates)
+      if (room.traps) {
+        for (const tr of room.traps) {
+          const active = Math.sin(simTime * 2.2 + tr.phase) > 0.25;
+          window.TileMap.drawTrap(ctx, tr.x, tr.y, active);
+        }
+      }
 
-    if (room.doors.e) window.TileMap.drawDungeonDoor(ctx, w - 30, h / 2 - 28, 30, 56, locked, false, bId);
-    else if (window.TileMap.drawSealedWallNiche) window.TileMap.drawSealedWallNiche(ctx, w - 28, h / 2 - 28, 26, 56, false, roomSeed + 4, bId);
+      if (room.type === "stairs" && room.stairs) {
+        window.TileMap.drawStairs(ctx, room.stairs.x, room.stairs.y);
+        ctx.fillStyle = room.cleared ? "#34d399" : "#94a3b8";
+        ctx.font = "bold 17px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(room.cleared ? `DESCER ANDAR ${d.floor + 1}` : "DERROTE OS GUARDAS", room.stairs.x, room.stairs.y - 22);
+      }
 
-    // Spike traps
-    if (room.traps) {
-      for (const tr of room.traps) {
-        const active = Math.sin(simTime * 2.2 + tr.phase) > 0.25;
-        window.TileMap.drawTrap(ctx, tr.x, tr.y, active);
+      if (room.stairsUp && d.floor > 1) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.7)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(room.stairsUp.x, room.stairsUp.y, 20, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        window.TileMap.drawStairs(ctx, room.stairsUp.x, room.stairsUp.y);
+        ctx.fillStyle = "#38bdf8";
+        ctx.font = "bold 17px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(`▲ ANDAR ${d.floor - 1}`, room.stairsUp.x, room.stairsUp.y - 24);
+      }
+
+      if ((room.type === "chest" || room.type === "treasure" || (room.type === "boss" && d.bossDefeated)) && room.chest && !(room.type === "treasure" && room.chest.opened && room.chest.isMimic)) {
+        const ch = room.chest;
+        window.TileMap.drawDungeonChest(ctx, ch.x, ch.y, ch.opened, room.type === "treasure", simTime);
+        ctx.fillStyle = room.type === "treasure" ? (ch.lockedByKey ? "#fbbf24" : "#67e8f9") : "#fde047";
+        ctx.font = "bold 18px monospace";
+        ctx.textAlign = "center";
+        const lbl = ch.opened
+          ? "BAÚ ABERTO"
+          : ch.lockedByKey
+          ? "BAÚ TRANCADO (1 CHAVE)"
+          : room.type === "treasure"
+          ? "BAÚ SURPRESA (MÍMICO 50%?)"
+          : "BAÚ DO BOSS (ÚNICO?)";
+        ctx.fillText(lbl, ch.x, ch.y - 24);
+      }
+
+      if (room.drops) {
+        for (const dr of room.drops) {
+          if (dr.type === "gold") {
+            window.GameAssets.drawItemIcon(ctx, 7, 32, dr.x - 10, dr.y - 10, 20);
+          } else if (dr.type === "key") {
+            window.TileMap.drawKey(ctx, dr.x, dr.y, simTime);
+          } else if (dr.type === "item") {
+            if (dr.item.rarity === "unique") {
+              ctx.fillStyle = "rgba(245, 158, 11, 0.35)";
+              ctx.beginPath(); ctx.arc(dr.x, dr.y, 16, 0, Math.PI * 2); ctx.fill();
+            } else if (dr.item.rarity === "epic") {
+              ctx.fillStyle = "rgba(168, 85, 247, 0.32)";
+              ctx.beginPath(); ctx.arc(dr.x, dr.y, 15, 0, Math.PI * 2); ctx.fill();
+            }
+            window.GameAssets.drawItemIcon(ctx, dr.item.col, dr.item.row, dr.x - 12, dr.y - 12, 24, dr.item.sheet, dr.item.iconSrc);
+          } else if (dr.type === "gem") {
+            const info = window.GemSystem && window.GemSystem.getElementInfo(dr.element);
+            const col = info ? info.color : "#fde047";
+            const pulse = 1 + Math.sin(simTime * 5) * 0.14;
+            ctx.save();
+            ctx.translate(dr.x, dr.y - 2 + Math.sin(simTime * 4) * 2);
+            ctx.fillStyle = col;
+            ctx.globalAlpha = 0.28;
+            ctx.beginPath(); ctx.arc(0, 0, 12 * pulse, 0, Math.PI * 2); ctx.fill();
+            ctx.globalAlpha = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, -8); ctx.lineTo(7, 0); ctx.lineTo(0, 8); ctx.lineTo(-7, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
       }
     }
 
-    // Stairs to next floor (floors 1 & 2)
-    if (room.type === "stairs" && room.stairs) {
-      window.TileMap.drawStairs(ctx, room.stairs.x, room.stairs.y);
-      ctx.fillStyle = room.cleared ? "#34d399" : "#94a3b8";
-      ctx.font = "bold 17px monospace";
-      ctx.textAlign = "center";
-      ctx.fillText(room.cleared ? `DESCER ANDAR ${d.floor + 1}` : "DERROTE OS GUARDAS", room.stairs.x, room.stairs.y - 22);
-    }
-
-    // Stairs to previous floor (floors 2 & 3)
-    if (room.stairsUp && d.floor > 1) {
-      ctx.save();
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.7)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(room.stairsUp.x, room.stairsUp.y, 20, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-      window.TileMap.drawStairs(ctx, room.stairsUp.x, room.stairsUp.y);
-      ctx.fillStyle = "#38bdf8";
-      ctx.font = "bold 17px monospace";
-      ctx.textAlign = "center";
-      ctx.fillText(`▲ ANDAR ${d.floor - 1}`, room.stairsUp.x, room.stairsUp.y - 24);
-    }
-
-    // Chest in chest room, boss fallback chest, or surprise treasure room
-    if ((room.type === "chest" || room.type === "treasure" || (room.type === "boss" && state.dungeon.bossDefeated)) && room.chest && !(room.type === "treasure" && room.chest.opened && room.chest.isMimic)) {
-      const ch = room.chest;
-      window.TileMap.drawDungeonChest(ctx, ch.x, ch.y, ch.opened, room.type === "treasure", simTime);
-      ctx.fillStyle = room.type === "treasure" ? (ch.lockedByKey ? "#fbbf24" : "#67e8f9") : "#fde047";
-      ctx.font = "bold 18px monospace";
-      ctx.textAlign = "center";
-      const lbl = ch.opened
-        ? "BAÚ ABERTO"
-        : ch.lockedByKey
-        ? "BAÚ TRANCADO (1 CHAVE)"
-        : room.type === "treasure"
-        ? "BAÚ SURPRESA (MÍMICO 50%?)"
-        : "BAÚ DO BOSS (ÚNICO?)";
-      ctx.fillText(lbl, ch.x, ch.y - 24);
-    }
-
-    // Drops
-    for (const dr of room.drops) {
-      if (dr.type === "gold") {
-        window.GameAssets.drawItemIcon(ctx, 7, 32, dr.x - 10, dr.y - 10, 20);
-      } else if (dr.type === "key") {
-        window.TileMap.drawKey(ctx, dr.x, dr.y, simTime);
-      } else if (dr.type === "item") {
-        if (dr.item.rarity === "unique") {
-          ctx.fillStyle = "rgba(245, 158, 11, 0.35)";
-          ctx.beginPath(); ctx.arc(dr.x, dr.y, 16, 0, Math.PI * 2); ctx.fill();
-        } else if (dr.item.rarity === "epic") {
-          ctx.fillStyle = "rgba(168, 85, 247, 0.32)";
-          ctx.beginPath(); ctx.arc(dr.x, dr.y, 15, 0, Math.PI * 2); ctx.fill();
-        }
-        window.GameAssets.drawItemIcon(ctx, dr.item.col, dr.item.row, dr.x - 12, dr.y - 12, 24, dr.item.sheet, dr.item.iconSrc);
-      } else if (dr.type === "gem") {
-        const info = window.GemSystem && window.GemSystem.getElementInfo(dr.element);
-        const col = info ? info.color : "#fde047";
-        const pulse = 1 + Math.sin(simTime * 5) * 0.14;
+    // 3. Boss Chest Corridor Gate (locked until bossDefeated)
+    if (!d.bossDefeated && d.bossGates && d.bossGates.length > 0) {
+      for (const g of d.bossGates) {
         ctx.save();
-        ctx.translate(dr.x, dr.y - 2 + Math.sin(simTime * 4) * 2);
-        ctx.fillStyle = col;
-        ctx.globalAlpha = 0.28;
-        ctx.beginPath(); ctx.arc(0, 0, 12 * pulse, 0, Math.PI * 2); ctx.fill();
-        ctx.globalAlpha = 1;
-        ctx.beginPath();
-        ctx.moveTo(0, -8); ctx.lineTo(7, 0); ctx.lineTo(0, 8); ctx.lineTo(-7, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
+        ctx.fillStyle = "rgba(127, 29, 29, 0.52)";
+        ctx.fillRect(g.x, g.y, g.w, g.h);
+        ctx.strokeStyle = "#f87171";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(g.x + 1, g.y + 1, g.w - 2, g.h - 2);
+        drawCrispMapLabel("🔒 DERROTE O BOSS", g.x + g.w / 2, g.y + g.h / 2, "#fecaca", "bold 12px monospace");
         ctx.restore();
       }
     }
 
-    // Monsters (with ground shadow + elemental badge + directional CONE attack telegraph!)
+    // 4. Monsters across the floor (culled to camera viewport)
     const elConeColors = {
       fire: { stroke: "rgba(249, 115, 22, 0.90)", base: "rgba(249, 115, 22, 0.13)", prog: "rgba(251, 146, 60, 0.30)", hex: "#f97316" },
       water: { stroke: "rgba(56, 189, 248, 0.90)", base: "rgba(56, 189, 248, 0.13)", prog: "rgba(56, 189, 248, 0.28)", hex: "#38bdf8" },
       earth: { stroke: "rgba(163, 230, 53, 0.88)", base: "rgba(163, 230, 53, 0.12)", prog: "rgba(163, 230, 53, 0.26)", hex: "#a3e635" },
       air: { stroke: "rgba(216, 180, 254, 0.90)", base: "rgba(192, 132, 252, 0.13)", prog: "rgba(216, 180, 254, 0.28)", hex: "#e2e8f0" }
     };
-    for (const m of room.monsters) {
+    for (const m of getAllFloorMonsters(d)) {
+      if (m.x < camera.x - 140 || m.x > camera.x + VIEW_W + 140 || m.y < camera.y - 140 || m.y > camera.y + VIEW_H + 140) continue;
       const mEl = elConeColors[m.element] || elConeColors.earth;
       if (!m.dead) {
         if (m.windupTimer > 0) {
@@ -4773,10 +4866,27 @@
       mctx.fillText(header.length > maxChars ? header.slice(0, maxChars - 1) + "…" : header, ox + 6, oy + 13);
     }
 
+    const padX = 8, padY = 18;
+    const mapW = mw - padX * 2;
+    const mapH = mh - padY - 6;
+    const sx = mapW / Math.max(1, d.worldW || d.roomW);
+    const sy = mapH / Math.max(1, d.worldH || d.roomH);
+    const sc = Math.min(sx, sy);
+    const offX = ox + padX + Math.round((mapW - (d.worldW || d.roomW) * sc) / 2);
+    const offY = oy + padY + Math.round((mapH - (d.worldH || d.roomH) * sc) / 2);
+
+    if (d.corridors) {
+      mctx.fillStyle = "#475569";
+      for (const c of d.corridors) {
+        mctx.fillRect(offX + c.x * sc, offY + c.y * sc, Math.max(2, c.w * sc), Math.max(2, c.h * sc));
+      }
+    }
+
     for (const r of d.rooms.values()) {
-      const rx = baseX + (r.gx - cur.gx) * (cell + 3);
-      const ry = baseY + (r.gy - cur.gy) * (cell + 3);
-      if (rx < ox + 4 || rx > ox + mw - cell - 4 || ry < oy + 18 || ry > oy + mh - cell - 4) continue;
+      const rx = offX + r.wx * sc;
+      const ry = offY + r.wy * sc;
+      const rw = (r.w || d.roomW) * sc;
+      const rh = (r.h || d.roomH) * sc;
 
       if (r.type === "boss") mctx.fillStyle = "#dc2626";
       else if (r.type === "stairs") mctx.fillStyle = "#10b981";
@@ -4785,13 +4895,22 @@
       else if (r.visited) mctx.fillStyle = "#3b82f6";
       else mctx.fillStyle = "#334155";
 
-      mctx.fillRect(rx, ry, cell, cell);
+      mctx.fillRect(rx, ry, Math.max(4, rw), Math.max(4, rh));
       if (`${r.gx},${r.gy}` === d.currentKey) {
         mctx.strokeStyle = "#ffffff";
-        mctx.lineWidth = 2;
-        mctx.strokeRect(rx, ry, cell, cell);
+        mctx.lineWidth = 1.2;
+        mctx.strokeRect(rx, ry, Math.max(4, rw), Math.max(4, rh));
       }
     }
+
+    // Real-time player dot inside room/corridor
+    mctx.fillStyle = "#ffffff";
+    mctx.beginPath();
+    mctx.arc(offX + state.player.x * sc, offY + state.player.y * sc, 2.8, 0, Math.PI * 2);
+    mctx.fill();
+    mctx.strokeStyle = "#0f172a";
+    mctx.lineWidth = 0.8;
+    mctx.stroke();
     mctx.restore();
   }
 
@@ -4882,9 +5001,8 @@
     if (!rect.width || !rect.height) return;
     const cx = (clientX - rect.left) * (VIEW_W / rect.width);
     const cy = (clientY - rect.top) * (VIEW_H / rect.height);
-    const roomW = state.area === "town" ? 540 : state.dungeon ? state.dungeon.roomW : 540;
-    const roomH = state.area === "town" ? 380 : state.dungeon ? state.dungeon.roomH : 380;
-    const { ox, oy } = getRoomOffsets(roomW, roomH);
+    const { w: worldW, h: worldH } = getWorldBounds();
+    const { ox, oy } = getRoomOffsets(worldW, worldH);
 
     if (button === 2) {
       triggerDash();
@@ -4940,7 +5058,7 @@
     const angle = Math.atan2(ty - p.y, tx - p.x);
 
     const hitInArea = (cx, cy, rad, mult, stunSec, extraCrit, onHitEach) => {
-      if (state.area === "town" && state.townRoom === "train") {
+      if (state.area === "town") {
         for (const m of state.trainMobs) {
           if (Math.hypot(m.x - cx, m.y - cy) <= rad) {
             m.hurtTimer = 0.2;
@@ -4951,8 +5069,7 @@
           }
         }
       } else if (state.dungeon) {
-        const room = state.dungeon.rooms.get(state.dungeon.currentKey);
-        for (const m of room.monsters) {
+        for (const m of getAllFloorMonsters(state.dungeon)) {
           if (!m.dead && Math.hypot(m.x - cx, m.y - cy) <= rad) {
             if (stunSec) m.stunTimer = Math.max(m.stunTimer || 0, stunSec);
             damageMonster(m, Math.round(dmg * mult), skillKey, extraCrit, false, true);
@@ -5113,6 +5230,8 @@
     state.scene = "play";
     state.paused = false;
     loadProgress();
+    syncCanvasViewport(true);
+    updateCamera(0, true);
     const titleEl = document.getElementById("titleScreen");
     if (titleEl) titleEl.style.display = "none";
   }
