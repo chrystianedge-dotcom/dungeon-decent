@@ -3271,7 +3271,7 @@
               m.hurtDir = pr.vx >= 0 ? 1 : -1;
               if (pr.kind === "orb") {
                 state.effects.push({ type: "magic_pop", x: pr.x, y: pr.y, radius: 22, life: 0.20, maxLife: 0.20 });
-                spawnPixelFx("arcane-orb", m.x, m.y - 8, { fade: 0.45, light: 0.42 });
+                spawnPixelFx("hit-spark", m.x, m.y - 8, { fade: 0.42, light: 0.35 });
               } else {
                 spawnPixelFx("hit-spark", m.x, m.y - 8, { fade: 0.42, light: 0.35 });
               }
