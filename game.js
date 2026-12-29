@@ -239,6 +239,7 @@
       { id: "tm2", kind: "ranged", sprite: "skeleton_mage", name: "Mago de Treino", x: 325, y: 515, homeX: 325, homeY: 515, scale: 1.22, anim: "idle", animClock: 0, flipX: true, hurtTimer: 0, hurtMax: 0.16, hurtDir: 1, atkTimer: 1.1, windupTimer: 0, coneAngle: 0, spd: 48, attackRange: 185, hp: Infinity, maxHp: Infinity, dead: false, isTraining: true }
     ],
     townPortal: { x: 720, y: 490 },
+    portalCooldown: 0,
     townNoticeBoard: { x: 566, y: 566 },
     townHealer: { x: 605, y: 142 },
     townSeller: { x: 835, y: 142 },
@@ -1045,10 +1046,12 @@
     const targetLv = Math.max(1, Math.min(state.maxUnlockedLevel, level));
     const check = meetsLevelReq(targetLv);
     if (!check.ok) {
+      state.portalCooldown = 2.0;
       addFloatText(state.player.x, state.player.y - 34, `Requisito Nv${targetLv}: Base Nv ${check.req.baseLv} / Def ${check.req.def}`, "#f87171");
       state.lastNotice = `Masmorra Nível ${targetLv} exige Nível Base ${check.req.baseLv} e Defesa ${check.req.def}.`;
       return false;
     }
+    state.portalCooldown = 1.8;
     state.selectedLevel = targetLv;
     state.floorCache = {};
     state.dungeon = window.DungeonGen.generateDungeon(state.selectedLevel, 1);
@@ -1154,6 +1157,7 @@
     if (window.PixelFX) window.PixelFX.clear();
     state.player.x = 720;
     state.player.y = 585;
+    state.portalCooldown = 1.8;
     _dungeonFloorCache.canvas = null;
     updateCamera(0, true);
     state.player.hp = state.player.maxHp;
@@ -1225,7 +1229,7 @@
       state.lastNotice = "O Baú Surpresa era um Mímico! Derrote-o para pegar o saque!";
     } else {
       playSfx("unique");
-      spawnPixelFx("chest-open", room.chest.x, room.chest.y);
+      state.effects.push({ type: "chest_open", x: room.chest.x, y: room.chest.y, life: 0.65, maxLife: 0.65, color: "#22d3ee" });
       const gold = (room.chest.lockedByKey ? 55 : 35) + lv * 22;
       state.runGold += gold;
       const item = window.DungeonGen.rollLootItem(lv, false);
@@ -1249,7 +1253,7 @@
     state.dungeon.chestOpened = true;
     advanceQuestProgress("boss", 1);
     playSfx("unique");
-    spawnPixelFx("chest-open", room.chest.x, room.chest.y);
+    state.effects.push({ type: "chest_open", x: room.chest.x, y: room.chest.y, life: 0.65, maxLife: 0.65, color: "#fbbf24" });
 
     const lv = state.dungeon.level;
     const bonusGold = 45 + lv * 30;
@@ -2249,8 +2253,14 @@
         state.lastNotice = `Nível ${state.selectedLevel} é um Chefe Único! Selecione e entre manualmente pelo Portal.`;
         return;
       }
+      if ((state.portalCooldown || 0) > 0 || !meetsLevelReq(state.selectedLevel).ok) {
+        p.vx = 0; p.vy = 0;
+        return;
+      }
       if (!routeTownTo("plaza")) return;
-      if (walkTo(state.townPortal.x, state.townPortal.y)) {
+      const distPortal = Math.hypot(p.x - state.townPortal.x, p.y - state.townPortal.y);
+      if (distPortal <= 28 || walkTo(state.townPortal.x, state.townPortal.y)) {
+        p.vx = 0; p.vy = 0;
         enterDungeon(state.selectedLevel);
       }
       return;
@@ -3049,6 +3059,7 @@
     else p.anim = "idle";
 
     if (state.area === "town") {
+      if (state.portalCooldown > 0) state.portalCooldown = Math.max(0, state.portalCooldown - dt);
       if ((p.stunTimer || 0) > 0 || (p.slowTimer || 0) > 0 || (p.burnTimer || 0) > 0 || (p.poisonTimer || 0) > 0) {
         cleansePlayerDebuffs();
       }
@@ -3163,7 +3174,8 @@
       }
 
       // Portal interaction (manual, by world distance)
-      if (!state.idleMode && Math.hypot(p.x - state.townPortal.x, p.y - state.townPortal.y) < 28) {
+      if (!state.idleMode && (state.portalCooldown || 0) <= 0 && Math.hypot(p.x - state.townPortal.x, p.y - state.townPortal.y) < 28) {
+        state.portalCooldown = 1.8;
         state.modal = { type: "levelSelect" };
         p.y += 42;
       }
@@ -3943,6 +3955,23 @@
           const ka = (k / 6) * Math.PI * 2 + prog * 0.7;
           ctx.fillStyle = k % 2 === 0 ? "#fef08a" : "#e0f2fe";
           ctx.fillRect(Math.round(ef.x + Math.cos(ka) * r) - 1, Math.round(ef.y + Math.sin(ka) * r) - 1, 2, 2);
+        }
+        ctx.restore();
+      } else if (ef.type === "chest_open") {
+        // World-anchored chest open burst (stays at chest.x, chest.y)
+        const prog = 1 - (ef.life / (ef.maxLife || 0.65));
+        const r = 10 + prog * 26;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - prog);
+        ctx.strokeStyle = ef.color || "#fbbf24";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(ef.x, ef.y, r, 0, Math.PI * 2); ctx.stroke();
+        for (let k = 0; k < 8; k++) {
+          const ka = (k / 8) * Math.PI * 2 + prog * 0.9;
+          const sx = Math.round(ef.x + Math.cos(ka) * (6 + prog * 22));
+          const sy = Math.round(ef.y - prog * 18 + Math.sin(ka) * (4 + prog * 12));
+          ctx.fillStyle = k % 2 === 0 ? (ef.color || "#fbbf24") : "#ffffff";
+          ctx.fillRect(sx - 1, sy - 1, 3, 3);
         }
         ctx.restore();
       } else if (ef.type === "slash") {
