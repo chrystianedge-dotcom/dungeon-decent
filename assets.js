@@ -250,12 +250,7 @@
 
     if (colorHex) {
       rctx.globalCompositeOperation = "source-atop";
-      rctx.globalAlpha = 0.32;
-      rctx.fillStyle = colorHex;
-      rctx.fillRect(0, 0, c.width, c.height);
-
-      rctx.globalCompositeOperation = "multiply";
-      rctx.globalAlpha = 0.22;
+      rctx.globalAlpha = 0.38;
       rctx.fillStyle = colorHex;
       rctx.fillRect(0, 0, c.width, c.height);
       rctx.globalAlpha = 1;
