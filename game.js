@@ -1002,7 +1002,7 @@
     state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
     if (hasGemCombo(gemFx, "accessory:magma_geyser")) cleansePlayerDebuffs();
     addFloatText(state.player.x, state.player.y - 26, `+${heal} HP`, "#4ade80");
-    spawnPixelFx("heal", state.player.x, state.player.y, { palette: ["#2b0a0a", "#7f1d1d", "#dc2626", "#f59e0b", "#fef3c7"] });
+    state.effects.push({ type: "heal_burst", x: state.player.x, y: state.player.y, life: 0.55, maxLife: 0.55, color: "#4ade80", secondary: "#bbf7d0" });
     playSfx("coin");
     return true;
   }
@@ -1018,7 +1018,7 @@
     state.player.mp = Math.min(state.player.maxMp, state.player.mp + gain);
     if (hasGemCombo(gemFx, "accessory:magma_geyser")) cleansePlayerDebuffs();
     addFloatText(state.player.x, state.player.y - 26, `+${gain} MP`, "#c084fc");
-    spawnPixelFx("heal", state.player.x, state.player.y, { palette: ["#1e0a3c", "#581c87", "#9333ea", "#c084fc", "#f3e8ff"] });
+    state.effects.push({ type: "heal_burst", x: state.player.x, y: state.player.y, life: 0.55, maxLife: 0.55, color: "#c084fc", secondary: "#f3e8ff" });
     playSfx("coin");
     return true;
   }
@@ -4007,6 +4007,24 @@
           const sy = Math.round(ef.y - prog * 18 + Math.sin(ka) * (4 + prog * 12));
           ctx.fillStyle = k % 2 === 0 ? (ef.color || "#fbbf24") : "#ffffff";
           ctx.fillRect(sx - 1, sy - 1, 3, 3);
+        }
+        ctx.restore();
+      } else if (ef.type === "heal_burst") {
+        // Clean rising ring + sparkles without any statue/actor silhouette
+        const prog = 1 - (ef.life / (ef.maxLife || 0.55));
+        const r = 10 + prog * 14;
+        const cy = ef.y - 4 - prog * 18;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - prog);
+        ctx.strokeStyle = ef.color || "#4ade80";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(ef.x, cy, r, r * 0.42, 0, 0, Math.PI * 2); ctx.stroke();
+        for (let k = 0; k < 6; k++) {
+          const ka = (k / 6) * Math.PI * 2 + prog * 2.2;
+          const sx = Math.round(ef.x + Math.cos(ka) * (8 + prog * 12));
+          const sy = Math.round(ef.y - prog * 26 + Math.sin(ka) * 5);
+          ctx.fillStyle = k % 2 === 0 ? (ef.secondary || "#bbf7d0") : (ef.color || "#4ade80");
+          ctx.fillRect(sx - 1, sy - 1, 2, 2);
         }
         ctx.restore();
       } else if (ef.type === "slash") {
