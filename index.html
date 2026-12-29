@@ -1468,9 +1468,9 @@
       document.getElementById("btnPotion").onclick = () => window.game.usePotion();
       document.getElementById("btnMpPotion").onclick = () => window.game.useMpPotion();
       document.getElementById("btnEquipBest").onclick = () => window.game.equipBest();
-      document.getElementById("btnPotions").onclick = () => { closeAllDrawers(); window.game.openPotionShop(); };
-      document.getElementById("btnShop").onclick = () => { closeAllDrawers(); window.game.openShop(); };
-      document.getElementById("btnBlacksmith").onclick = () => { closeAllDrawers(); window.game.openBlacksmith(); };
+      document.getElementById("btnPotions").onclick = () => { if (window.game.openPotionShop()) closeAllDrawers(); };
+      document.getElementById("btnShop").onclick = () => { if (window.game.openShop()) closeAllDrawers(); };
+      document.getElementById("btnBlacksmith").onclick = () => { if (window.game.openBlacksmith()) closeAllDrawers(); };
 
       document.getElementById("btnTouchToggle").onclick = function () {
         const mo = document.getElementById("mobileOverlay");
@@ -1994,10 +1994,10 @@
           }).join("");
           const avgDur = durCount > 0 ? Math.round(durSum / durCount) : 100;
           const avgCol = brokenCount > 0 ? "#ef4444" : avgDur > 60 ? "#4ade80" : avgDur > 25 ? "#fde047" : "#f87171";
-          const quickRepairBtn = (st.area === "town" && repairNeedCost > 0)
+          const quickRepairBtn = (st.area === "town" && st.townRoom === "forge" && repairNeedCost > 0)
             ? `<button onclick="window.game.repairAll()" style="width:100%;margin-top:4px;padding:2px 5px;font-size:9.5px;background:#059669;border-color:#34d399;" title="Reparar todos os equipamentos danificados agora">🔧 Reparar Tudo (${repairNeedCost}g)</button>`
             : (brokenCount > 0
-              ? `<div style="margin-top:3px;font-size:8.5px;color:#fca5a5;text-align:center;font-weight:700;">⚠ ${brokenCount} item quebrado! Repare na Cidade</div>`
+              ? `<div style="margin-top:3px;font-size:8.5px;color:#fca5a5;text-align:center;font-weight:700;">⚠ ${brokenCount} quebrado! Vá ao Ferreiro</div>`
               : "");
           const tacArmorHtml = `
             <div class="tac-title">
@@ -2035,6 +2035,16 @@
           if (window.game && window.game.markViewportDirty) {
             requestAnimationFrame(() => window.game.markViewportDirty());
           }
+        }
+        if (openDrawerId === "drawerInv") {
+          const inForge = st.area === "town" && st.townRoom === "forge";
+          const inMarket = st.area === "town" && st.townRoom === "market";
+          const bSm = document.getElementById("btnBlacksmith");
+          const bPt = document.getElementById("btnPotions");
+          const bSh = document.getElementById("btnShop");
+          if (bSm) { bSm.style.opacity = inForge ? "1" : "0.45"; bSm.title = inForge ? "Abrir Ferreiro [R]" : "Disponível apenas na sala do Ferreiro (Leste da Praça)"; }
+          if (bPt) { bPt.style.opacity = inMarket ? "1" : "0.45"; bPt.title = inMarket ? "Abrir Alquimista [B]" : "Disponível apenas nas Lojas (Norte da Praça)"; }
+          if (bSh) { bSh.style.opacity = inMarket ? "1" : "0.45"; bSh.title = inMarket ? "Abrir Mercador [V]" : "Disponível apenas nas Lojas (Norte da Praça)"; }
         }
         if (openDrawerId === "drawerStatus") {
           const clsLabelsBook = { warrior: "Guerreiro", archer: "Arqueiro", mage: "Mago" };
@@ -2300,8 +2310,22 @@
           </div>
           ${(() => {
             const gemFx = window.game.getActiveGemEffects ? window.game.getActiveGemEffects() : { combos: [], looseGems: {}, elemRes: {}, weaponElement: null };
+            const elSetData = window.game.getElementalSetCounts ? window.game.getElementalSetCounts() : { counts: {}, nativeRes: {} };
             const er = gemFx.elemRes || {};
-            const wElInfo = gemFx.weaponElement && window.GemSystem ? window.GemSystem.getElementInfo(gemFx.weaponElement) : null;
+            const nr = elSetData.nativeRes || {};
+            const activeWep = p.equipped ? p.equipped[p.cls] : null;
+            const effEl = gemFx.weaponElement || (activeWep && activeWep.nativeElement) || null;
+            const wElInfo = effEl && window.GemSystem ? window.GemSystem.getElementInfo(effEl) : null;
+            const setMeta = [
+              ["fire", "🔥 Conjunto Fogo", "#fb923c", "+20% Dano Crítico"],
+              ["water", "💧 Conjunto Água", "#38bdf8", "+25% Cura & Regen"],
+              ["earth", "🌿 Conjunto Terra", "#a3e635", "+25% DEF Total"],
+              ["air", "⚡ Conjunto Ar", "#e2e8f0", "+15% Esquiva & Dash"]
+            ];
+            const activeSetsHtml = setMeta
+              .filter(([k]) => (elSetData.counts[k] || 0) >= 2)
+              .map(([k, lbl, col, desc]) => `<div style="color:${col};font-size:10px;"><b>${lbl} (${elSetData.counts[k]}/3):</b> ${desc}</div>`)
+              .join("");
             const resLine = `
               <div style="border-top:1px solid #59432d;padding-top:4px;margin-top:4px;font-size:10.5px;">
                 <div style="display:flex;justify-content:space-between;color:#cbd5e1;margin-bottom:2px;">
@@ -2309,11 +2333,12 @@
                   <span>Arma: <b style="color:${wElInfo ? wElInfo.color : "#94a3b8"};">${wElInfo ? wElInfo.name : "Físico"}</b></span>
                 </div>
                 <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:3px;text-align:center;">
-                  <span style="background:#431407;color:#fb923c;border-radius:3px;padding:1px 3px;">FG ${Math.round((er.fire || 0) * 100)}%</span>
-                  <span style="background:#082f49;color:#38bdf8;border-radius:3px;padding:1px 3px;">AG ${Math.round((er.water || 0) * 100)}%</span>
-                  <span style="background:#1a2e05;color:#a3e635;border-radius:3px;padding:1px 3px;">TR ${Math.round((er.earth || 0) * 100)}%</span>
-                  <span style="background:#1e293b;color:#e2e8f0;border-radius:3px;padding:1px 3px;">AR ${Math.round((er.air || 0) * 100)}%</span>
+                  <span style="background:#431407;color:#fb923c;border-radius:3px;padding:1px 3px;">FG ${Math.round(((er.fire || 0) + (nr.fire || 0)) * 100)}%</span>
+                  <span style="background:#082f49;color:#38bdf8;border-radius:3px;padding:1px 3px;">AG ${Math.round(((er.water || 0) + (nr.water || 0)) * 100)}%</span>
+                  <span style="background:#1a2e05;color:#a3e635;border-radius:3px;padding:1px 3px;">TR ${Math.round(((er.earth || 0) + (nr.earth || 0)) * 100)}%</span>
+                  <span style="background:#1e293b;color:#e2e8f0;border-radius:3px;padding:1px 3px;">AR ${Math.round(((er.air || 0) + (nr.air || 0)) * 100)}%</span>
                 </div>
+                ${activeSetsHtml ? `<div style="margin-top:4px;">${activeSetsHtml}</div>` : ""}
               </div>`;
             if (!gemFx.combos.length) return resLine;
             return resLine + `<div style="border-top:1px solid #59432d;padding-top:4px;margin-top:4px;font-size:11px;">

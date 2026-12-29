@@ -509,6 +509,32 @@
     return false;
   }
 
+  function hasElemPassive(passiveId) {
+    const eq = state.player.equipped;
+    const cls = state.player.cls;
+    for (const key of Object.keys(eq)) {
+      if ((key === "warrior" || key === "archer" || key === "mage") && key !== cls) continue;
+      const it = eq[key];
+      if (it && it.elemPassive === passiveId) return true;
+    }
+    return false;
+  }
+
+  function getElementalSetCounts() {
+    const eq = state.player.equipped;
+    const cls = state.player.cls;
+    const counts = { fire: 0, water: 0, earth: 0, air: 0 };
+    const nativeRes = { fire: 0, water: 0, earth: 0, air: 0 };
+    for (const key of Object.keys(eq)) {
+      if ((key === "warrior" || key === "archer" || key === "mage") && key !== cls) continue;
+      const it = eq[key];
+      if (!it) continue;
+      if (it.elemSet && counts[it.elemSet] !== undefined) counts[it.elemSet]++;
+      if (it.nativeElement && nativeRes[it.nativeElement] !== undefined) nativeRes[it.nativeElement] += 0.12;
+    }
+    return { counts, nativeRes };
+  }
+
   function getHybridGemBonuses(gemFx) {
     const out = {
       // Weapon
@@ -567,31 +593,38 @@
     const hyb = getHybridGemBonuses(gemFx);
     const lAcc = (gemFx.looseByGroup && gemFx.looseByGroup.accessory) || {};
 
+    const elSet = getElementalSetCounts();
     const gemCdr = hyb.cdr
       + (lAcc.air || 0) * 0.03
       + (hasGemCombo(gemFx, "accessory:storm_lightning") ? 0.18 : 0)
       + (hasGemCombo(gemFx, "accessory:forge_scalding_wind") ? 0.15 : 0)
-      + (hasGemCombo(gemFx, "accessory:pure_hurricane") ? 0.24 : 0);
+      + (hasGemCombo(gemFx, "accessory:pure_hurricane") ? 0.24 : 0)
+      + (hasElemPassive("air_cdr_evade") ? 0.12 : 0);
 
     const cycle = getDayCycleInfo();
-    const hasAir = playerHasElement(gemFx, "air");
+    const hasAir = playerHasElement(gemFx, "air") || elSet.counts.air > 0;
     const nightAirBonus = (cycle.phase === "night" && hasAir) ? 0.10 : 0;
 
     const gemCrit = hyb.critBonus
       + nightAirBonus
       + (hasGemCombo(gemFx, "weapon:pure_hurricane") ? 0.18 : 0)
       + (hasGemCombo(gemFx, "weapon:pure_inferno") ? 0.12 : 0)
-      + (hasGemCombo(gemFx, "accessory:vapor_plasma_edge") ? 0.12 : 0);
+      + (hasGemCombo(gemFx, "accessory:vapor_plasma_edge") ? 0.12 : 0)
+      + (hasElemPassive("fire_scorch_aura") ? 0.15 : 0)
+      + (hasElemPassive("air_swift_bolt") ? 0.10 : 0);
 
     const gemMiss = hyb.missBonus
       + nightAirBonus
       + (hasGemCombo(gemFx, "armor:pure_hurricane") ? 0.20 : 0)
       + (hasGemCombo(gemFx, "armor:storm_lightning") ? 0.12 : 0)
       + ((p.mistEvadeTimer || 0) > 0 ? 0.22 : 0)
-      + (hasClassPassive("arc_wind_cloak") ? 0.12 : 0);
+      + (hasClassPassive("arc_wind_cloak") ? 0.12 : 0)
+      + (hasElemPassive("air_cdr_evade") ? 0.12 : 0)
+      + (elSet.counts.air >= 2 ? 0.15 : 0);
 
     const gemBlock = (hasGemCombo(gemFx, "armor:pure_titan_bastion") ? 0.20 : 0)
-      + (hasGemCombo(gemFx, "accessory:magma_obsidian_bark") ? 0.12 : 0);
+      + (hasGemCombo(gemFx, "accessory:magma_obsidian_bark") ? 0.12 : 0)
+      + (hasElemPassive("earth_seismic_block") ? 0.12 : 0);
 
     const gemManaSave = hyb.manaSave
       + (hasGemCombo(gemFx, "accessory:pure_inferno") ? 0.10 : 0)
@@ -1380,13 +1413,14 @@
     const lWep = (gemFx.looseByGroup && gemFx.looseByGroup.weapon) || {};
     const lAcc = (gemFx.looseByGroup && gemFx.looseByGroup.accessory) || {};
 
+    const elSet = getElementalSetCounts();
     let scaledDmg = dmg;
-    if (m.isBoss && (lWep.earth || 0) > 0) {
-      scaledDmg *= (1 + lWep.earth * 0.04);
+    if (m.isBoss && ((lWep.earth || 0) > 0 || hasElemPassive("earth_boss_breaker"))) {
+      scaledDmg *= (1 + (lWep.earth || 0) * 0.04 + (hasElemPassive("earth_boss_breaker") ? 0.18 : 0));
     }
-    // Skill damage amplification from Accessory Gem Combos
+    // Skill damage amplification from Accessory Gem Combos & Elemental Unique
     if (_isSkill && !_isGemProc) {
-      let skMult = 1 + hyb.skillDmgMult + (lAcc.fire || 0) * 0.04;
+      let skMult = 1 + hyb.skillDmgMult + (lAcc.fire || 0) * 0.04 + (hasElemPassive("fire_skill_amp") ? 0.15 : 0);
       if (hasGemCombo(gemFx, "accessory:pure_inferno")) skMult += 0.25;
       if (hasGemCombo(gemFx, "accessory:forge_furnace")) skMult += 0.20;
       if (hasGemCombo(gemFx, "accessory:magma_fissure")) skMult += 0.18;
@@ -1394,16 +1428,19 @@
       scaledDmg *= skMult;
     }
 
-    // Elemental Advantage (Water > Fire > Air > Earth > Water) from active Weapon Gems
+    // Elemental Advantage (Water > Fire > Air > Earth > Water) from Weapon Gems OR Native Elemental Weapon
     let elemMult = 1.0;
-    if (!_isGemProc && gemFx.weaponElement && m.element && window.GemSystem && window.GemSystem.getElementAdvantage) {
-      elemMult = window.GemSystem.getElementAdvantage(gemFx.weaponElement, m.element);
+    const activeWep = state.player.equipped[state.player.cls];
+    const effWepElem = gemFx.weaponElement || (activeWep && activeWep.nativeElement) || null;
+    if (!_isGemProc && effWepElem && m.element && window.GemSystem && window.GemSystem.getElementAdvantage) {
+      elemMult = window.GemSystem.getElementAdvantage(effWepElem, m.element);
       scaledDmg *= elemMult;
     }
 
     const critChance = bonuses.critChance + (extraCrit || 0);
     const isCrit = critChance > 0 && Math.random() < critChance;
-    const finalDmg = Math.max(1, Math.round(isCrit ? scaledDmg * 1.75 : scaledDmg));
+    const critMult = elSet.counts.fire >= 2 ? 1.95 : 1.75;
+    const finalDmg = Math.max(1, Math.round(isCrit ? scaledDmg * critMult : scaledDmg));
     m.hp -= finalDmg;
     m.hurtTimer = 0.14;
     m.hurtMax = 0.14;
@@ -1433,16 +1470,40 @@
 
     const ls = getEnchantBonus("lifesteal")
       + (hasGemCombo(gemFx, "weapon:pure_abyssal_spring") ? 0.07 : 0)
-      + (_isSkill && hasGemCombo(gemFx, "accessory:storm_healing_rain") ? 0.06 : 0);
+      + (_isSkill && hasGemCombo(gemFx, "accessory:storm_healing_rain") ? 0.06 : 0)
+      + (hasElemPassive("water_lifesteal") ? 0.06 : 0);
     if (ls > 0 && state.player.hp < state.player.maxHp) {
       const heal = Math.max(1, Math.round(finalDmg * ls));
       state.player.hp = Math.min(state.player.maxHp, state.player.hp + heal);
     }
     const manaHit = getEnchantBonus("manaOnHit")
       + (lWep.water || 0) * 1.5
-      + (hasGemCombo(gemFx, "accessory:magma_geyser") ? 3 : 0);
+      + (hasGemCombo(gemFx, "accessory:magma_geyser") ? 3 : 0)
+      + (hasElemPassive("water_chill_siphon") ? 4 : 0);
     if (manaHit > 0 && state.player.mp < state.player.maxMp) {
       state.player.mp = Math.min(state.player.maxMp, state.player.mp + manaHit);
+    }
+
+    // Native Elemental Unique Passives (Combustion 3-hit & Water Chill)
+    if (!_isGemProc && m.hp > 0 && state.dungeon) {
+      const room = state.dungeon.rooms.get(state.dungeon.currentKey);
+      if (hasElemPassive("fire_combustion")) {
+        m._fireHits = (m._fireHits || 0) + 1;
+        if (m._fireHits >= 3) {
+          m._fireHits = 0;
+          const expDmg = Math.max(4, Math.round(finalDmg * 0.45));
+          addFloatText(m.x, m.y - 46, `COMBUSTÃO ${expDmg}!`, "#f97316");
+          spawnPixelFx("fire-explosion", m.x, m.y - 8, { fade: 0.55, light: 0.5 });
+          for (const om of room.monsters) {
+            if (!om.dead && Math.hypot(om.x - m.x, om.y - m.y) <= 78) {
+              damageMonster(om, expDmg, skillKey, 0, true, false);
+            }
+          }
+        }
+      }
+      if (hasElemPassive("water_chill_siphon")) {
+        m.slowTimer = Math.max(m.slowTimer || 0, 2.5);
+      }
     }
 
     // Weapon & Skill Elemental Gem Combo Procs
@@ -2256,10 +2317,11 @@
     const rawAtk = Math.round((opts.dmg || 8) * cycleMonsterMult * ((attacker && (attacker.weakenTimer || 0) > 0) ? 0.85 : 1.0));
 
     // 1. Base Defense + Elemental Resistance (50% of monster damage is elemental!)
-    let reduced = Math.max(1, rawAtk - getPlayerDefense());
-    let elRes = (gemFxDef.elemRes && gemFxDef.elemRes[el]) || 0;
-    if (el === "earth" && cycleDef.phase === "day" && playerHasElement(gemFxDef, "earth")) {
-      elRes = Math.min(0.68, elRes + 0.08);
+    const elSetDef = getElementalSetCounts();
+    let reduced = Math.max(1, rawAtk - Math.round(getPlayerDefense() * (elSetDef.counts.earth >= 2 ? 1.25 : 1.0)));
+    let elRes = Math.min(0.75, ((gemFxDef.elemRes && gemFxDef.elemRes[el]) || 0) + ((elSetDef.nativeRes && elSetDef.nativeRes[el]) || 0));
+    if (el === "earth" && cycleDef.phase === "day" && (playerHasElement(gemFxDef, "earth") || elSetDef.counts.earth > 0)) {
+      elRes = Math.min(0.75, elRes + 0.08);
     }
     if (elRes > 0) {
       reduced = Math.max(1, Math.round(reduced * (1 - elRes * 0.65)));
@@ -2271,6 +2333,7 @@
     if (hasGemCombo(gemFxDef, "armor:magma_obsidian_bark")) defMult *= 0.84;
     if (hasGemCombo(gemFxDef, "armor:pure_titan_bastion")) defMult *= 0.76;
     if (hasClassPassive("war_mountain_shield")) defMult *= 0.90;
+    if (hasElemPassive("earth_fortify")) defMult *= 0.86;
     if (isRanged) {
       defMult *= hybDef.rangedDefMult;
       if (hasGemCombo(gemFxDef, "armor:pure_hurricane")) defMult *= 0.70;
@@ -5010,6 +5073,7 @@
     useClassSkill,
     CLASS_SKILLS,
     getCombatBonuses,
+    getElementalSetCounts,
     getDamage: getPlayerDamage,
     getDefense: getPlayerDefense,
     getPlayerDamage,
@@ -5075,6 +5139,10 @@
       return Math.max(3, Math.ceil(missing * 1.15 * rarMult));
     },
     repairSlot(slotKey) {
+      if (state.area !== "town" || state.townRoom !== "forge") {
+        addFloatText(state.player.x, state.player.y - 30, "Vá até o Ferreiro (Leste) para reparar!", "#f59e0b");
+        return false;
+      }
       const it = state.player.equipped[slotKey];
       const cost = this.getRepairCost(it);
       if (cost <= 0 || state.gold < cost) return false;
@@ -5086,6 +5154,11 @@
       return true;
     },
     repairAll() {
+      if (state.area !== "town" || state.townRoom !== "forge") {
+        addFloatText(state.player.x, state.player.y - 30, "Vá até o Ferreiro (Leste) para reparar!", "#f59e0b");
+        state.lastNotice = "Para reparar, encaixar gemas ou forjar, vá até o Ferreiro (Leste da Praça).";
+        return { count: 0, totalCost: 0 };
+      }
       let totalCost = 0;
       let count = 0;
       for (const k of Object.keys(state.player.equipped)) {
@@ -5208,7 +5281,13 @@
       return { ok: true, destroyed: removedEl };
     },
     openBlacksmith() {
+      if (state.area !== "town" || state.townRoom !== "forge") {
+        addFloatText(state.player.x, state.player.y - 30, "Vá até o Ferreiro (Leste da Praça)!", "#f59e0b");
+        state.lastNotice = "Para reparar, encaixar gemas ou forjar, vá até o Ferreiro (Leste da Praça).";
+        return false;
+      }
       state.modal = { type: "blacksmith" };
+      return true;
     },
     toggleIdle() {
       if (state.idleMode && state.idleTask === "dungeon") {
@@ -5354,10 +5433,22 @@
       return actual;
     },
     openPotionShop() {
+      if (state.area !== "town" || state.townRoom !== "market") {
+        addFloatText(state.player.x, state.player.y - 30, "Vá até o Alquimista (Norte · Lojas)!", "#f59e0b");
+        state.lastNotice = "Para comprar poções, vá até o Alquimista (Norte da Praça · Lojas).";
+        return false;
+      }
       state.modal = { type: "potionShop" };
+      return true;
     },
     openShop() {
+      if (state.area !== "town" || state.townRoom !== "market") {
+        addFloatText(state.player.x, state.player.y - 30, "Vá até o Mercador (Norte · Lojas)!", "#f59e0b");
+        state.lastNotice = "Para vender itens, vá até o Mercador (Norte da Praça · Lojas).";
+        return false;
+      }
       state.modal = { type: "shop" };
+      return true;
     },
     equipItem(invIdx) {
       const item = state.inventory[invIdx];
