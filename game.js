@@ -2420,15 +2420,17 @@
       return;
     }
 
-    // Room cleared! If stairs room on floors 1-2 -> walk into stairs ONLY when floor is fully swept
+    // Room cleared! If stairs room on floors 1-2 -> walk into stairs when floor is swept (or no reachable work remains)
     const floorSwept = isFloorSweepComplete(d);
-    if (room.type === "stairs" && room.cleared && room.stairs && floorSwept) {
+    if (room.type === "stairs" && room.cleared && room.stairs && (floorSwept || !findNextRoomDirection())) {
       const dx = room.stairs.x - p.x;
       const dy = room.stairs.y - p.y;
       const dist = Math.hypot(dx, dy);
       if (dist > 16) {
         const spd = getPlayerSpeed();
         steerClear((dx / dist) * spd, (dy / dist) * spd, (nx, ny) => isDungeonWalkable(d, nx, ny, 10));
+      } else {
+        p.vx = 0; p.vy = 0;
       }
       return;
     }
@@ -3232,12 +3234,24 @@
         }
       }
 
-      // Stairs interaction (floors 1 & 2 -> descend to next floor; idle mode waits for full sweep)
-      if (room && room.type === "stairs" && room.cleared && room.stairs) {
-        const canDescend = !state.idleMode || isFloorSweepComplete(d);
-        if (canDescend && Math.hypot(p.x - room.stairs.x, p.y - room.stairs.y) < 28) {
-          descendFloor();
-          return;
+      // Stairs interaction (floors 1 & 2 -> descend to next floor; idle mode waits for full sweep or no remaining path)
+      for (const r of d.rooms.values()) {
+        if (r.type === "stairs" && r.stairs && d.floor < (d.maxFloors || 3)) {
+          if (r.stairsWarnCd > 0) r.stairsWarnCd -= dt;
+          if (Math.hypot(p.x - r.stairs.x, p.y - r.stairs.y) < 36) {
+            if (!r.cleared) {
+              if (!state.idleMode && (!r.stairsWarnCd || r.stairsWarnCd <= 0)) {
+                r.stairsWarnCd = 1.5;
+                addFloatText(r.stairs.x, r.stairs.y - 28, "Derrote os guardas da sala primeiro!", "#fbbf24");
+              }
+            } else {
+              const canDescend = !state.idleMode || isFloorSweepComplete(d) || !findNextRoomDirection();
+              if (canDescend) {
+                descendFloor();
+                return;
+              }
+            }
+          }
         }
       }
 
