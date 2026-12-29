@@ -3497,22 +3497,24 @@
       const atkProg = isAtk ? ((pAnimClock * 16) % 6) / 6 : 0;
       const atkThrust = isAtk ? Math.sin(atkProg * Math.PI) * 7 : 0;
       const walkSwing = isMoving ? Math.sin(simTime * 12) * 3.5 : 0;
-      const handX = p.x + dir * (10 + walkSwing + atkThrust);
-      const handY = p.y - 14 - walkBob - (isAtk ? 2 : 0);
-      let angle = 0;
+      let handX = p.x + dir * (16 + walkSwing + atkThrust);
+      let handY = p.y - 9 - walkBob;
+      let angle = isAtk ? -0.12 : 0.08;
       if (p.cls === "warrior") {
-        angle = isAtk ? (-1.25 + atkProg * 2.35) : 0.28;
+        handX = p.x + dir * (15 + walkSwing + atkThrust);
+        handY = p.y - 8 - walkBob - (isAtk ? 2 : 0);
+        angle = isAtk ? (-1.25 + atkProg * 2.35) : 0.55;
       } else if (p.cls === "mage") {
-        angle = isAtk ? (0.15 + Math.sin(atkProg * Math.PI) * 0.55) : 0.18;
-      } else {
-        angle = isAtk ? -0.15 : 0.05;
+        handX = p.x + dir * (15 + walkSwing + atkThrust);
+        handY = p.y - 10 - walkBob;
+        angle = isAtk ? (0.15 + Math.sin(atkProg * Math.PI) * 0.55) : 0.28;
       }
       window.GameAssets.drawHeldItemIcon(ctx, wep.col, wep.row, handX, handY, 20, wep.sheet, wep.iconSrc, angle, p.flipX);
 
       if (p.cls === "warrior" && p.equipped.shield) {
         const sh = p.equipped.shield;
-        const offX = p.x - dir * (9 + walkSwing * 0.5);
-        const offY = p.y - 13 - walkBob;
+        const offX = p.x - dir * (14 + walkSwing * 0.5);
+        const offY = p.y - 7 - walkBob;
         window.GameAssets.drawHeldItemIcon(ctx, sh.col, sh.row, offX, offY, 17, sh.sheet, sh.iconSrc, p.anim === "block" ? -0.15 : 0, p.flipX);
       }
     }
