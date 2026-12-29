@@ -3435,13 +3435,16 @@
     const useProcHero = false;
     // Selective Dash & Heavy-Attack afterimage trail (automatically suppressed in Idle 2x/3x and Low quality)
     if (p.dashTrail && p.dashTrail.length > 0 && !(state.idleMode && state.idleSpeed > 1) && (!window.RenderFX || window.RenderFX.gfxQuality !== "low")) {
+      const gemFxDash = getActiveGemEffects ? getActiveGemEffects() : null;
       for (const tr of p.dashTrail) {
         ctx.save();
         ctx.globalAlpha = Math.max(0, (tr.life / tr.maxLife) * 0.34);
         if (useProcHero) {
           window.ProceduralArt.drawHero(ctx, p.cls, tr.anim || "walk", simTime, tr.x, tr.y, 1.15, tr.flipX, null, 0, p.equipped);
+        } else if (window.GameAssets.drawNativeHero) {
+          window.GameAssets.drawNativeHero(ctx, p.cls, tr.anim || "walk", simTime, tr.x, tr.y, 1.15, tr.flipX, null, 0, p.equipped, gemFxDash);
         } else {
-          window.GameAssets.drawRecoloredSprite(ctx, heroEntity, tr.anim || "walk", simTime, tr.x, tr.y, 1.15, tr.flipX, null, 0, p.equipped, p.cls);
+          window.GameAssets.drawSprite(ctx, heroEntity, tr.anim || "walk", simTime, tr.x, tr.y, 1.15, tr.flipX, null, 0);
         }
         ctx.restore();
       }
@@ -3470,21 +3473,11 @@
     if (useProcHero) {
       window.ProceduralArt.drawHero(ctx, p.cls, p.anim, pAnimClock, p.x + pShakeX, p.y - walkBob, 1.15, p.flipX, pFlash, pTilt, p.equipped);
     } else {
-      const lowGfx = window.RenderFX && window.RenderFX.gfxQuality === "low";
-      const eqWep = p.equipped && p.equipped[p.cls];
-      const eqArm = p.equipped && p.equipped.armor;
-      const gemFxAura = (!lowGfx && getActiveGemEffects) ? getActiveGemEffects() : { combos: [], weaponElement: null };
-      const hasAura = !lowGfx && ((eqWep && eqWep.rarity === "unique") || (eqArm && eqArm.rarity === "unique") || (gemFxAura.combos && gemFxAura.combos.length > 0));
-      if (hasAura) {
-        const auraEl = gemFxAura.weaponElement || (eqWep && eqWep.nativeElement) || (eqArm && eqArm.nativeElement) || null;
-        const auraMap = { fire: "#f97316", water: "#38bdf8", earth: "#a3e635", air: "#e9d5ff" };
-        ctx.save();
-        ctx.shadowColor = auraMap[auraEl] || "#fbbf24";
-        ctx.shadowBlur = 7;
-        window.GameAssets.drawRecoloredSprite(ctx, heroEntity, p.anim, pAnimClock, p.x + pShakeX, p.y - walkBob, 1.15, p.flipX, pFlash, pTilt, p.equipped, p.cls);
-        ctx.restore();
+      const gemFxHero = getActiveGemEffects ? getActiveGemEffects() : null;
+      if (window.GameAssets.drawNativeHero) {
+        window.GameAssets.drawNativeHero(ctx, p.cls, p.anim, pAnimClock, p.x + pShakeX, p.y - walkBob, 1.15, p.flipX, pFlash, pTilt, p.equipped, gemFxHero);
       } else {
-        window.GameAssets.drawRecoloredSprite(ctx, heroEntity, p.anim, pAnimClock, p.x + pShakeX, p.y - walkBob, 1.15, p.flipX, pFlash, pTilt, p.equipped, p.cls);
+        window.GameAssets.drawSprite(ctx, heroEntity, p.anim, pAnimClock, p.x + pShakeX, p.y - walkBob, 1.15, p.flipX, pFlash, pTilt);
       }
     }
 
@@ -3677,6 +3670,10 @@
           ctx.arc(ef.x, ef.y, r * (0.45 + prog * 0.55), 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
+          if (window.TileMap && window.TileMap.drawTinySwordsFx) {
+            ctx.globalAlpha = Math.max(0, (1 - prog) * 0.55);
+            window.TileMap.drawTinySwordsFx(ctx, "exp1", ef.x, ef.y, prog, Math.min(r * 1.1, 68));
+          }
           ctx.restore();
         }
       }
@@ -4135,14 +4132,15 @@
       drawTownDoor(w / 2 - 28, 0, 56, 22, "↑ Lojas", w / 2, 35, true);
       drawTownDoor(w - 22, h / 2 - 28, 22, 56, "Forja →", w - 56, h / 2, true);
 
-      // Tiny Swords animated tree clusters + cozy hamlet cottages & grazing sheep in the plaza lawns
-      window.TileMap.drawTinySwordsTreeCluster(ctx, 52, 86, 0, simTime);
-      window.TileMap.drawTinySwordsVillageCluster(ctx, 134, 82, 1, simTime);
-      window.TileMap.drawTinySwordsTreeCluster(ctx, 484, 88, 1, simTime);
-      window.TileMap.drawTinySwordsVillageCluster(ctx, 404, 84, 1, simTime);
-      window.TileMap.drawTinySwordsSheep(ctx, 102, 106, simTime, false, true);
-      window.TileMap.drawTinySwordsSheep(ctx, 444, 112, simTime + 1.4, true, false);
+      // Tiny Swords animated tree clusters, stumps & grazing sheep in the plaza lawns (clear of routes)
+      window.TileMap.drawTinySwordsTreeCluster(ctx, 56, 88, 0, simTime);
+      window.TileMap.drawTinySwordsStump(ctx, 102, 104, 0);
+      window.TileMap.drawTinySwordsTreeCluster(ctx, 482, 88, 1, simTime);
+      window.TileMap.drawTinySwordsStump(ctx, 434, 106, 2);
+      window.TileMap.drawTinySwordsSheep(ctx, 128, 86, simTime, false, true);
+      window.TileMap.drawTinySwordsSheep(ctx, 412, 88, simTime + 1.4, true, false);
       window.TileMap.drawTinySwordsTreeCluster(ctx, 62, 330, 2, simTime);
+      window.TileMap.drawTinySwordsStump(ctx, 108, 342, 1);
 
       // Lower-Left Civic Courtyard: Notice Board + Fountain + Benches
       pArt.drawNoticeBoard(ctx, 116, 246);
@@ -4187,11 +4185,15 @@
       window.TileMap.drawFence(ctx, 38, 6, 16);
       window.TileMap.drawFence(ctx, 38, h - 28, 16);
 
-      window.TileMap.drawTinySwordsBuilding(ctx, "Archery", 270, 86, 86);
+      window.TileMap.drawTinySwordsBuilding(ctx, "Archery", 205, 84, 78, "red");
+      window.TileMap.drawTinySwordsBuilding(ctx, "Barracks", 335, 84, 78, "red");
       window.TileMap.drawTinySwordsTreeCluster(ctx, 58, 92, 0, simTime);
       window.TileMap.drawTinySwordsTreeCluster(ctx, 482, 92, 1, simTime);
       window.TileMap.drawTinySwordsTreeCluster(ctx, 58, 326, 2, simTime);
       window.TileMap.drawTinySwordsTreeCluster(ctx, 482, 326, 0, simTime);
+      window.TileMap.drawTinySwordsStump(ctx, 106, 114, 1);
+      window.TileMap.drawTinySwordsProp(ctx, "Wood Resource", 136, 314, 28);
+      window.TileMap.drawTinySwordsStump(ctx, 434, 114, 3);
 
       window.TileMap.drawTinySwordsBushCluster(ctx, 114, 90, 0, simTime);
       window.TileMap.drawTinySwordsBushCluster(ctx, 426, 90, 1, simTime);
@@ -4243,11 +4245,13 @@
       window.TileMap.drawFence(ctx, 38, h - 28, 7);
       window.TileMap.drawFence(ctx, 310, h - 28, 7);
 
-      window.TileMap.drawTinySwordsVillageCluster(ctx, 155, 86, 1, simTime);
-      window.TileMap.drawTinySwordsVillageCluster(ctx, 385, 86, 0, simTime);
-      window.TileMap.drawTinySwordsSheep(ctx, 98, 114, simTime, false, true);
-      window.TileMap.drawTinySwordsSheep(ctx, 448, 122, simTime + 0.9, true, true);
-
+      window.TileMap.drawTinySwordsBuilding(ctx, "House2", 155, 86, 74, "purple");
+      window.TileMap.drawTinySwordsBuilding(ctx, "House3", 385, 86, 74, "yellow");
+      window.TileMap.drawTinySwordsProp(ctx, "Gold_Resource", 442, 112, 34);
+      window.TileMap.drawTinySwordsProp(ctx, "Gold Stone 1", 98, 114, 34);
+      window.TileMap.drawTinySwordsProp(ctx, "Wood Resource", 270, 96, 30);
+      window.TileMap.drawTinySwordsTreeCluster(ctx, 58, 86, 0, simTime);
+      window.TileMap.drawTinySwordsTreeCluster(ctx, 482, 86, 1, simTime);
       window.TileMap.drawTinySwordsTreeCluster(ctx, 58, 324, 1, simTime);
       window.TileMap.drawTinySwordsTreeCluster(ctx, 482, 324, 0, simTime);
       window.TileMap.drawTinySwordsBushCluster(ctx, 96, 148, 0, simTime);
@@ -4272,8 +4276,13 @@
       window.TileMap.drawFence(ctx, 38, 6, 16);
       window.TileMap.drawFence(ctx, 38, h - 28, 16);
 
-      window.TileMap.drawTinySwordsVillageCluster(ctx, 270, 88, 0, simTime);
-      window.TileMap.drawTinySwordsSheep(ctx, 360, 118, simTime + 0.5, true, true);
+      window.TileMap.drawTinySwordsBuilding(ctx, "Barracks", 270, 88, 86, "black");
+      window.TileMap.drawTinySwordsProp(ctx, "Gold Stone 2", 342, 118, 34);
+      window.TileMap.drawTinySwordsProp(ctx, "Tool_01", 232, 198, 24);
+      window.TileMap.drawTinySwordsProp(ctx, "Tool_02", 306, 196, 24);
+      window.TileMap.drawTinySwordsProp(ctx, "Tool_03", 242, 222, 22);
+      window.TileMap.drawTinySwordsProp(ctx, "Tool_04", 296, 222, 22);
+      window.TileMap.drawTinySwordsStump(ctx, 126, 114, 0);
 
       window.TileMap.drawTinySwordsTreeCluster(ctx, 58, 94, 2, simTime);
       window.TileMap.drawTinySwordsTreeCluster(ctx, 482, 94, 0, simTime);
@@ -4288,6 +4297,7 @@
 
       const nearForge = Math.hypot(state.player.x - 270, state.player.y - 180) < 92;
       window.TileMap.drawCampfire(ctx, 192, 198, simTime);
+      window.TileMap.drawTinySwordsFire(ctx, 192, 194, simTime, 0);
       window.TileMap.drawAnvil(ctx, 270, 195, nearForge);
 
       drawTownDoor(0, h / 2 - 28, 24, 56, "← Praça", 56, h / 2);

@@ -7,6 +7,7 @@
   const OX = "assets/0x72/0x72_DungeonTilesetII_v1.7/frames/";
   const PC = "assets/pixel_crawler/Pixel Crawler - Free Pack/Entities/";
   const TS = "assets/tiny_swords/";
+  const TS_COLORS = ["blue", "red", "yellow", "purple", "black"];
   const OBORO_SLIME = "assets/slime/no_shadow/Monster_Slime";
 
   function makeTinySwordsHero(anims) {
@@ -15,6 +16,45 @@
       builtInWeapons: true,
       anims
     };
+  }
+
+  function makeTinySwordsClassVariants(cls) {
+    const out = {};
+    for (const c of TS_COLORS) {
+      const base = `${TS}units/${c}/`;
+      if (cls === "warrior") {
+        out[`hero_warrior_${c}`] = makeTinySwordsHero({
+          idle:    { src: `${base}Warrior/Warrior_Idle.png`,    frames: 8, fps: 9,  w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.714 },
+          walk:    { src: `${base}Warrior/Warrior_Run.png`,     frames: 6, fps: 12, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.714 },
+          attack1: { src: `${base}Warrior/Warrior_Attack1.png`, frames: 4, fps: 14, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.714 },
+          attack2: { src: `${base}Warrior/Warrior_Attack2.png`, frames: 4, fps: 14, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.714 },
+          block:   { src: `${base}Warrior/Warrior_Guard.png`,   frames: 6, fps: 10, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.714 },
+          hurt:    { src: `${base}Warrior/Warrior_Idle.png`,    frames: 8, fps: 12, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.714 },
+          death:   { src: `${TS}Dead.png`,                      frames: 7, fps: 9,  w: 128, h: 128, row: 0, scaleAdj: 0.56, pivotRatio: 0.664 }
+        });
+      } else if (cls === "archer") {
+        out[`hero_archer_${c}`] = makeTinySwordsHero({
+          idle:    { src: `${base}Archer/Archer_Idle.png`,  frames: 6, fps: 8,  w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.708 },
+          walk:    { src: `${base}Archer/Archer_Run.png`,   frames: 4, fps: 11, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.708 },
+          attack1: { src: `${base}Archer/Archer_Shoot.png`, frames: 8, fps: 24, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.708 },
+          attack2: { src: `${base}Archer/Archer_Shoot.png`, frames: 8, fps: 24, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.708 },
+          block:   { src: `${base}Archer/Archer_Idle.png`,  frames: 6, fps: 8,  w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.708 },
+          hurt:    { src: `${base}Archer/Archer_Idle.png`,  frames: 6, fps: 12, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.708 },
+          death:   { src: `${TS}Dead.png`,                  frames: 7, fps: 9,  w: 128, h: 128, row: 0, scaleAdj: 0.56, pivotRatio: 0.664 }
+        });
+      } else {
+        out[`hero_mage_${c}`] = makeTinySwordsHero({
+          idle:    { src: `${base}Monk/Idle.png`, frames: 6,  fps: 8,  w: 192, h: 192, row: 0, scaleAdj: 0.46, pivotRatio: 0.698 },
+          walk:    { src: `${base}Monk/Run.png`,  frames: 4,  fps: 11, w: 192, h: 192, row: 0, scaleAdj: 0.46, pivotRatio: 0.698 },
+          attack1: { src: `${base}Monk/Heal.png`, frames: 11, fps: 26, w: 192, h: 192, row: 0, scaleAdj: 0.46, pivotRatio: 0.698 },
+          attack2: { src: `${base}Monk/Heal.png`, frames: 11, fps: 26, w: 192, h: 192, row: 0, scaleAdj: 0.46, pivotRatio: 0.698 },
+          block:   { src: `${base}Monk/Idle.png`, frames: 6,  fps: 8,  w: 192, h: 192, row: 0, scaleAdj: 0.46, pivotRatio: 0.698 },
+          hurt:    { src: `${base}Monk/Idle.png`, frames: 6,  fps: 12, w: 192, h: 192, row: 0, scaleAdj: 0.46, pivotRatio: 0.698 },
+          death:   { src: `${TS}Dead.png`,        frames: 7,  fps: 9,  w: 128, h: 128, row: 0, scaleAdj: 0.56, pivotRatio: 0.664 }
+        });
+      }
+    }
+    return out;
   }
 
   function makePixelCrawlerUnit(baseDir, deathW = 64, deathH = 32, deathFrames = 6, scale = 1.18, handRow = undefined) {
@@ -34,34 +74,10 @@
   }
 
   const manifest = {
-    // 3 Player Classes (Tiny Swords: Warrior / Archer / Monk as Mage)
-    hero_warrior: makeTinySwordsHero({
-      idle:    { src: `${TS}Warrior/Warrior_Idle.png`,    frames: 8, fps: 9,  w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.714 },
-      walk:    { src: `${TS}Warrior/Warrior_Run.png`,     frames: 6, fps: 12, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.714 },
-      attack1: { src: `${TS}Warrior/Warrior_Attack1.png`, frames: 4, fps: 14, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.714 },
-      attack2: { src: `${TS}Warrior/Warrior_Attack2.png`, frames: 4, fps: 14, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.714 },
-      block:   { src: `${TS}Warrior/Warrior_Guard.png`,   frames: 6, fps: 10, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.714 },
-      hurt:    { src: `${TS}Warrior/Warrior_Idle.png`,    frames: 8, fps: 12, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.714 },
-      death:   { src: `${TS}Dead.png`,                    frames: 7, fps: 9,  w: 128, h: 128, row: 0, scaleAdj: 0.56, pivotRatio: 0.664 }
-    }),
-    hero_archer: makeTinySwordsHero({
-      idle:    { src: `${TS}Archer/Archer_Idle.png`,  frames: 6, fps: 8,  w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.708 },
-      walk:    { src: `${TS}Archer/Archer_Run.png`,   frames: 4, fps: 11, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.708 },
-      attack1: { src: `${TS}Archer/Archer_Shoot.png`, frames: 8, fps: 24, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.708 },
-      attack2: { src: `${TS}Archer/Archer_Shoot.png`, frames: 8, fps: 24, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.708 },
-      block:   { src: `${TS}Archer/Archer_Idle.png`,  frames: 6, fps: 8,  w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.708 },
-      hurt:    { src: `${TS}Archer/Archer_Idle.png`,  frames: 6, fps: 12, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.708 },
-      death:   { src: `${TS}Dead.png`,                frames: 7, fps: 9,  w: 128, h: 128, row: 0, scaleAdj: 0.56, pivotRatio: 0.664 }
-    }),
-    hero_mage: makeTinySwordsHero({
-      idle:    { src: `${TS}Monk/Idle.png`, frames: 6,  fps: 8,  w: 192, h: 192, row: 0, scaleAdj: 0.46, pivotRatio: 0.698 },
-      walk:    { src: `${TS}Monk/Run.png`,  frames: 4,  fps: 11, w: 192, h: 192, row: 0, scaleAdj: 0.46, pivotRatio: 0.698 },
-      attack1: { src: `${TS}Monk/Heal.png`, frames: 11, fps: 26, w: 192, h: 192, row: 0, scaleAdj: 0.46, pivotRatio: 0.698 },
-      attack2: { src: `${TS}Monk/Heal.png`, frames: 11, fps: 26, w: 192, h: 192, row: 0, scaleAdj: 0.46, pivotRatio: 0.698 },
-      block:   { src: `${TS}Monk/Idle.png`, frames: 6,  fps: 8,  w: 192, h: 192, row: 0, scaleAdj: 0.46, pivotRatio: 0.698 },
-      hurt:    { src: `${TS}Monk/Idle.png`, frames: 6,  fps: 12, w: 192, h: 192, row: 0, scaleAdj: 0.46, pivotRatio: 0.698 },
-      death:   { src: `${TS}Dead.png`,      frames: 7,  fps: 9,  w: 128, h: 128, row: 0, scaleAdj: 0.56, pivotRatio: 0.664 }
-    }),
+    // 3 Player Classes in 5 Native Tiny Swords Colors (blue/red/yellow/purple/black)
+    ...makeTinySwordsClassVariants("warrior"),
+    ...makeTinySwordsClassVariants("archer"),
+    ...makeTinySwordsClassVariants("mage"),
 
     // Dungeon Monsters (Pixel Crawler + OboroPixel + Tiny RPG 02)
     slime: {
@@ -101,33 +117,36 @@
       }
     },
 
-    // Town NPCs (Tiny Swords Pawns)
+    // Town NPCs (Tiny Swords Pawns in 5 Native Colors)
     npc1: {
       size: 192,
       builtInWeapons: true,
-      anims: { idle: { src: `${TS}Pawn/Pawn_Idle.png`, frames: 8, fps: 8, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.703 } }
+      anims: { idle: { src: `${TS}units/blue/Pawn/Pawn_Idle.png`, frames: 8, fps: 8, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.703 } }
     },
     npc2: {
       size: 192,
       builtInWeapons: true,
-      anims: { idle: { src: `${TS}Pawn/Pawn_Idle Knife.png`, frames: 8, fps: 8, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.703 } }
+      anims: { idle: { src: `${TS}units/purple/Pawn/Pawn_Idle.png`, frames: 8, fps: 8, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.703 } }
     },
     npc3: {
       size: 192,
       builtInWeapons: true,
-      anims: { idle: { src: `${TS}Pawn/Pawn_Idle Gold.png`, frames: 8, fps: 8, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.703 } }
+      anims: { idle: { src: `${TS}units/yellow/Pawn/Pawn_Idle Gold.png`, frames: 8, fps: 8, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.703 } }
     },
     npc4: {
       size: 192,
       builtInWeapons: true,
-      anims: { idle: { src: `${TS}Pawn/Pawn_Idle Axe.png`, frames: 8, fps: 8, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.703 } }
+      anims: { idle: { src: `${TS}units/red/Pawn/Pawn_Idle Axe.png`, frames: 8, fps: 8, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.703 } }
     },
     npc5: {
       size: 192,
       builtInWeapons: true,
-      anims: { idle: { src: `${TS}Pawn/Pawn_Idle Hammer.png`, frames: 8, fps: 8, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.703 } }
+      anims: { idle: { src: `${TS}units/black/Pawn/Pawn_Idle Hammer.png`, frames: 8, fps: 8, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.703 } }
     }
   };
+  manifest.hero_warrior = manifest.hero_warrior_black;
+  manifest.hero_archer = manifest.hero_archer_black;
+  manifest.hero_mage = manifest.hero_mage_black;
   manifest.hero = manifest.hero_warrior;
 
   const loaded = { items: null, entities: {} };
@@ -297,6 +316,43 @@
     return c;
   }
 
+  function resolveHeroColor(gear, cls = "warrior", gemFx = null) {
+    const elemToColor = { water: "blue", fire: "red", earth: "yellow", air: "purple" };
+    if (gemFx && gemFx.weaponElement && elemToColor[gemFx.weaponElement]) {
+      return elemToColor[gemFx.weaponElement];
+    }
+    const wep = gear && gear[cls];
+    const armor = gear && gear.armor;
+    if (wep && wep.nativeElement && elemToColor[wep.nativeElement]) return elemToColor[wep.nativeElement];
+    if (armor && armor.nativeElement && elemToColor[armor.nativeElement]) return elemToColor[armor.nativeElement];
+
+    const counts = { fire: 0, water: 0, earth: 0, air: 0 };
+    let hasUnique = false;
+    if (gear) {
+      for (const slot of Object.keys(gear)) {
+        const it = gear[slot];
+        if (!it) continue;
+        if (it.rarity === "unique") hasUnique = true;
+        if (it.nativeElement && counts[it.nativeElement] !== undefined) counts[it.nativeElement] += 2;
+        if (Array.isArray(it.gems)) {
+          for (const gId of it.gems) {
+            for (const el of ["fire", "water", "earth", "air"]) {
+              if (typeof gId === "string" && gId.indexOf(el) !== -1) counts[el] += 1;
+            }
+          }
+        }
+      }
+    }
+    let bestEl = null;
+    let bestScore = 0;
+    for (const el of ["fire", "water", "earth", "air"]) {
+      if (counts[el] > bestScore) { bestScore = counts[el]; bestEl = el; }
+    }
+    if (bestEl) return elemToColor[bestEl];
+    if (hasUnique) return "yellow";
+    return "black";
+  }
+
   manifest.hero = manifest.hero_warrior;
   window.GameAssets = {
     isReady() {
@@ -304,6 +360,20 @@
     },
     hasBuiltInWeapon(entityKey) {
       return !!(loaded.entities[entityKey] && loaded.entities[entityKey].builtInWeapons);
+    },
+    resolveHeroColor,
+    drawNativeHero(ctx, cls, animKey, timeSec, x, y, scale, flipX, tint, tiltRad = 0, gear = null, gemFx = null) {
+      const color = resolveHeroColor(gear, cls, gemFx);
+      const entityKey = `hero_${cls}_${color}`;
+      const ent = loaded.entities[entityKey] || loaded.entities[`hero_${cls}`];
+      if (!ent) return;
+      const anim = ent.anims[animKey] || ent.anims.idle;
+      if (!anim || !anim.img || !anim.img.complete || anim.img.naturalWidth === 0) return;
+      const wep = gear && gear[cls];
+      const armor = gear && gear.armor;
+      const broken = !!((wep && wep.dur === 0) || (armor && armor.dur === 0));
+      const srcImg = broken ? getRecoloredSheet(entityKey, animKey, anim.img, null, true) : anim.img;
+      this._drawSpriteInternal(ctx, ent, anim, srcImg, timeSec, x, y, scale, flipX, tint, tiltRad, animKey);
     },
     progress() {
       return totalToLoad > 0 ? loadedCount / totalToLoad : 1;

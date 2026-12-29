@@ -204,7 +204,68 @@
     const idx = variant % 5 === 0 ? (Math.abs(variant) % PP_FLOOR_COORDS.length) : (Math.abs(variant) % 4);
     const bKey = biomeId || "crypt";
     const bStyle = BIOME_SURFACE_TINT[bKey] || BIOME_SURFACE_TINT.crypt;
-    return makeTile(`dfloor_pp4_${theme}_${bKey}_${idx}`, (g) => {
+    const tsReady = isTinySwordsReady();
+    const key = `dfloor_ts_${theme}_${bKey}_${idx}_${tsReady ? 1 : 0}`;
+    return makeTile(key, (g) => {
+      const tsMap = {
+        forest: tsImgs.color1,
+        swamp: tsImgs.color5,
+        flooded: tsImgs.color5,
+        frost: tsImgs.color4,
+        magma: tsImgs.flat,
+        ruins: tsImgs.flat,
+        arcane: tsImgs.color4,
+        citadel: tsImgs.color2,
+        ash: tsImgs.color4,
+        crypt: tsImgs.color4
+      };
+      const tsSrc = tsMap[bKey] || tsImgs.color4;
+      if (tsReady && tsSrc && tsSrc.complete && tsSrc.naturalWidth > 0) {
+        const sx = tsSrc === tsImgs.flat ? 384 : 64;
+        g.drawImage(tsSrc, sx, 64, 64, 64, 0, 0, TILE, TILE);
+        // Darken/tint to match each dungeon biome's atmosphere without any cliff-step borders
+        const darkAlpha = (bKey === "crypt" || bKey === "ash") ? 0.56 : (bKey === "magma" || bKey === "arcane" || bKey === "citadel") ? 0.42 : 0.34;
+        g.fillStyle = `rgba(10, 12, 20, ${darkAlpha})`;
+        g.fillRect(0, 0, TILE, TILE);
+        if (bStyle && bStyle.floor) {
+          g.fillStyle = bStyle.floor;
+          g.fillRect(0, 0, TILE, TILE);
+        }
+        // Biome-specific pixel accents baked once into cached tile!
+        if (bKey === "magma" && idx % 3 === 1) {
+          g.fillStyle = "rgba(251, 146, 60, 0.55)";
+          g.fillRect(7, 15, 5, 1);
+          g.fillRect(11, 16, 4, 1);
+        } else if (bKey === "frost" && idx % 2 === 0) {
+          g.fillStyle = "rgba(224, 242, 254, 0.42)";
+          g.fillRect(5, 6, 6, 2);
+          g.fillRect(20, 22, 5, 2);
+        } else if (bKey === "forest" && idx % 2 === 1) {
+          g.fillStyle = "rgba(74, 222, 128, 0.28)";
+          g.fillRect(2, 2, 5, 3);
+          g.fillRect(24, 26, 5, 3);
+        } else if (bKey === "ruins" && idx % 2 === 0) {
+          g.fillStyle = "rgba(253, 224, 71, 0.20)";
+          g.fillRect(3, 24, 9, 3);
+          g.fillRect(18, 5, 8, 2);
+        } else if (bKey === "arcane" && idx % 3 === 0) {
+          g.fillStyle = "rgba(216, 180, 254, 0.35)";
+          g.fillRect(15, 15, 2, 2);
+        } else if (bKey === "citadel" && idx % 2 === 0) {
+          g.fillStyle = "rgba(251, 191, 36, 0.22)";
+          g.fillRect(0, 0, TILE, 1);
+          g.fillRect(0, 0, 1, TILE);
+        }
+        if (theme === "boss") {
+          g.fillStyle = "rgba(153, 27, 27, 0.22)";
+          g.fillRect(0, 0, TILE, TILE);
+        } else if (theme === "chest" || theme === "treasure") {
+          g.fillStyle = "rgba(161, 98, 7, 0.16)";
+          g.fillRect(0, 0, TILE, TILE);
+        }
+        if (window.RenderFX) window.RenderFX.applySurfacePBR(g, TILE, TILE, bKey, idx + 59);
+        return;
+      }
       if (envImgs.v2Tileset.complete && envImgs.v2Tileset.naturalWidth > 0) {
         const [col, row] = PP_FLOOR_COORDS[idx];
         g.drawImage(envImgs.v2Tileset, col * 16, row * 16, 16, 16, 0, 0, TILE, TILE);
@@ -1571,109 +1632,100 @@
     const h2 = hash(roomSeed, 17);
 
     if (id === "forest") {
-      // Bosque Sombrio: árvores nos 4 cantos, pedras com musgo, arbustos, toco e tronco
-      drawTree(ctx, 64, 96, h1 > 0.5 ? "green" : "dry1");
-      drawTree(ctx, w - 64, 96, h2 > 0.5 ? "dry2" : "green");
-      drawTree(ctx, 62, h - 42, "dry1");
-      drawTree(ctx, w - 62, h - 42, "green");
-      drawRock(ctx, 112, 92, true);
-      drawBush(ctx, w - 116, 94, 0);
-      drawStump(ctx, 114, h - 56);
-      if (h1 > 0.35) drawBush(ctx, w - 116, h - 54, 1);
-      if (h2 > 0.45) drawFlower(ctx, 138, 102, "purple");
+      // Bosque Sombrio: aglomerados de árvores Tiny Swords, tocos, moitas e rochas
+      drawTinySwordsTreeCluster(ctx, 64, 96, 0, timeSec);
+      drawTinySwordsTreeCluster(ctx, w - 64, 96, 1, timeSec);
+      drawTinySwordsTreeCluster(ctx, 62, h - 42, 2, timeSec);
+      drawTinySwordsTreeCluster(ctx, w - 62, h - 42, 0, timeSec);
+      drawTinySwordsRock(ctx, 114, 94, 0);
+      drawTinySwordsBushCluster(ctx, w - 116, 94, 0, timeSec);
+      drawTinySwordsStump(ctx, 114, h - 56, h1 > 0.5 ? 0 : 1);
+      if (h1 > 0.35) drawTinySwordsBushCluster(ctx, w - 116, h - 54, 1, timeSec);
     } else if (id === "flooded") {
-      // Catacumbas Submersas: poças d'água, juncos, pedras molhadas azuladas e pilares submersos
-      drawWater(ctx, 44, 72, 74, 52, timeSec);
-      drawWater(ctx, w - 118, h - 98, 74, 52, timeSec);
-      drawReeds(ctx, 52, 118, false);
-      drawReeds(ctx, w - 54, h - 54, false);
+      // Catacumbas Submersas: lagos Tiny Swords com espuma, Water Rocks (e patinho raro), pilares
+      drawTinySwordsPond(ctx, 44, 72, 74, 52, timeSec, h1 > 0.6);
+      drawTinySwordsPond(ctx, w - 118, h - 98, 74, 52, timeSec, false);
       drawDungeonPillar(ctx, w - 52, 78, "flooded");
       drawDungeonPillar(ctx, 52, h - 50, "flooded");
-      drawRock(ctx, 126, 94, true, "flooded");
-      drawRock(ctx, w - 130, h - 56, true, "flooded");
+      drawTinySwordsRock(ctx, 126, 94, 1);
+      drawTinySwordsRock(ctx, w - 130, h - 56, 2);
     } else if (id === "magma") {
-      // Forja Magmática: poças de lava brilhantes, fogueiras, pilares vulcânicos e rochas incandescentes
+      // Forja Magmática: poças de lava, chamas Fire_01/02/03, Gold Stone 2/4 e rochas
       drawHazardPool(ctx, 74, 98, 28, 16, "rgba(234, 88, 12, 0.75)", "rgba(124, 45, 18, 0.88)", "#fde047", timeSec);
       drawHazardPool(ctx, w - 76, h - 62, 30, 17, "rgba(234, 88, 12, 0.75)", "rgba(124, 45, 18, 0.88)", "#fde047", timeSec + 1.2);
       drawDungeonPillar(ctx, 48, 68, "magma");
       drawDungeonPillar(ctx, w - 48, h - 46, "magma");
-      drawCampfire(ctx, w - 64, 92, timeSec);
-      drawCampfire(ctx, 64, h - 56, timeSec + 0.7);
-      drawRock(ctx, 122, 92, false, "magma");
-      drawRock(ctx, w - 124, h - 56, false, "magma");
+      drawTinySwordsFire(ctx, w - 64, 92, timeSec, 0);
+      drawTinySwordsFire(ctx, 64, h - 56, timeSec + 0.7, 2);
+      drawTinySwordsProp(ctx, "Gold Stone 2", 122, 94, 30);
+      drawTinySwordsProp(ctx, "Gold Stone 4", w - 124, h - 56, 30);
     } else if (id === "frost") {
-      // Caverna Glacial: cristais de gelo brilhantes, pilares congelados, poças de gelo e rochas glaciais
+      // Caverna Glacial: pilares de gelo, cristais, lago congelado com Water Rocks e rochas
       drawDungeonPillar(ctx, 48, 68, "frost");
       drawDungeonPillar(ctx, w - 48, 68, "frost");
       drawCrystal(ctx, 78, 98, "#38bdf8", "#e0f2fe", "125, 211, 252", timeSec);
       drawCrystal(ctx, w - 78, 98, "#0ea5e9", "#bae6fd", "125, 211, 252", timeSec + 1.1);
       drawCrystal(ctx, 64, h - 54, "#0284c7", "#e0f2fe", "125, 211, 252", timeSec + 2.2);
       drawCrystal(ctx, w - 64, h - 54, "#38bdf8", "#e0f2fe", "125, 211, 252", timeSec + 0.5);
-      drawHazardPool(ctx, 118, h - 60, 26, 14, "rgba(147, 197, 253, 0.48)", "rgba(224, 242, 254, 0.72)", "#ffffff", timeSec);
-      drawRock(ctx, 118, 92, false, "frost");
-      drawRock(ctx, w - 118, h - 58, false, "frost");
+      drawTinySwordsPond(ctx, 108, h - 78, 56, 38, timeSec * 0.4, false);
+      drawTinySwordsRock(ctx, 118, 92, 0);
+      drawTinySwordsRock(ctx, w - 118, h - 58, 3);
     } else if (id === "ruins") {
-      // Ruínas Áridas: pilares e rochas de arenito dourado, árvores secas e caixotes antigos
+      // Ruínas Áridas: pilares, tocos, Wood Resource, Gold Stone 1, rochas e moitas
       drawDungeonPillar(ctx, 50, 74, "ruins");
       drawDungeonPillar(ctx, w - 50, 74, "ruins");
-      drawTree(ctx, 66, h - 46, "dry2");
-      drawTree(ctx, w - 66, h - 46, "dry1");
-      drawRock(ctx, 108, 92, false, "sandstone");
-      drawRock(ctx, w - 110, 92, false, "sandstone");
-      drawCrate(ctx, 108, h - 58);
-      drawCrate(ctx, w - 108, h - 58);
+      drawTinySwordsStump(ctx, 66, h - 46, 0);
+      drawTinySwordsStump(ctx, w - 66, h - 46, 2);
+      drawTinySwordsProp(ctx, "Gold Stone 1", 108, 94, 30);
+      drawTinySwordsRock(ctx, w - 110, 92, 1);
+      drawTinySwordsProp(ctx, "Wood Resource", 108, h - 58, 28);
+      drawTinySwordsBush(ctx, w - 108, h - 58, 1, timeSec, 0.9);
     } else if (id === "swamp") {
-      // Pântano Venenoso: poças tóxicas borbulhantes, juncos, arbustos, rochas pantanosas e árvores secas
+      // Pântano Venenoso: poças tóxicas, árvores/tocos, moitas e rochas
       drawHazardPool(ctx, 76, 98, 28, 16, "rgba(101, 163, 13, 0.74)", "rgba(54, 83, 20, 0.88)", "#bef264", timeSec);
       drawHazardPool(ctx, w - 78, h - 62, 30, 17, "rgba(101, 163, 13, 0.74)", "rgba(54, 83, 20, 0.88)", "#bef264", timeSec + 1.5);
-      drawTree(ctx, w - 64, 96, "dry1");
-      drawTree(ctx, 64, h - 46, "dry2");
-      drawReeds(ctx, 108, 102, true);
-      drawReeds(ctx, w - 114, h - 52, false);
-      drawBush(ctx, 118, h - 56, 0);
-      drawRock(ctx, w - 118, 92, true, "swamp");
+      drawTinySwordsTree(ctx, w - 64, 96, 2, timeSec, 0.40);
+      drawTinySwordsStump(ctx, 64, h - 46, 3);
+      drawTinySwordsBushCluster(ctx, 118, h - 56, 0, timeSec);
+      drawTinySwordsRock(ctx, w - 118, 92, 2);
     } else if (id === "arcane") {
-      // Santuário Arcano: pilares rúnicos violetas, cristais arcanos brilhantes, rochas místicas e castiçais
-      drawDungeonPillar(ctx, 48, 68, "arcane");
+      // Santuário Arcano: Torre/Monastery roxa nas bordas, pilares rúnicos, cristais e Gold Stone 4
+      drawTinySwordsBuilding(ctx, "Tower", 56, 84, 44, "purple");
       drawDungeonPillar(ctx, w - 48, 68, "arcane");
-      drawCrystal(ctx, 78, 98, "#a855f7", "#f3e8ff", "192, 132, 252", timeSec);
+      drawCrystal(ctx, 84, 102, "#a855f7", "#f3e8ff", "192, 132, 252", timeSec);
       drawCrystal(ctx, w - 78, 98, "#8b5cf6", "#ede9fe", "167, 139, 250", timeSec + 1.3);
       drawCrystal(ctx, 62, h - 54, "#7c3aed", "#f3e8ff", "192, 132, 252", timeSec + 2.1);
       drawCrystal(ctx, w - 62, h - 54, "#a855f7", "#ede9fe", "167, 139, 250", timeSec + 0.6);
-      drawRock(ctx, 118, h - 58, false, "arcane");
-      drawDungeonProp(ctx, "candle", 112, 82, timeSec);
-      drawDungeonProp(ctx, "candle", w - 112, 82, timeSec);
+      drawTinySwordsProp(ctx, "Gold Stone 4", 118, h - 58, 30);
     } else if (id === "ash") {
-      // Bastião das Cinzas: pilares carbonizados, árvores queimadas, fogueiras e rochas de basalto/grafite
-      drawDungeonPillar(ctx, 48, 68, "ash");
+      // Bastião das Cinzas: Torre preta, pilares, chamas Fire_01/02 e rochas
+      drawTinySwordsBuilding(ctx, "Tower", 56, 82, 44, "black");
       drawDungeonPillar(ctx, w - 48, 68, "ash");
-      drawTree(ctx, 66, 102, "dry1");
-      drawTree(ctx, w - 66, 102, "dry2");
-      drawCampfire(ctx, 64, h - 56, timeSec);
-      drawCampfire(ctx, w - 64, h - 56, timeSec + 1.0);
-      drawRock(ctx, 116, 92, false, "basalt");
-      drawRock(ctx, w - 116, h - 56, false, "basalt");
-      drawRock(ctx, w - 118, 94, true, "basalt");
-      drawDungeonProp(ctx, "rubble", 112, h - 56, timeSec);
+      drawTinySwordsFire(ctx, 64, h - 56, timeSec, 0);
+      drawTinySwordsFire(ctx, w - 64, h - 56, timeSec + 1.0, 1);
+      drawTinySwordsRock(ctx, 116, 92, 0);
+      drawTinySwordsRock(ctx, w - 116, h - 56, 3);
+      drawTinySwordsRock(ctx, w - 118, 94, 2);
     } else if (id === "citadel") {
-      // Cidadela do Marco: pilares reais carmesim/ouro, cristais rubi, rochas de mármore rubro e castiçais
-      drawDungeonPillar(ctx, 48, 66, "citadel");
-      drawDungeonPillar(ctx, w - 48, 66, "citadel");
+      // Cidadela do Marco: Torres vermelhas, pilares, cristais rubi e chamas Fire_01/03
+      drawTinySwordsBuilding(ctx, "Tower", 54, 82, 44, "red");
+      drawTinySwordsBuilding(ctx, "Tower", w - 54, 82, 44, "red");
       drawDungeonPillar(ctx, 48, h - 46, "citadel");
       drawDungeonPillar(ctx, w - 48, h - 46, "citadel");
-      drawCrystal(ctx, 90, 92, "#e11d48", "#ffe4e6", "244, 63, 94", timeSec);
-      drawCrystal(ctx, w - 90, 92, "#e11d48", "#ffe4e6", "244, 63, 94", timeSec + 1.2);
-      drawRock(ctx, 126, h - 56, false, "citadel");
-      drawDungeonProp(ctx, "candle", 90, h - 56, timeSec);
-      drawDungeonProp(ctx, "candle", w - 90, h - 56, timeSec);
+      drawCrystal(ctx, 92, 92, "#e11d48", "#ffe4e6", "244, 63, 94", timeSec);
+      drawCrystal(ctx, w - 92, 92, "#e11d48", "#ffe4e6", "244, 63, 94", timeSec + 1.2);
+      drawTinySwordsFire(ctx, 90, h - 56, timeSec, 2);
+      drawTinySwordsFire(ctx, w - 90, h - 56, timeSec + 0.6, 0);
     } else {
-      // Cripta de Pedra: pilares clássicos de cripta + caixotes/rochas
+      // Cripta de Pedra: pilares, rochas, toco, ferramentas e Torre preta nos cantos
       drawDungeonPillar(ctx, 48, 66, "crypt");
       drawDungeonPillar(ctx, w - 48, 66, "crypt");
       drawDungeonPillar(ctx, 48, h - 46, "crypt");
       drawDungeonPillar(ctx, w - 48, h - 46, "crypt");
-      if (h1 > 0.45) drawCrate(ctx, 92, 92);
-      if (h2 > 0.45) drawRock(ctx, w - 92, h - 56, false);
+      if (h1 > 0.45) drawTinySwordsBuilding(ctx, "Tower", w - 62, 82, 42, "black");
+      drawTinySwordsStump(ctx, 92, 94, 1);
+      drawTinySwordsProp(ctx, "Tool_01", 108, h - 56, 24);
+      if (h2 > 0.45) drawTinySwordsRock(ctx, w - 92, h - 56, 2);
     }
   }
 
@@ -1683,14 +1735,38 @@
   const tsImgs = {
     flat: loadTS("Terrain/Tilemap_Flat.png"),
     color1: loadTS("Terrain/Tilemap_color1.png"),
+    color2: loadTS("Terrain/Tilemap_color2.png"),
+    color3: loadTS("Terrain/Tilemap_color3.png"),
+    color4: loadTS("Terrain/Tilemap_color4.png"),
+    color5: loadTS("Terrain/Tilemap_color5.png"),
     waterBg: loadTS("Terrain/Water Background color.png"),
     waterFoam: loadTS("Terrain/Water Foam.png"),
     trees: [loadTS("Trees/Tree1.png"), loadTS("Trees/Tree2.png"), loadTS("Trees/Tree3.png"), loadTS("Trees/Tree4.png")],
+    stumps: [loadTS("Trees/Stump 1.png"), loadTS("Trees/Stump 2.png"), loadTS("Trees/Stump 3.png"), loadTS("Trees/Stump 4.png")],
     bushes: [loadTS("Bushes/Bushe1.png"), loadTS("Bushes/Bushe2.png"), loadTS("Bushes/Bushe3.png"), loadTS("Bushes/Bushe4.png")],
     rocks: [loadTS("Rocks/Rock1.png"), loadTS("Rocks/Rock2.png"), loadTS("Rocks/Rock3.png"), loadTS("Rocks/Rock4.png")],
     waterRocks: [loadTS("WaterRocks/Water Rocks_01.png"), loadTS("WaterRocks/Water Rocks_02.png"), loadTS("WaterRocks/Water Rocks_03.png"), loadTS("WaterRocks/Water Rocks_04.png")],
     sheepIdle: loadTS("Sheep/Sheep_Idle.png"),
     sheepGrass: loadTS("Sheep/Sheep_Grass.png"),
+    rubberDuck: loadTS("Props/Rubber duck.png"),
+    fires: [loadTS("Props/Fire_01.png"), loadTS("Props/Fire_02.png"), loadTS("Props/Fire_03.png")],
+    fx: {
+      dust1: loadTS("Props/Dust_01.png"),
+      dust2: loadTS("Props/Dust_02.png"),
+      exp1: loadTS("Props/Explosion_01.png"),
+      exp2: loadTS("Props/Explosion_02.png")
+    },
+    props: {
+      Gold_Resource: loadTS("Props/Gold_Resource.png"),
+      "Gold Stone 1": loadTS("Props/Gold Stone 1.png"),
+      "Gold Stone 2": loadTS("Props/Gold Stone 2.png"),
+      "Gold Stone 4": loadTS("Props/Gold Stone 4.png"),
+      "Wood Resource": loadTS("Props/Wood Resource.png"),
+      Tool_01: loadTS("Props/Tool_01.png"),
+      Tool_02: loadTS("Props/Tool_02.png"),
+      Tool_03: loadTS("Props/Tool_03.png"),
+      Tool_04: loadTS("Props/Tool_04.png")
+    },
     buildings: {
       House1: loadTS("Buildings/House1.png"),
       House2: loadTS("Buildings/House2.png"),
@@ -1698,8 +1774,17 @@
       Barracks: loadTS("Buildings/Barracks.png"),
       Archery: loadTS("Buildings/Archery.png"),
       Tower: loadTS("Buildings/Tower.png")
-    }
+    },
+    coloredBuildings: {}
   };
+  function getColoredBuildingImg(name, color = "blue") {
+    const c = (color || "blue").toLowerCase();
+    const key = `${c}/${name}`;
+    if (!tsImgs.coloredBuildings[key]) {
+      tsImgs.coloredBuildings[key] = loadTS(`Buildings/${c}/${name}.png`);
+    }
+    return tsImgs.coloredBuildings[key];
+  }
 
   function isTinySwordsReady() {
     return tsImgs.flat.complete && tsImgs.flat.naturalWidth > 0 &&
@@ -1733,33 +1818,24 @@
   function getTinySwordsPathTile(variant = 0, tr = "plaza") {
     const v = Math.abs(variant | 0) % 6;
     const isPlaza = tr === "plaza";
-    const key = `ts_path_${isPlaza ? "plaza" : "yard"}_${v}`;
+    const key = `ts_path_v2_${isPlaza ? "plaza" : "yard"}_${v}`;
     if (cache[key]) return cache[key];
     const c = document.createElement("canvas");
     c.width = TILE;
     c.height = TILE;
     const g = c.getContext("2d");
     g.imageSmoothingEnabled = false;
-    if (isPlaza && tsImgs.color1.complete && tsImgs.color1.naturalWidth > 0) {
-      // Stone cliff texture from Tiny Swords Tilemap_color1 as crisp stone courtyard paving
-      g.drawImage(tsImgs.color1, 384, 256, 64, 64, 0, 0, TILE, TILE);
-      g.fillStyle = "rgba(15, 23, 42, 0.20)";
-      g.fillRect(0, 0, TILE, TILE);
-      g.strokeStyle = "rgba(15, 23, 42, 0.42)";
-      g.lineWidth = 1;
-      g.strokeRect(0.5, 0.5, TILE - 1, TILE - 1);
-      g.beginPath();
-      g.moveTo(0, 16.5); g.lineTo(TILE, 16.5);
-      g.moveTo(16.5, 0); g.lineTo(16.5, 16);
-      g.moveTo(8.5, 16); g.lineTo(8.5, TILE);
-      g.moveTo(24.5, 16); g.lineTo(24.5, TILE);
-      g.stroke();
-      g.fillStyle = v % 2 === 0 ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.06)";
-      g.fillRect(2, 2, 12, 12);
-    } else if (tsImgs.flat.complete && tsImgs.flat.naturalWidth > 0) {
+    if (tsImgs.flat.complete && tsImgs.flat.naturalWidth > 0) {
+      // Seamless flat center tile from Tilemap_Flat (384,64,64,64) — zero cliff/step borders
       g.drawImage(tsImgs.flat, 384, 64, 64, 64, 0, 0, TILE, TILE);
-      if (v % 3 === 0) {
-        g.fillStyle = "rgba(120, 80, 40, 0.08)";
+      if (isPlaza) {
+        // Subtle cool-stone tint for Plaza paving without dark step edges
+        g.fillStyle = "rgba(71, 85, 105, 0.34)";
+        g.fillRect(0, 0, TILE, TILE);
+        g.fillStyle = v % 2 === 0 ? "rgba(255, 255, 255, 0.045)" : "rgba(15, 23, 42, 0.05)";
+        g.fillRect((v * 5) % 20, (v * 9) % 20, 8, 6);
+      } else if (v % 3 === 0) {
+        g.fillStyle = "rgba(120, 80, 40, 0.07)";
         g.fillRect((v * 9) % 22, (v * 5) % 22, 4, 2);
       }
     } else {
@@ -1877,8 +1953,9 @@
     ctx.restore();
   }
 
-  function drawTinySwordsBuilding(ctx, name, x, y, targetW = 78) {
-    const img = tsImgs.buildings[name];
+  function drawTinySwordsBuilding(ctx, name, x, y, targetW = 78, color = "blue") {
+    const cImg = getColoredBuildingImg(name, color);
+    const img = (cImg && cImg.complete && cImg.naturalWidth > 0) ? cImg : tsImgs.buildings[name];
     if (!img || !img.complete || img.naturalWidth === 0) {
       drawHouse(ctx, x, y, name === "House2");
       return;
@@ -1890,6 +1967,53 @@
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(img, Math.round(x - dw / 2), Math.round(y - dh * 0.86), dw, dh);
+    ctx.restore();
+  }
+
+  function drawTinySwordsStump(ctx, x, y, kind = 0) {
+    const idx = Math.abs(kind | 0) % tsImgs.stumps.length;
+    const img = tsImgs.stumps[idx];
+    if (!img || !img.complete || img.naturalWidth === 0) {
+      drawStump(ctx, x, y);
+      return;
+    }
+    const scale = 0.28;
+    const dw = Math.round(img.naturalWidth * scale);
+    const dh = Math.round(img.naturalHeight * scale);
+    if (window.RenderFX) window.RenderFX.drawSoftShadow(ctx, x, y + 2, 10, 4, 0.32, 2, 1);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, Math.round(x - dw / 2), Math.round(y - dh * 0.82), dw, dh);
+    ctx.restore();
+  }
+
+  function drawTinySwordsProp(ctx, name, x, y, size = 32) {
+    const img = tsImgs.props[name];
+    if (!img || !img.complete || img.naturalWidth === 0) return;
+    const dw = size;
+    const dh = Math.round((img.naturalHeight / img.naturalWidth) * size);
+    if (window.RenderFX) window.RenderFX.drawSoftShadow(ctx, x, y + 2, dw * 0.36, 4, 0.30, 2, 1);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, Math.round(x - dw / 2), Math.round(y - dh * 0.78), dw, dh);
+    ctx.restore();
+  }
+
+  function drawTinySwordsFire(ctx, x, y, timeSec = 0, variant = 0) {
+    const img = tsImgs.fires[Math.abs(variant | 0) % tsImgs.fires.length];
+    if (!img || !img.complete || img.naturalWidth === 0) {
+      drawCampfire(ctx, x, y, timeSec);
+      return;
+    }
+    const fw = 64;
+    const fh = 64;
+    const frames = Math.max(1, Math.floor(img.naturalWidth / fw));
+    const frame = Math.floor(Math.max(0, timeSec) * 11) % frames;
+    const dw = 42;
+    const dh = 42;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, frame * fw, 0, fw, fh, Math.round(x - dw / 2), Math.round(y - dh * 0.76), dw, dh);
     ctx.restore();
   }
 
@@ -1932,7 +2056,7 @@
     drawTinySwordsBush(ctx, x + 22, y + 20, variant + 2, timeSec, 0.85);
   }
 
-  function drawTinySwordsPond(ctx, x, y, w, h, timeSec = 0) {
+  function drawTinySwordsPond(ctx, x, y, w, h, timeSec = 0, showDuck = true) {
     if (!tsImgs.waterBg.complete || tsImgs.waterBg.naturalWidth === 0) {
       drawWater(ctx, x, y, w, h, timeSec);
       return;
@@ -1974,9 +2098,31 @@
         ctx.drawImage(rImg, frame * fw, 0, fw, 64, Math.round(wr.rx - wr.sz / 2), Math.round(wr.ry - wr.sz / 2), wr.sz, wr.sz);
       }
     }
+    if (showDuck && tsImgs.rubberDuck && tsImgs.rubberDuck.complete && tsImgs.rubberDuck.naturalWidth > 0) {
+      const fw = 32;
+      const frames = Math.max(1, Math.floor(tsImgs.rubberDuck.naturalWidth / fw));
+      const frame = Math.floor(Math.max(0, timeSec) * 5) % frames;
+      const bob = Math.sin(timeSec * 2.6) * 1.5;
+      const dx = Math.round(x + w * 0.45);
+      const dy = Math.round(y + h * 0.46 + bob);
+      ctx.drawImage(tsImgs.rubberDuck, frame * fw, 0, fw, 32, dx - 12, dy - 12, 24, 24);
+    }
     ctx.restore();
     drawTinySwordsRock(ctx, x + 12, y + 6, 0);
     drawTinySwordsRock(ctx, x + w - 10, y + h - 4, 2);
+  }
+
+  function drawTinySwordsFx(ctx, kind, x, y, progress = 0, size = 44) {
+    const img = tsImgs.fx[kind];
+    if (!img || !img.complete || img.naturalWidth === 0) return false;
+    const fw = img.naturalHeight; // square frames (64 for Dust, 192 for Explosion)
+    const frames = Math.max(1, Math.floor(img.naturalWidth / fw));
+    const frame = Math.min(frames - 1, Math.max(0, Math.floor(progress * frames)));
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, frame * fw, 0, fw, fw, Math.round(x - size / 2), Math.round(y - size / 2), size, size);
+    ctx.restore();
+    return true;
   }
 
   window.TileMap = {
@@ -1991,9 +2137,13 @@
     drawTinySwordsBushCluster,
     drawTinySwordsRock,
     drawTinySwordsBuilding,
+    drawTinySwordsStump,
+    drawTinySwordsProp,
+    drawTinySwordsFire,
     drawTinySwordsSheep,
     drawTinySwordsVillageCluster,
     drawTinySwordsPond,
+    drawTinySwordsFx,
     getGrassTile,
     getCobbleTile,
     getDirtTile,
