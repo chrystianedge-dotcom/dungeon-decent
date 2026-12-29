@@ -1813,18 +1813,19 @@
     { x: 1156, y: 344, w: 88, h: 68 }
   ];
 
-  function moveWithTownCollision(ent, dx, dy, radius = 12) {
-    const canStand = (nx, ny) => {
-      if (nx < 26 || nx > TOWN_W - 26 || ny < 32 || ny > TOWN_H - 26) return false;
-      for (const b of TOWN_SOLIDS) {
-        if (nx + radius > b.x && nx - radius < b.x + b.w && ny + radius > b.y && ny - radius < b.y + b.h) {
-          return false;
-        }
+  function canStandTown(nx, ny, radius = 12) {
+    if (nx < 26 || nx > TOWN_W - 26 || ny < 32 || ny > TOWN_H - 26) return false;
+    for (const b of TOWN_SOLIDS) {
+      if (nx + radius > b.x && nx - radius < b.x + b.w && ny + radius > b.y && ny - radius < b.y + b.h) {
+        return false;
       }
-      return true;
-    };
-    if (dx !== 0 && canStand(ent.x + dx, ent.y)) ent.x += dx;
-    if (dy !== 0 && canStand(ent.x, ent.y + dy)) ent.y += dy;
+    }
+    return true;
+  }
+
+  function moveWithTownCollision(ent, dx, dy, radius = 12) {
+    if (dx !== 0 && canStandTown(ent.x + dx, ent.y, radius)) ent.x += dx;
+    if (dy !== 0 && canStandTown(ent.x, ent.y + dy, radius)) ent.y += dy;
   }
 
   function updateActiveDungeonRoom(d, p) {
@@ -2124,13 +2125,36 @@
       useMpPotion();
     }
 
+    const steerClear = (desiredVx, desiredVy, checkFn) => {
+      const spd = Math.hypot(desiredVx, desiredVy);
+      if (spd < 1) { p.vx = 0; p.vy = 0; return; }
+      const baseAng = Math.atan2(desiredVy, desiredVx);
+      const probeDist = 16;
+      if (checkFn(p.x + Math.cos(baseAng) * probeDist, p.y + Math.sin(baseAng) * probeDist)) {
+        p.vx = desiredVx;
+        p.vy = desiredVy;
+        return;
+      }
+      const offsets = [0.45, -0.45, 0.9, -0.9, 1.35, -1.35, 1.75, -1.75];
+      for (const off of offsets) {
+        const a = baseAng + off;
+        if (checkFn(p.x + Math.cos(a) * probeDist, p.y + Math.sin(a) * probeDist)) {
+          p.vx = Math.cos(a) * spd;
+          p.vy = Math.sin(a) * spd;
+          return;
+        }
+      }
+      p.vx = desiredVx;
+      p.vy = desiredVy;
+    };
+
     if (state.area === "town") {
       const walkTo = (tx, ty) => {
         const dx = tx - p.x, dy = ty - p.y;
         const dist = Math.hypot(dx, dy);
         if (dist > 14) {
-          p.vx = (dx / dist) * getPlayerSpeed();
-          p.vy = (dy / dist) * getPlayerSpeed();
+          const spd = getPlayerSpeed();
+          steerClear((dx / dist) * spd, (dy / dist) * spd, (nx, ny) => canStandTown(nx, ny, 12));
           return false;
         }
         p.vx = 0; p.vy = 0;
@@ -2139,18 +2163,30 @@
 
       const routeTownTo = (targetRoom) => {
         const targets = {
-          train: { x: 240, y: 515 },
+          train: { x: 240, y: 495 },
           market: { x: 605, y: 195 },
-          forge: { x: 1200, y: 515 },
-          plaza: { x: 720, y: 530 }
+          forge: { x: 1200, y: 495 },
+          plaza: { x: 720, y: 495 }
         };
         const t = targets[targetRoom] || targets.plaza;
         if (Math.hypot(t.x - p.x, t.y - p.y) <= 28) return true;
-        // If crossing between north (market) and west/east (train/forge), route via plaza center (720, 510)
-        const inNorth = p.y < 320;
+        // Route safely along open town avenues:
+        // - Horizontal road at y ~ 495 connects Train (240) <-> Plaza (720) <-> Forge (1200)
+        // - Vertical avenue at x ~ 720 connects Plaza (495) <-> Market (195)
+        const inNorth = p.y < 370;
         const wantNorth = targetRoom === "market";
-        if ((inNorth && !wantNorth && Math.abs(p.x - 720) > 65) || (!inNorth && wantNorth && Math.abs(p.x - 720) > 90)) {
-          walkTo(720, 510);
+        if (inNorth && !wantNorth) {
+          if (Math.abs(p.x - 720) > 28) { walkTo(720, p.y); return false; }
+          walkTo(720, 495);
+          return false;
+        }
+        if (!inNorth && wantNorth) {
+          if (Math.abs(p.x - 720) > 36) { walkTo(720, 495); return false; }
+          if (p.y > 240) { walkTo(720, 195); return false; }
+        }
+        // Avoid cutting diagonally across the expanded pond (x: 812..1014, y: 556..688) when heading to Forge/Train
+        if (!wantNorth && p.y > 535 && (targetRoom === "forge" || targetRoom === "train")) {
+          walkTo(p.x, 495);
           return false;
         }
         return walkTo(t.x, t.y);
@@ -2324,8 +2360,7 @@
       const dist = Math.hypot(dx, dy);
       if (dist > 14) {
         const spd = getPlayerSpeed();
-        p.vx = (dx / dist) * spd;
-        p.vy = (dy / dist) * spd;
+        steerClear((dx / dist) * spd, (dy / dist) * spd, (nx, ny) => isDungeonWalkable(d, nx, ny, 10));
         return;
       }
     }
@@ -2361,12 +2396,10 @@
       } else {
         const preferredRange = p.cls === "warrior" ? 50 : 175;
         if (dist > preferredRange) {
-          p.vx = (dx / dist) * spd;
-          p.vy = (dy / dist) * spd;
+          steerClear((dx / dist) * spd, (dy / dist) * spd, (nx, ny) => isDungeonWalkable(d, nx, ny, 10));
         } else if (p.cls !== "warrior" && dist < 85) {
-          // Kite backwards
-          p.vx = -(dx / dist) * spd * 0.8;
-          p.vy = -(dy / dist) * spd * 0.8;
+          // Kite backwards (slide along walls instead of getting pinned)
+          steerClear(-(dx / dist) * spd * 0.8, -(dy / dist) * spd * 0.8, (nx, ny) => isDungeonWalkable(d, nx, ny, 10));
         } else {
           p.vx = 0; p.vy = 0;
         }
@@ -2394,8 +2427,8 @@
       const dy = room.stairs.y - p.y;
       const dist = Math.hypot(dx, dy);
       if (dist > 16) {
-        p.vx = (dx / dist) * getPlayerSpeed();
-        p.vy = (dy / dist) * getPlayerSpeed();
+        const spd = getPlayerSpeed();
+        steerClear((dx / dist) * spd, (dy / dist) * spd, (nx, ny) => isDungeonWalkable(d, nx, ny, 10));
       }
       return;
     }
@@ -2406,8 +2439,8 @@
       const dy = room.chest.y - p.y;
       const dist = Math.hypot(dx, dy);
       if (dist > 28) {
-        p.vx = (dx / dist) * getPlayerSpeed();
-        p.vy = (dy / dist) * getPlayerSpeed();
+        const spd = getPlayerSpeed();
+        steerClear((dx / dist) * spd, (dy / dist) * spd, (nx, ny) => isDungeonWalkable(d, nx, ny, 10));
       } else {
         if (room.type === "treasure") openTreasureChest(room);
         else openBossChest(room);
@@ -2435,7 +2468,7 @@
       return;
     }
 
-    // Navigate to next room via BFS waypoints in world coordinates (room center -> corridor center -> next room center)
+    // Navigate to next room via BFS waypoints in world coordinates (align to corridor axis -> walk straight along corridor)
     const nextDir = findNextRoomDirection();
     if (nextDir) {
       const dirOffsets = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
@@ -2443,9 +2476,11 @@
       const nextRoom = d.rooms.get(`${room.gx + ox},${room.gy + oy}`);
       const ncx = nextRoom ? (nextRoom.wx + d.roomW / 2) : (rcx + ox * (d.roomW + (d.corridorLen || 96)));
       const ncy = nextRoom ? (nextRoom.wy + d.roomH / 2) : (rcy + oy * (d.roomH + (d.corridorLen || 96)));
-      const aligned = (nextDir === "n" || nextDir === "s") ? (Math.abs(p.x - rcx) <= 18) : (Math.abs(p.y - rcy) <= 18);
-      const tx = aligned ? ncx : rcx;
-      const ty = aligned ? ncy : rcy;
+      const isVert = nextDir === "n" || nextDir === "s";
+      // Once aligned within 22px of the corridor axis, lock target onto the corridor axis (rcx, ncy) or (ncx, rcy)
+      const aligned = isVert ? (Math.abs(p.x - rcx) <= 22) : (Math.abs(p.y - rcy) <= 22);
+      const tx = aligned ? (isVert ? rcx : ncx) : rcx;
+      const ty = aligned ? (isVert ? ncy : rcy) : rcy;
       let dx = tx - p.x;
       let dy = ty - p.y;
       const dist = Math.hypot(dx, dy);
@@ -2464,14 +2499,14 @@
             dy = (dy / dist) + perpY * side * (1.2 + push);
             const nd = Math.hypot(dx, dy) || 1;
             const spd = getPlayerSpeed();
-            p.vx = (dx / nd) * spd;
-            p.vy = (dy / nd) * spd;
+            steerClear((dx / nd) * spd, (dy / nd) * spd, (nx, ny) => isDungeonWalkable(d, nx, ny, 10));
             return;
           }
         }
         const spd = getPlayerSpeed();
-        p.vx = (dx / dist) * spd;
-        p.vy = (dy / dist) * spd;
+        steerClear((dx / dist) * spd, (dy / dist) * spd, (nx, ny) => isDungeonWalkable(d, nx, ny, 10));
+      } else {
+        p.vx = 0; p.vy = 0;
       }
     } else {
       p.vx = 0; p.vy = 0;
