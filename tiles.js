@@ -1688,6 +1688,9 @@
     trees: [loadTS("Trees/Tree1.png"), loadTS("Trees/Tree2.png"), loadTS("Trees/Tree3.png"), loadTS("Trees/Tree4.png")],
     bushes: [loadTS("Bushes/Bushe1.png"), loadTS("Bushes/Bushe2.png"), loadTS("Bushes/Bushe3.png"), loadTS("Bushes/Bushe4.png")],
     rocks: [loadTS("Rocks/Rock1.png"), loadTS("Rocks/Rock2.png"), loadTS("Rocks/Rock3.png"), loadTS("Rocks/Rock4.png")],
+    waterRocks: [loadTS("WaterRocks/Water Rocks_01.png"), loadTS("WaterRocks/Water Rocks_02.png"), loadTS("WaterRocks/Water Rocks_03.png"), loadTS("WaterRocks/Water Rocks_04.png")],
+    sheepIdle: loadTS("Sheep/Sheep_Idle.png"),
+    sheepGrass: loadTS("Sheep/Sheep_Grass.png"),
     buildings: {
       House1: loadTS("Buildings/House1.png"),
       House2: loadTS("Buildings/House2.png"),
@@ -1815,7 +1818,7 @@
     }
   }
 
-  function drawTinySwordsBush(ctx, x, y, kind = 0, timeSec = 0) {
+  function drawTinySwordsBush(ctx, x, y, kind = 0, timeSec = 0, scaleOverride = 1.0) {
     const idx = Math.abs(kind | 0) % tsImgs.bushes.length;
     const img = tsImgs.bushes[idx];
     if (!img || !img.complete || img.naturalWidth === 0) {
@@ -1826,12 +1829,38 @@
     const fh = 128;
     const frames = Math.max(1, Math.floor(img.naturalWidth / fw));
     const frame = Math.floor(Math.max(0, timeSec) * 4 + idx) % frames;
-    const dw = 40;
-    const dh = 40;
+    const dw = Math.round(40 * scaleOverride);
+    const dh = Math.round(40 * scaleOverride);
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(img, frame * fw, 0, fw, fh, Math.round(x - dw / 2), Math.round(y - dh * 0.72), dw, dh);
     ctx.restore();
+  }
+
+  function drawTinySwordsBushCluster(ctx, x, y, variant = 0, timeSec = 0) {
+    const clusters = [
+      // Variant 0: golden-green back bush + leafy front-right + small front-left (matches reference)
+      [
+        { dx: -4, dy: -6, kind: 1, s: 1.05 },
+        { dx: -14, dy: 4, kind: 0, s: 0.82 },
+        { dx: 10, dy: 6, kind: 2, s: 1.02 }
+      ],
+      // Variant 1: leafy cluster
+      [
+        { dx: -8, dy: -5, kind: 3, s: 0.96 },
+        { dx: 10, dy: -2, kind: 0, s: 0.88 },
+        { dx: 2, dy: 6, kind: 1, s: 0.94 }
+      ],
+      // Variant 2: compact twin bushes
+      [
+        { dx: -9, dy: -3, kind: 2, s: 0.92 },
+        { dx: 8, dy: 3, kind: 3, s: 0.86 }
+      ]
+    ];
+    const items = clusters[Math.abs(variant | 0) % clusters.length].slice().sort((a, b) => a.dy - b.dy);
+    for (const b of items) {
+      drawTinySwordsBush(ctx, x + b.dx, y + b.dy, b.kind, timeSec + b.dx * 0.04, b.s);
+    }
   }
 
   function drawTinySwordsRock(ctx, x, y, kind = 0) {
@@ -1864,6 +1893,45 @@
     ctx.restore();
   }
 
+  function drawTinySwordsSheep(ctx, x, y, timeSec = 0, flipX = false, grazing = true) {
+    const img = grazing ? tsImgs.sheepGrass : tsImgs.sheepIdle;
+    if (!img || !img.complete || img.naturalWidth === 0) return;
+    const fw = 128;
+    const fh = 128;
+    const frames = Math.max(1, Math.floor(img.naturalWidth / fw));
+    const frame = Math.floor(Math.max(0, timeSec) * 6 + x * 0.1) % frames;
+    const dw = 34;
+    const dh = 34;
+    if (window.RenderFX) window.RenderFX.drawSoftShadow(ctx, x, y + 2, 10, 4, 0.30, 2, 1);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(Math.round(x), Math.round(y));
+    if (flipX) ctx.scale(-1, 1);
+    ctx.drawImage(img, frame * fw, 0, fw, fh, Math.round(-dw / 2), Math.round(-dh * 0.72), dw, dh);
+    ctx.restore();
+  }
+
+  function drawTinySwordsVillageCluster(ctx, x, y, variant = 0, timeSec = 0) {
+    const layouts = [
+      // Variant 0: staggered 3-house hamlet (House1 + House2 + House3 like reference)
+      [
+        { name: "House2", dx: -34, dy: -10, w: 62 },
+        { name: "House3", dx: 26, dy: -4, w: 60 },
+        { name: "House1", dx: 0, dy: 14, w: 64 }
+      ],
+      // Variant 1: twin cottages
+      [
+        { name: "House1", dx: -24, dy: -4, w: 62 },
+        { name: "House3", dx: 24, dy: 6, w: 62 }
+      ]
+    ];
+    const items = layouts[Math.abs(variant | 0) % layouts.length].slice().sort((a, b) => a.dy - b.dy);
+    for (const h of items) {
+      drawTinySwordsBuilding(ctx, h.name, x + h.dx, y + h.dy, h.w);
+    }
+    drawTinySwordsBush(ctx, x + 22, y + 20, variant + 2, timeSec, 0.85);
+  }
+
   function drawTinySwordsPond(ctx, x, y, w, h, timeSec = 0) {
     if (!tsImgs.waterBg.complete || tsImgs.waterBg.naturalWidth === 0) {
       drawWater(ctx, x, y, w, h, timeSec);
@@ -1891,6 +1959,21 @@
       ctx.globalAlpha = 0.42;
       ctx.drawImage(tsImgs.waterFoam, frame * fw, 0, fw, 192, Math.round(x - 10), Math.round(y - 10), Math.round(w + 20), Math.round(h + 20));
     }
+    ctx.globalAlpha = 1;
+    const wRocks = [
+      { idx: 0, rx: x + w * 0.28, ry: y + h * 0.42, sz: 34 },
+      { idx: 2, rx: x + w * 0.66, ry: y + h * 0.62, sz: 36 },
+      { idx: 3, rx: x + w * 0.72, ry: y + h * 0.28, sz: 28 }
+    ];
+    for (const wr of wRocks) {
+      const rImg = tsImgs.waterRocks[wr.idx];
+      if (rImg && rImg.complete && rImg.naturalWidth > 0) {
+        const fw = 64;
+        const frames = Math.max(1, Math.floor(rImg.naturalWidth / fw));
+        const frame = Math.floor(Math.max(0, timeSec) * 6 + wr.idx * 3) % frames;
+        ctx.drawImage(rImg, frame * fw, 0, fw, 64, Math.round(wr.rx - wr.sz / 2), Math.round(wr.ry - wr.sz / 2), wr.sz, wr.sz);
+      }
+    }
     ctx.restore();
     drawTinySwordsRock(ctx, x + 12, y + 6, 0);
     drawTinySwordsRock(ctx, x + w - 10, y + h - 4, 2);
@@ -1905,8 +1988,11 @@
     drawTinySwordsTree,
     drawTinySwordsTreeCluster,
     drawTinySwordsBush,
+    drawTinySwordsBushCluster,
     drawTinySwordsRock,
     drawTinySwordsBuilding,
+    drawTinySwordsSheep,
+    drawTinySwordsVillageCluster,
     drawTinySwordsPond,
     getGrassTile,
     getCobbleTile,
