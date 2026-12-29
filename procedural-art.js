@@ -373,6 +373,58 @@
     ctx.restore();
   }
 
+  // ========== Rarity & Element Gear Palette System (Cached) ==========
+  const _gearPalCache = new Map();
+  const ELEM_ACCENTS = {
+    fire: "#f97316",
+    water: "#38bdf8",
+    earth: "#a3e635",
+    air: "#e9d5ff"
+  };
+  const RARITY_RAMPS = {
+    common:   { outline: "#0f172a", shadow: "#475569", base: "#64748b", hi: "#94a3b8" },
+    uncommon: { outline: "#052e16", shadow: "#166534", base: "#22c55e", hi: "#86efac" },
+    rare:     { outline: "#0f172a", shadow: "#1d4ed8", base: "#3b82f6", hi: "#bfdbfe" },
+    epic:     { outline: "#1e1b4b", shadow: "#581c87", base: "#9333ea", hi: "#e9d5ff" },
+    unique:   { outline: "#090d16", shadow: "#334155", base: "#1e293b", hi: "#fbbf24" }
+  };
+
+  function getGearPalette(item, fallbackPalette) {
+    if (!item) return fallbackPalette;
+    const rar = item.rarity || "common";
+    const broken = typeof item.dur === "number" && item.dur === 0;
+    const gems = Array.isArray(item.gems) ? item.gems.filter(Boolean) : [];
+    const el = item.nativeElement || gems[0] || "";
+    const key = `${item.id || "x"}|${rar}|${broken ? 1 : 0}|${el}`;
+    if (_gearPalCache.has(key)) return _gearPalCache.get(key);
+
+    const ramp = RARITY_RAMPS[rar] || fallbackPalette || RARITY_RAMPS.common;
+    const out = broken
+      ? { outline: "#181c24", shadow: "#383e4a", base: "#525a68", hi: "#7c8596", accent: null, broken: true, rarity: rar }
+      : {
+          outline: ramp.outline,
+          shadow: ramp.shadow,
+          base: ramp.base,
+          hi: ramp.hi,
+          accent: ELEM_ACCENTS[el] || null,
+          broken: false,
+          rarity: rar
+        };
+    if (_gearPalCache.size > 128) _gearPalCache.clear();
+    _gearPalCache.set(key, out);
+    return out;
+  }
+
+  function drawCrackMark(g, x, y) {
+    g.strokeStyle = "#090d16";
+    g.lineWidth = 0.9;
+    g.beginPath();
+    g.moveTo(x - 1.5, y - 2);
+    g.lineTo(x + 0.5, y);
+    g.lineTo(x - 0.5, y + 2);
+    g.stroke();
+  }
+
   // ========== Procedural Organic Articulated Hero (3 Classes) ==========
   function drawPoly(g, pts, fill, stroke = null, lw = 1) {
     g.beginPath();
@@ -383,10 +435,28 @@
     if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(); }
   }
 
-  function paintHeroFrame(g, ox, oy, cls, anim, timeSec) {
+  function paintHeroFrame(g, ox, oy, cls, anim, timeSec, gear = null) {
     const isWalk = anim === "walk";
     const isAtk = anim === "attack1" || anim === "attack2";
     const isBlock = anim === "block";
+
+    // Resolve equipped slots (with safe fallbacks when gear is omitted)
+    const hasGearObj = !!(gear && typeof gear === "object");
+    const eqHelm = hasGearObj ? gear.helmet : { rarity: "common" };
+    const eqArmor = hasGearObj ? gear.armor : null;
+    const eqLegs = hasGearObj ? gear.legs : null;
+    const eqBoots = hasGearObj ? gear.boots : null;
+    const eqGloves = hasGearObj ? gear.gloves : null;
+    const eqShield = hasGearObj ? gear.shield : { rarity: "common" };
+    const eqWeapon = hasGearObj ? (gear[cls] || gear.weapon) : null;
+
+    const pHelm = eqHelm ? getGearPalette(eqHelm, RARITY_RAMPS.common) : null;
+    const pArmor = getGearPalette(eqArmor, cls === "warrior" ? RARITY_RAMPS.common : cls === "archer" ? { outline: "#052e16", shadow: "#14532d", base: "#15803d", hi: "#4ade80", rarity: "common" } : { outline: "#1e1b4b", shadow: "#3b0764", base: "#4c1d95", hi: "#c084fc", rarity: "common" });
+    const pLegs = getGearPalette(eqLegs, { outline: "#0f172a", shadow: "#1e293b", base: cls === "mage" ? "#312e81" : "#1e293b", hi: "#475569", rarity: "common" });
+    const pBoots = getGearPalette(eqBoots, { outline: "#1e120a", shadow: "#451a03", base: cls === "warrior" ? "#64748b" : "#78350f", hi: "#b45309", rarity: "common" });
+    const pGloves = getGearPalette(eqGloves, { outline: "#0f172a", shadow: "#475569", base: "#94a3b8", hi: "#cbd5e1", rarity: "common" });
+    const pShield = getGearPalette(eqShield, { outline: "#0f172a", shadow: "#1e3a8a", base: "#1e3a8a", hi: "#cbd5e1", rarity: "common" });
+    const pWeapon = getGearPalette(eqWeapon, { outline: "#0f172a", shadow: "#64748b", base: "#e2e8f0", hi: "#38bdf8", rarity: "common" });
 
     // Smooth breathing (head lags slightly behind torso) & walk stride
     const breathTorso = (!isWalk && !isAtk) ? Math.sin(timeSec * 4.2) * 1.1 : 0;
@@ -431,42 +501,39 @@
     }
 
     if (cls === "warrior") {
-      // Crimson billowing scarf/cape
-      g.fillStyle = "#991b1b";
+      g.fillStyle = pArmor.rarity === "unique" ? "#7f1d1d" : "#991b1b";
       g.beginPath();
       g.moveTo(cx - 3, cy - 19);
       g.quadraticCurveTo(cx - 10 - speedStretch * 0.6, cy - 16 + wave1, cx - 13 - speedStretch, cy - 8 + wave2);
       g.quadraticCurveTo(cx - 8 - speedStretch * 0.4, cy - 5 + wave1, cx - 2, cy - 10);
       g.closePath();
       g.fill();
-      g.strokeStyle = "#f87171";
+      g.strokeStyle = pArmor.rarity === "unique" ? "#fbbf24" : "#f87171";
       g.lineWidth = 1;
       g.beginPath();
       g.moveTo(cx - 3, cy - 19);
       g.quadraticCurveTo(cx - 10 - speedStretch * 0.6, cy - 16 + wave1, cx - 13 - speedStretch, cy - 8 + wave2);
       g.stroke();
     } else if (cls === "archer") {
-      // Asymmetric forest-green ranger cloak
-      g.fillStyle = "#14532d";
+      g.fillStyle = pArmor.shadow;
       g.beginPath();
       g.moveTo(cx - 3, cy - 19);
       g.quadraticCurveTo(cx - 11 - speedStretch * 0.7, cy - 13 + wave1, cx - 11 - speedStretch, cy - 3 + wave2);
       g.quadraticCurveTo(cx - 6, cy - 4 + wave1 * 0.5, cx - 2, cy - 9);
       g.closePath();
       g.fill();
-      g.strokeStyle = "#4ade80";
+      g.strokeStyle = pArmor.hi;
       g.lineWidth = 0.9;
       g.stroke();
     } else {
-      // Flowing royal violet/indigo arcane mantle
-      g.fillStyle = "#3b0764";
+      g.fillStyle = pArmor.shadow;
       g.beginPath();
       g.moveTo(cx - 3, cy - 20 + tallOff);
       g.quadraticCurveTo(cx - 12 - speedStretch * 0.6, cy - 12 + wave1, cx - 12 - speedStretch, cy - 1 + wave2);
       g.quadraticCurveTo(cx - 5, cy - 1, cx - 1, cy - 8);
       g.closePath();
       g.fill();
-      g.strokeStyle = "#c084fc";
+      g.strokeStyle = pArmor.hi;
       g.lineWidth = 1;
       g.stroke();
     }
@@ -477,102 +544,125 @@
     const lx2 = cx + 4.0 - stride * 3.4;
     const ly2 = oy - legLiftR;
 
-    g.strokeStyle = cls === "mage" ? "#312e81" : "#1e293b";
+    g.strokeStyle = pLegs.base;
     g.lineWidth = 3.2;
     g.lineCap = "round";
     g.beginPath(); g.moveTo(cx - 3.0, cy - 8); g.quadraticCurveTo(cx - 3.8 + stride * 1.5, oy - 4, lx1, ly1 - 1.5); g.stroke();
     g.beginPath(); g.moveTo(cx + 2.8, cy - 8); g.quadraticCurveTo(cx + 3.2 - stride * 1.5, oy - 4, lx2, ly2 - 1.5); g.stroke();
-    // Tapered boots
-    g.fillStyle = cls === "warrior" ? "#64748b" : "#78350f";
+    if (pLegs.accent) {
+      g.fillStyle = pLegs.accent;
+      g.fillRect(Math.round(lx1), Math.round(oy - 5), 1, 2);
+      g.fillRect(Math.round(lx2), Math.round(oy - 5), 1, 2);
+    }
+    if (pLegs.broken) drawCrackMark(g, lx2, oy - 4);
+
+    // Tapered boots (+ cuffed/buckled detail on rare/epic/unique)
+    g.fillStyle = pBoots.base;
     g.beginPath(); g.ellipse(lx1 + 0.8, ly1 - 1, 2.7, 1.6, 0, 0, Math.PI * 2); g.fill();
     g.beginPath(); g.ellipse(lx2 + 0.8, ly2 - 1, 2.7, 1.6, 0, 0, Math.PI * 2); g.fill();
+    if (pBoots.rarity === "rare" || pBoots.rarity === "epic" || pBoots.rarity === "unique") {
+      g.fillStyle = pBoots.hi;
+      g.fillRect(Math.round(lx1 - 1), Math.round(ly1 - 3), 3, 1.5);
+      g.fillRect(Math.round(lx2 - 1), Math.round(ly2 - 3), 3, 1.5);
+    }
+    if (pBoots.accent) {
+      g.fillStyle = pBoots.accent;
+      g.fillRect(Math.round(lx2 + 1), Math.round(ly2 - 2), 1.5, 1.5);
+    }
+    if (pBoots.broken) drawCrackMark(g, lx1, ly1 - 1);
 
-    // 3. Tapered Heroic Torso & Angled Pauldrons (wider shoulders, narrow waist)
+    // 3. Tapered Heroic Torso & Angled Pauldrons
     if (cls === "warrior") {
-      // Broad shoulders -> narrow tapered waist breastplate + gold waist trim
-      drawPoly(g, [[cx - 7.2, cy - 19], [cx + 7.2, cy - 19], [cx + 3.3, cy - 8], [cx - 3.3, cy - 8]], "#475569", "#0f172a", 1);
-      drawPoly(g, [[cx - 5.5, cy - 18], [cx + 5.5, cy - 18], [cx + 2.6, cy - 12], [cx - 2.6, cy - 12]], "#94a3b8");
-      // Gold belt & crimson scarf collar
-      g.fillStyle = "#d97706";
+      drawPoly(g, [[cx - 7.2, cy - 19], [cx + 7.2, cy - 19], [cx + 3.3, cy - 8], [cx - 3.3, cy - 8]], pArmor.shadow, pArmor.outline, 1);
+      drawPoly(g, [[cx - 5.5, cy - 18], [cx + 5.5, cy - 18], [cx + 2.6, cy - 12], [cx - 2.6, cy - 12]], pArmor.base);
+      g.fillStyle = pArmor.rarity === "unique" ? "#fbbf24" : "#d97706";
       g.fillRect(Math.round(cx - 3.5), Math.round(cy - 10), 7, 2);
       g.fillStyle = "#dc2626";
       g.beginPath(); g.ellipse(cx, cy - 19, 5.5, 2.2, 0, 0, Math.PI * 2); g.fill();
-      // Angled shoulder pauldrons + 1px rim-light
-      drawPoly(g, [[cx - 9, cy - 16], [cx - 5, cy - 21], [cx - 3, cy - 16]], "#cbd5e1", "#1e293b", 0.9);
-      drawPoly(g, [[cx + 3, cy - 16], [cx + 5, cy - 21], [cx + 9.5, cy - 16]], "#cbd5e1", "#1e293b", 0.9);
-      g.strokeStyle = "#f8fafc"; g.lineWidth = 1;
+      if (pArmor.rarity === "unique") {
+        g.fillStyle = "#fbbf24";
+        g.fillRect(Math.round(cx - 1), Math.round(cy - 20), 2, 2); // cape clasp brooch
+      }
+      drawPoly(g, [[cx - 9, cy - 16], [cx - 5, cy - 21], [cx - 3, cy - 16]], pArmor.hi, pArmor.outline, 0.9);
+      drawPoly(g, [[cx + 3, cy - 16], [cx + 5, cy - 21], [cx + 9.5, cy - 16]], pArmor.hi, pArmor.outline, 0.9);
+      g.strokeStyle = pArmor.rarity === "unique" ? "#fde047" : "#f8fafc"; g.lineWidth = 1;
       g.beginPath(); g.moveTo(cx + 5, cy - 21); g.lineTo(cx + 9.5, cy - 16); g.stroke();
     } else if (cls === "archer") {
-      // Quiver on back
       drawPoly(g, [[cx - 7.5, cy - 22], [cx - 4.5, cy - 21], [cx - 5.5, cy - 12], [cx - 8.5, cy - 13]], "#78350f", "#0f172a", 0.8);
       g.fillStyle = "#fde047";
       g.fillRect(Math.round(cx - 8), Math.round(cy - 24), 1, 2);
       g.fillRect(Math.round(cx - 6), Math.round(cy - 23), 1, 2);
-      // Tapered forest-green tunic + leather chest strap
-      drawPoly(g, [[cx - 5.5, cy - 19], [cx + 5.5, cy - 19], [cx + 3.6, cy - 8], [cx - 3.6, cy - 8]], "#15803d", "#052e16", 1);
+      drawPoly(g, [[cx - 5.5, cy - 19], [cx + 5.5, cy - 19], [cx + 3.6, cy - 8], [cx - 3.6, cy - 8]], pArmor.base, pArmor.outline, 1);
       g.strokeStyle = "#92400e"; g.lineWidth = 1.6;
       g.beginPath(); g.moveTo(cx - 4.5, cy - 18); g.lineTo(cx + 3.5, cy - 10); g.stroke();
-      g.fillStyle = "#78350f";
+      g.fillStyle = pArmor.rarity === "unique" ? "#fbbf24" : "#78350f";
       g.fillRect(Math.round(cx - 4), Math.round(cy - 10), 8, 2);
-      // Leaf-shaped shoulder wraps + rim-light
-      g.fillStyle = "#22c55e";
+      g.fillStyle = pArmor.hi;
       g.beginPath(); g.ellipse(cx + 5.5, cy - 17.5, 3, 2, -0.35, 0, Math.PI * 2); g.fill();
       g.beginPath(); g.ellipse(cx - 5.5, cy - 17.5, 3, 2, 0.35, 0, Math.PI * 2); g.fill();
     } else {
-      // Taller flared purple-indigo arcane robe with gold/cyan trim
-      drawPoly(g, [[cx - 5.5, cy - 20 + tallOff], [cx + 5.5, cy - 20 + tallOff], [cx + 6.5, cy - 4], [cx - 6.5, cy - 4]], "#4c1d95", "#1e1b4b", 1);
-      drawPoly(g, [[cx - 1.5, cy - 18 + tallOff], [cx + 1.5, cy - 18 + tallOff], [cx + 2.5, cy - 5], [cx - 2.5, cy - 5]], "#7c3aed");
-      g.fillStyle = "#fbbf24";
+      drawPoly(g, [[cx - 5.5, cy - 20 + tallOff], [cx + 5.5, cy - 20 + tallOff], [cx + 6.5, cy - 4], [cx - 6.5, cy - 4]], pArmor.base, pArmor.outline, 1);
+      drawPoly(g, [[cx - 1.5, cy - 18 + tallOff], [cx + 1.5, cy - 18 + tallOff], [cx + 2.5, cy - 5], [cx - 2.5, cy - 5]], pArmor.hi);
+      g.fillStyle = pArmor.rarity === "unique" ? "#fde047" : "#fbbf24";
       g.fillRect(Math.round(cx - 4), Math.round(cy - 12 + tallOff), 8, 2);
-      // Arcane collar & rim-light
-      g.strokeStyle = "#e9d5ff"; g.lineWidth = 1;
+      g.strokeStyle = pArmor.hi; g.lineWidth = 1;
       g.beginPath(); g.moveTo(cx + 5.5, cy - 20 + tallOff); g.lineTo(cx + 6.5, cy - 6); g.stroke();
     }
+    if (pArmor.accent) {
+      g.fillStyle = pArmor.accent;
+      g.fillRect(Math.round(cx - 1), Math.round(cy - 16 + tallOff), 2, 2);
+    }
+    if (pArmor.broken) drawCrackMark(g, cx, cy - 14 + tallOff);
 
-    // 4. Organic Head, Helm / Hood / Hat + Glowing Eyes in Shadow
-    if (cls === "warrior") {
-      // Curved knight helm with crest/horns & dark visor
-      g.fillStyle = "#64748b";
+    // 4. Head / Helmet (Uncovered head+hair when helmet is unequipped!)
+    if (!pHelm) {
+      // Uncovered head & hair
+      const my = hy + tallOff;
+      g.fillStyle = "#f5cba7";
+      g.beginPath(); g.arc(cx, my - 23, 4.6, 0, Math.PI * 2); g.fill();
+      g.fillStyle = cls === "warrior" ? "#451a03" : cls === "archer" ? "#92400e" : "#cbd5e1";
+      g.beginPath(); g.arc(cx, my - 24.5, 4.8, Math.PI, 0); g.fill();
+      g.fillStyle = "#0f172a";
+      g.fillRect(Math.round(cx + 1), Math.round(my - 23), 1.5, 1.5);
+      g.fillRect(Math.round(cx + 3.2), Math.round(my - 23), 1.3, 1.5);
+    } else if (cls === "warrior") {
+      g.fillStyle = pHelm.base;
       g.beginPath();
       g.arc(cx, hy - 24, 5.8, Math.PI, 0);
       g.lineTo(cx + 5.2, hy - 19);
       g.lineTo(cx - 5.2, hy - 19);
       g.closePath();
       g.fill();
-      g.strokeStyle = "#0f172a"; g.lineWidth = 0.9; g.stroke();
-      // Curved steel horns
-      g.strokeStyle = "#e2e8f0"; g.lineWidth = 1.8;
-      g.beginPath(); g.moveTo(cx - 4, hy - 27); g.quadraticCurveTo(cx - 8, hy - 31, cx - 6, hy - 34); g.stroke();
-      g.beginPath(); g.moveTo(cx + 4, hy - 27); g.quadraticCurveTo(cx + 8, hy - 31, cx + 6, hy - 34); g.stroke();
-      // Dark visor + 2 crisp pulsing glowing cyan-white eyes
+      g.strokeStyle = pHelm.outline; g.lineWidth = 0.9; g.stroke();
+      // Larger horns/crest for Unique helm
+      const hornLen = pHelm.rarity === "unique" ? 3 : 0;
+      g.strokeStyle = pHelm.hi; g.lineWidth = pHelm.rarity === "unique" ? 2.1 : 1.7;
+      g.beginPath(); g.moveTo(cx - 4, hy - 27); g.quadraticCurveTo(cx - 8 - hornLen * 0.5, hy - 31 - hornLen, cx - 6 - hornLen * 0.3, hy - 34 - hornLen); g.stroke();
+      g.beginPath(); g.moveTo(cx + 4, hy - 27); g.quadraticCurveTo(cx + 8 + hornLen * 0.5, hy - 31 - hornLen, cx + 6 + hornLen * 0.3, hy - 34 - hornLen); g.stroke();
       drawPoly(g, [[cx - 2.5, hy - 25], [cx + 5, hy - 25], [cx + 4.2, hy - 21], [cx - 2.5, hy - 21]], "#090d16");
-      g.fillStyle = `rgba(224, 242, 254, ${eyePulse})`;
+      g.fillStyle = pHelm.accent || `rgba(224, 242, 254, ${eyePulse})`;
       g.fillRect(Math.round(cx), Math.round(hy - 24), 2, 2);
       g.fillRect(Math.round(cx + 3), Math.round(hy - 24), 2, 2);
-      // 1px Rim-light along helm crown
-      g.strokeStyle = "#f8fafc"; g.lineWidth = 1;
+      g.strokeStyle = pHelm.hi; g.lineWidth = 1;
       g.beginPath(); g.arc(cx, hy - 24, 5.4, -Math.PI * 0.45, 0); g.stroke();
     } else if (cls === "archer") {
-      // Pointed ranger hood with curved overhang
-      g.fillStyle = "#166534";
+      g.fillStyle = pHelm.base;
       g.beginPath();
       g.moveTo(cx - 7.5, hy - 24);
-      g.quadraticCurveTo(cx - 1, hy - 32, cx + 6, hy - 25);
+      g.quadraticCurveTo(cx - 1, hy - 32 - (pHelm.rarity === "unique" ? 2 : 0), cx + 6, hy - 25);
       g.quadraticCurveTo(cx + 5, hy - 19, cx - 5, hy - 19);
       g.closePath();
       g.fill();
-      g.strokeStyle = "#4ade80"; g.lineWidth = 1;
+      g.strokeStyle = pHelm.hi; g.lineWidth = 1;
       g.beginPath(); g.moveTo(cx - 1, hy - 29); g.quadraticCurveTo(cx + 4, hy - 27, cx + 6, hy - 25); g.stroke();
-      // Shadowed face & glowing emerald eyes
       g.fillStyle = "#090d16";
       g.beginPath(); g.ellipse(cx + 1.5, hy - 22.5, 3.6, 2.5, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = `rgba(74, 222, 128, ${eyePulse})`;
+      g.fillStyle = pHelm.accent || `rgba(74, 222, 128, ${eyePulse})`;
       g.fillRect(Math.round(cx + 1), Math.round(hy - 23), 1.8, 1.5);
       g.fillRect(Math.round(cx + 3.5), Math.round(hy - 23), 1.5, 1.5);
     } else {
-      // Tall pointed arcane hood/hat with curved tip + shadowed face
       const my = hy + tallOff;
-      g.fillStyle = "#4c1d95";
+      g.fillStyle = pHelm.base;
       g.beginPath();
       g.moveTo(cx - 8, my - 25);
       g.quadraticCurveTo(cx, my - 27.5, cx + 8, my - 25);
@@ -580,85 +670,97 @@
       g.fill();
       g.beginPath();
       g.moveTo(cx - 5, my - 25.5);
-      g.quadraticCurveTo(cx - 3, my - 35, cx - 6, my - 37);
+      g.quadraticCurveTo(cx - 3, my - 35 - (pHelm.rarity === "unique" ? 2 : 0), cx - 6, my - 37 - (pHelm.rarity === "unique" ? 2 : 0));
       g.quadraticCurveTo(cx + 2, my - 34, cx + 5, my - 25.5);
       g.closePath();
       g.fill();
-      g.strokeStyle = "#fbbf24"; g.lineWidth = 1;
+      g.strokeStyle = pHelm.hi; g.lineWidth = 1;
       g.beginPath(); g.moveTo(cx - 4.5, my - 26); g.lineTo(cx + 4.5, my - 26); g.stroke();
-      // Dark hood shadow & glowing cyan eyes
       g.fillStyle = "#070912";
       g.beginPath(); g.ellipse(cx + 1, my - 22, 4, 2.8, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = `rgba(56, 189, 248, ${eyePulse})`;
+      g.fillStyle = pHelm.accent || `rgba(56, 189, 248, ${eyePulse})`;
       g.fillRect(Math.round(cx + 0.5), Math.round(my - 22.5), 1.8, 1.5);
       g.fillRect(Math.round(cx + 3.2), Math.round(my - 22.5), 1.5, 1.5);
     }
+    if (pHelm && pHelm.broken) drawCrackMark(g, cx + 2, hy - 26 + tallOff);
 
-    // 5. Dynamic Weapons & Offhand Gear
+    // 5. Gloves / Gauntlets + Dynamic Weapons & Offhand Shield
     const handX = cx + 6 + (isAtk ? 2.5 : 0);
     const handY = cy - 13 + (isAtk ? -1.5 : 0);
-    if (cls === "warrior") {
-      // Beveled kite shield lowered/offset so crimson cape stays clearly visible behind
-      const shX = isBlock ? cx + 4 : cx - 9.5;
-      const shY = cy - 11.5;
-      drawPoly(g, [[shX - 3, shY - 4], [shX + 3, shY - 4], [shX + 3, shY + 2], [shX, shY + 6], [shX - 3, shY + 2]], "#1e3a8a", "#cbd5e1", 1);
-      g.fillStyle = "#f59e0b";
-      g.fillRect(Math.round(shX - 1), Math.round(shY - 2), 2, 4);
+    // Front gauntlet/glove
+    g.fillStyle = pGloves.base;
+    g.fillRect(Math.round(handX - 1.5), Math.round(handY - 1.5), 3.5, 3.5);
+    if (pGloves.accent) {
+      g.fillStyle = pGloves.accent;
+      g.fillRect(Math.round(handX - 1), Math.round(handY - 1), 1.5, 1.5);
+    }
 
-      // Luminous broadsword held outward & angled away from face/visor in idle & walk
+    if (cls === "warrior") {
+      if (eqShield) {
+        const shX = isBlock ? cx + 4 : cx - 9.5;
+        const shY = cy - 11.5;
+        drawPoly(g, [[shX - 3, shY - 4], [shX + 3, shY - 4], [shX + 3, shY + 2], [shX, shY + 6], [shX - 3, shY + 2]], pShield.base, pShield.hi, pShield.rarity === "unique" ? 1.3 : 1);
+        g.fillStyle = pShield.accent || (pShield.rarity === "unique" ? "#fbbf24" : "#f59e0b");
+        g.fillRect(Math.round(shX - 1), Math.round(shY - 2), 2, 4);
+        if (pShield.broken) drawCrackMark(g, shX, shY);
+      }
+
       const swAng = isAtk ? (-0.75 + atkPhase * 2.4) : 0.52;
       g.save();
       g.translate(handX + 2.2, handY);
       g.rotate(swAng);
       g.fillStyle = "#78350f"; g.fillRect(-1, -1, 3, 4);
-      g.fillStyle = "#fbbf24"; g.fillRect(-3, -2, 7, 2); // crossguard
-      drawPoly(g, [[-1.5, -2], [-1, -15], [0.5, -18], [2, -15], [1.5, -2]], "#e2e8f0", "#38bdf8", 0.9);
+      g.fillStyle = pWeapon.rarity === "unique" ? "#fbbf24" : pWeapon.hi; g.fillRect(-3, -2, 7, 2);
+      const bladeW = pWeapon.rarity === "unique" || pWeapon.rarity === "epic" ? 2.2 : 1.5;
+      drawPoly(g, [[-bladeW, -2], [-1.1, -15], [0.5, -18], [2.1, -15], [bladeW, -2]], pWeapon.base, pWeapon.accent || pWeapon.hi, 1.0);
+      if (pWeapon.broken) drawCrackMark(g, 0.5, -10);
       g.restore();
     } else if (cls === "archer") {
-      // Curved tensioned bow + bowstring + glowing arrow
       const pull = isAtk ? Math.sin(atkPhase * Math.PI) * 3.5 : 0;
-      g.strokeStyle = "#b45309"; g.lineWidth = 2;
+      g.strokeStyle = pWeapon.rarity === "common" ? "#b45309" : pWeapon.base;
+      g.lineWidth = pWeapon.rarity === "unique" ? 2.4 : 2.0;
       g.beginPath();
       g.moveTo(handX - 1, handY - 9);
       g.quadraticCurveTo(handX + 6, handY, handX - 1, handY + 9);
       g.stroke();
-      g.strokeStyle = "#e2e8f0"; g.lineWidth = 0.8;
+      g.strokeStyle = pWeapon.accent || "#e2e8f0"; g.lineWidth = 0.9;
       g.beginPath();
       g.moveTo(handX - 1, handY - 9);
       g.lineTo(handX - 1.5 - pull, handY);
       g.lineTo(handX - 1, handY + 9);
       g.stroke();
       if (isAtk) {
-        g.strokeStyle = "#fde047"; g.lineWidth = 1.4;
+        g.strokeStyle = pWeapon.accent || "#fde047"; g.lineWidth = 1.4;
         g.beginPath(); g.moveTo(handX - 1.5 - pull, handY); g.lineTo(handX + 9, handY); g.stroke();
       }
+      if (pWeapon.broken) drawCrackMark(g, handX + 2, handY);
     } else {
-      // Arcane staff + floating glowing orb + 2 orbiting sparks
       const stAng = isAtk ? (-0.3 + Math.sin(atkPhase * Math.PI) * 0.85) : 0.12;
       g.save();
       g.translate(handX, handY);
       g.rotate(stAng);
-      g.strokeStyle = "#78350f"; g.lineWidth = 2;
+      g.strokeStyle = pWeapon.rarity === "unique" ? "#475569" : "#78350f"; g.lineWidth = 2;
       g.beginPath(); g.moveTo(0, 8); g.lineTo(0, -13); g.stroke();
-      g.strokeStyle = "#fbbf24"; g.lineWidth = 1.5;
+      g.strokeStyle = pWeapon.hi; g.lineWidth = 1.5;
       g.beginPath(); g.arc(0, -15, 2.5, 0, Math.PI); g.stroke();
       const orbY = -18 + Math.sin(timeSec * 6) * 1.3;
-      g.fillStyle = "#a855f7";
+      const orbCol = pWeapon.accent || (pWeapon.rarity === "unique" ? "#fbbf24" : pWeapon.base === "#64748b" ? "#a855f7" : pWeapon.base);
+      g.fillStyle = orbCol;
       g.beginPath(); g.arc(0, orbY, 3.2, 0, Math.PI * 2); g.fill();
       g.fillStyle = "#e0f2fe";
       g.beginPath(); g.arc(-0.5, orbY - 0.5, 1.5, 0, Math.PI * 2); g.fill();
-      // 2 orbiting arcane particles
       for (let oi = 0; oi < 2; oi++) {
         const oa = timeSec * 5 + oi * Math.PI;
-        g.fillStyle = oi === 0 ? "#38bdf8" : "#f0abfc";
+        g.fillStyle = pWeapon.accent || (oi === 0 ? "#38bdf8" : "#f0abfc");
         g.fillRect(Math.round(Math.cos(oa) * 5), Math.round(orbY + Math.sin(oa) * 3), 1.6, 1.6);
       }
+      if (pWeapon.broken) drawCrackMark(g, 0, -5);
       g.restore();
     }
     g.restore();
   }
 
-  function drawHero(ctx, cls, anim, timeSec, x, y, scale = 1.15, flipX = false, hitFlash = null, tiltRad = 0) {
+  function drawHero(ctx, cls, anim, timeSec, x, y, scale = 1.15, flipX = false, hitFlash = null, tiltRad = 0, gear = null) {
     const sc = (scale || 1.15) * 1.18;
     const isWalk = anim === "walk";
     const walkTilt = isWalk ? 0.08 + Math.sin(timeSec * 13) * 0.04 : 0;
@@ -670,7 +772,7 @@
       _flashCtx.clearRect(0, 0, 88, 88);
       _flashCtx.imageSmoothingEnabled = false;
       _flashCtx.globalCompositeOperation = "source-over";
-      paintHeroFrame(_flashCtx, 44, 72, cls, anim, timeSec);
+      paintHeroFrame(_flashCtx, 44, 72, cls, anim, timeSec, gear);
       _flashCtx.globalCompositeOperation = "source-in";
       _flashCtx.fillStyle = "#ffffff";
       _flashCtx.fillRect(0, 0, 88, 88);
@@ -687,7 +789,7 @@
     if (hitFlash === "hitflash") {
       ctx.drawImage(_flashCanvas, -44, -72);
     } else {
-      paintHeroFrame(ctx, 0, 0, cls, anim, timeSec);
+      paintHeroFrame(ctx, 0, 0, cls, anim, timeSec, gear);
     }
     ctx.restore();
   }

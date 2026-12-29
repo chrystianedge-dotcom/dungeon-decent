@@ -3439,7 +3439,7 @@
         ctx.save();
         ctx.globalAlpha = Math.max(0, (tr.life / tr.maxLife) * 0.34);
         if (useProcHero) {
-          window.ProceduralArt.drawHero(ctx, p.cls, tr.anim || "walk", simTime, tr.x, tr.y, 1.15, tr.flipX, null);
+          window.ProceduralArt.drawHero(ctx, p.cls, tr.anim || "walk", simTime, tr.x, tr.y, 1.15, tr.flipX, null, 0, p.equipped);
         } else {
           window.GameAssets.drawSprite(ctx, heroEntity, tr.anim || "walk", simTime, tr.x, tr.y, 1.15, tr.flipX, null);
         }
@@ -3468,7 +3468,7 @@
     const pTilt = p.hurtTimer > 0 ? Math.sin(simTime * 42) * 0.11 : 0;
     const pAnimClock = (p.anim === "attack1" || p.anim === "attack2") && typeof p.animClock === "number" ? p.animClock : simTime;
     if (useProcHero) {
-      window.ProceduralArt.drawHero(ctx, p.cls, p.anim, pAnimClock, p.x + pShakeX, p.y - walkBob, 1.15, p.flipX, pFlash, pTilt);
+      window.ProceduralArt.drawHero(ctx, p.cls, p.anim, pAnimClock, p.x + pShakeX, p.y - walkBob, 1.15, p.flipX, pFlash, pTilt, p.equipped);
     } else {
       window.GameAssets.drawSprite(ctx, heroEntity, p.anim, pAnimClock, p.x + pShakeX, p.y - walkBob, 1.15, p.flipX, pFlash, pTilt);
     }
