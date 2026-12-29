@@ -3432,17 +3432,22 @@
       ctx.restore();
     }
 
+    const useProcHero = !!(window.ProceduralArt && window.ProceduralArt.enabled);
     // Selective Dash & Heavy-Attack afterimage trail (automatically suppressed in Idle 2x/3x and Low quality)
     if (p.dashTrail && p.dashTrail.length > 0 && !(state.idleMode && state.idleSpeed > 1) && (!window.RenderFX || window.RenderFX.gfxQuality !== "low")) {
       for (const tr of p.dashTrail) {
         ctx.save();
         ctx.globalAlpha = Math.max(0, (tr.life / tr.maxLife) * 0.34);
-        window.GameAssets.drawSprite(ctx, heroEntity, tr.anim || "walk", simTime, tr.x, tr.y, 1.15, tr.flipX, null);
+        if (useProcHero) {
+          window.ProceduralArt.drawHero(ctx, p.cls, tr.anim || "walk", simTime, tr.x, tr.y, 1.15, tr.flipX, null);
+        } else {
+          window.GameAssets.drawSprite(ctx, heroEntity, tr.anim || "walk", simTime, tr.x, tr.y, 1.15, tr.flipX, null);
+        }
         ctx.restore();
       }
     }
 
-    // Grounded soft shadow + player sprite (OboroPixel Character Pack with 1-2 frame pure-white Hit-Flash & hurt wobble)
+    // Grounded soft shadow + player sprite (OboroPixel/PixelCrawler or 100% Procedural Art)
     const curMoveSpd = Math.hypot(p.vx, p.vy);
     const isMoving = curMoveSpd > 14;
     const walkBob = isMoving && p.dashTimer <= 0 ? Math.abs(Math.sin(simTime * 14)) * 1.4 : 0;
@@ -3462,11 +3467,15 @@
     const pShakeX = p.hurtTimer > 0 ? Math.sin(simTime * 55) * 2.2 : 0;
     const pTilt = p.hurtTimer > 0 ? Math.sin(simTime * 42) * 0.11 : 0;
     const pAnimClock = (p.anim === "attack1" || p.anim === "attack2") && typeof p.animClock === "number" ? p.animClock : simTime;
-    window.GameAssets.drawSprite(ctx, heroEntity, p.anim, pAnimClock, p.x + pShakeX, p.y - walkBob, 1.15, p.flipX, pFlash, pTilt);
+    if (useProcHero) {
+      window.ProceduralArt.drawHero(ctx, p.cls, p.anim, pAnimClock, p.x + pShakeX, p.y - walkBob, 1.15, p.flipX, pFlash, pTilt);
+    } else {
+      window.GameAssets.drawSprite(ctx, heroEntity, p.anim, pAnimClock, p.x + pShakeX, p.y - walkBob, 1.15, p.flipX, pFlash, pTilt);
+    }
 
-    // Draw equipped weapon in front hand for ALL 3 classes (with swing/aim animation) + offhand shield for Warrior
+    // Draw equipped weapon in front hand for ALL 3 classes (when using sprite sheets)
     const wep = p.equipped[p.cls];
-    if (wep && p.anim !== "death") {
+    if (!useProcHero && wep && p.anim !== "death") {
       const dir = p.flipX ? -1 : 1;
       const isAtk = p.anim === "attack1" || p.anim === "attack2";
       const atkProg = isAtk ? ((pAnimClock * 16) % 6) / 6 : 0;
@@ -3951,7 +3960,8 @@
   const _townFloorCache = new Map();
   function getTownFloorCanvas(tr, w, h) {
     const gfxKey = window.RenderFX ? window.RenderFX.gfxQuality : "high";
-    const key = `${tr}|${w}x${h}|${gfxKey}`;
+    const useProcPlaza = tr === "plaza" && !!(window.ProceduralArt && window.ProceduralArt.enabled);
+    const key = `${tr}|${w}x${h}|${gfxKey}|${useProcPlaza ? "proc" : "img"}`;
     if (_townFloorCache.has(key)) return _townFloorCache.get(key);
     const T = window.TileMap.TILE;
     const cols = Math.ceil(w / T);
@@ -4002,9 +4012,13 @@
         const py = gy * T;
         const v = Math.floor(window.TileMap.hash(gx, gy) * 6);
         if (grid[gy][gx]) {
-          octx.drawImage(tr === "plaza" ? window.TileMap.getCobbleTile(v) : window.TileMap.getDirtTile(v), px, py);
+          const tileC = useProcPlaza
+            ? window.ProceduralArt.getCobbleTile(v)
+            : (tr === "plaza" ? window.TileMap.getCobbleTile(v) : window.TileMap.getDirtTile(v));
+          octx.drawImage(tileC, px, py);
         } else {
-          octx.drawImage(window.TileMap.getGrassTile(v), px, py);
+          const grassC = useProcPlaza ? window.ProceduralArt.getGrassTile(v) : window.TileMap.getGrassTile(v);
+          octx.drawImage(grassC, px, py);
         }
       }
     }
@@ -4031,8 +4045,8 @@
       }
     }
 
-    // Only keep in cache once core tileset images have finished loading
-    if (window.GameAssets && window.GameAssets.isReady && window.GameAssets.isReady()) {
+    // Only keep in cache once core tileset images have finished loading (or immediately for procedural Plaza)
+    if (useProcPlaza || (window.GameAssets && window.GameAssets.isReady && window.GameAssets.isReady())) {
       if (_townFloorCache.size > 12) _townFloorCache.clear();
       _townFloorCache.set(key, off);
     }
@@ -4080,18 +4094,19 @@
     };
 
     if (tr === "plaza") {
+      const pArt = (window.ProceduralArt && window.ProceduralArt.enabled) ? window.ProceduralArt : window.TileMap;
       // Lower-right pond finished with a carved stone masonry border (no stacked crates!)
-      if (window.TileMap.drawStonePond) {
-        window.TileMap.drawStonePond(ctx, 384, 256, 114, 78, simTime);
+      if (pArt.drawStonePond) {
+        pArt.drawStonePond(ctx, 384, 256, 114, 78, simTime);
       } else {
         window.TileMap.drawWater(ctx, 384, 256, 114, 78, simTime);
       }
       window.TileMap.drawReeds(ctx, 492, 328, true);
 
       // Low carved stone perimeter walls with pillars framing the North exit (replaces wooden fences)
-      window.TileMap.drawStoneLowWall(ctx, 34, 6, 7, true, true);
-      window.TileMap.drawStoneLowWall(ctx, 310, 6, 7, true, true);
-      window.TileMap.drawStoneLowWall(ctx, 34, h - 26, 17, true, true);
+      pArt.drawStoneLowWall(ctx, 34, 6, 7, true, true);
+      pArt.drawStoneLowWall(ctx, 310, 6, 7, true, true);
+      pArt.drawStoneLowWall(ctx, 34, h - 26, 17, true, true);
 
       // North gate pillar lanterns
       window.TileMap.drawTorch(ctx, 224, 20, simTime);
@@ -4102,22 +4117,22 @@
       drawTownDoor(w - 22, h / 2 - 28, 22, 56, "Forja →", w - 56, h / 2, true);
 
       // Lush healthy corner trees (removed dead dry tree from lower-left!)
-      window.TileMap.drawTree(ctx, 64, 86, "green");
-      window.TileMap.drawTree(ctx, 476, 86, "autumn");
-      window.TileMap.drawTree(ctx, 62, 328, "green");
+      pArt.drawTree(ctx, 64, 86, "green");
+      pArt.drawTree(ctx, 476, 86, "autumn");
+      pArt.drawTree(ctx, 62, 328, "green");
 
       // Reimagined Lower-Left Civic Courtyard (replaces tent & ground campfire):
       // Small stone fountain + Adventurer Notice Board + 2 Wooden Benches
-      window.TileMap.drawNoticeBoard(ctx, 116, 246);
-      window.TileMap.drawPlazaFountain(ctx, 176, 286, simTime);
-      window.TileMap.drawWoodenBench(ctx, 122, 314);
-      window.TileMap.drawWoodenBench(ctx, 244, 294);
+      pArt.drawNoticeBoard(ctx, 116, 246);
+      pArt.drawPlazaFountain(ctx, 176, 286, simTime);
+      pArt.drawWoodenBench(ctx, 122, 314);
+      pArt.drawWoodenBench(ctx, 244, 294);
 
       // 4 Wrought-Iron Street Lampposts around the octagonal cobblestone plaza
-      window.TileMap.drawIronLampPost(ctx, 152, 124, simTime, lampGlowStrength);
-      window.TileMap.drawIronLampPost(ctx, 388, 124, simTime, lampGlowStrength);
-      window.TileMap.drawIronLampPost(ctx, 152, 268, simTime, lampGlowStrength);
-      window.TileMap.drawIronLampPost(ctx, 388, 268, simTime, lampGlowStrength);
+      pArt.drawIronLampPost(ctx, 152, 124, simTime, lampGlowStrength);
+      pArt.drawIronLampPost(ctx, 388, 124, simTime, lampGlowStrength);
+      pArt.drawIronLampPost(ctx, 152, 268, simTime, lampGlowStrength);
+      pArt.drawIronLampPost(ctx, 388, 268, simTime, lampGlowStrength);
 
       // Natural garden accents
       window.TileMap.drawBush(ctx, 94, 134, 0);
@@ -4126,8 +4141,8 @@
 
       // Circular Stone Dais with Subtle Glowing Runes beneath the Dungeon Portal
       const px = state.townPortal.x, py = state.townPortal.y;
-      if (window.TileMap.drawPortalRunePedestal) {
-        window.TileMap.drawPortalRunePedestal(ctx, px, py, simTime);
+      if (pArt.drawPortalRunePedestal) {
+        pArt.drawPortalRunePedestal(ctx, px, py, simTime);
       }
       if (!window.GameAssets.drawPortal(ctx, px, py, simTime)) {
         ctx.fillStyle = "#4b5563";
