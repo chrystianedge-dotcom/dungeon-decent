@@ -186,7 +186,7 @@
     mpPotions: 5,
     player: {
       x: 720,
-      y: 560,
+      y: 585,
       vx: 0,
       vy: 0,
       flipX: false,
@@ -1153,7 +1153,7 @@
     state.effects = [];
     if (window.PixelFX) window.PixelFX.clear();
     state.player.x = 720;
-    state.player.y = 560;
+    state.player.y = 585;
     _dungeonFloorCache.canvas = null;
     updateCamera(0, true);
     state.player.hp = state.player.maxHp;
@@ -4396,7 +4396,6 @@
 
     pArt.drawStoneLowWall(ctx, 476, 336, 6, true, true);
     pArt.drawStoneLowWall(ctx, 774, 336, 6, true, true);
-    pArt.drawStoneLowWall(ctx, 476, 678, 10, true, true);
     window.TileMap.drawTinySwordsBuilding(ctx, "Tower", 644, 358, 44, "blue");
     window.TileMap.drawTinySwordsBuilding(ctx, "Tower", 796, 358, 44, "blue");
     window.TileMap.drawTinySwordsBuilding(ctx, "House1", 494, 616, 58, "blue");

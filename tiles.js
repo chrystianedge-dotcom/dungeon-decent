@@ -2105,13 +2105,6 @@
         ctx.drawImage(tsImgs.waterBg, Math.round(px), Math.round(py), 32, 32);
       }
     }
-    if (tsImgs.waterFoam.complete && tsImgs.waterFoam.naturalWidth > 0) {
-      const fw = 192;
-      const frames = Math.max(1, Math.floor(tsImgs.waterFoam.naturalWidth / fw));
-      const frame = Math.floor(Math.max(0, timeSec) * 7) % frames;
-      ctx.globalAlpha = 0.42;
-      ctx.drawImage(tsImgs.waterFoam, frame * fw, 0, fw, 192, rx - 10, ry - 10, rw + 20, rh + 20);
-    }
     // Soft inner shoreline shadow
     ctx.globalAlpha = 1;
     tracePond(rx + 1, ry + 1, rw - 2, rh - 2, Math.max(4, rad - 1));
