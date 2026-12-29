@@ -1,12 +1,7 @@
-// Procedural Pixel-Art Prototype (Zero PNGs) for Hero (3 classes) & Town Plaza
-// Self-contained module controlled by window.ProceduralArt.enabled (persisted in localStorage)
+// Procedural Pixel-Art Prototype (Zero PNGs) for Hero Icons & Town Plaza
+// Permanently enabled for procedural Town Plaza tiles & props
 (function () {
-  const STORAGE_KEY = "dungeon_decent_proc_art";
-  let _enabled = true;
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === "0") _enabled = false;
-  } catch (_) {}
+  const _enabled = true;
 
   // Closed High-Contrast Stylized Pixel-Art Palette for Plaza
   // Muted/desaturated terrain so hero, portal, fountain & warm lights pop cleanly
@@ -1037,22 +1032,15 @@
     return url;
   }
 
-  function setEnabled(val) {
-    _enabled = !!val;
-    try {
-      localStorage.setItem(STORAGE_KEY, _enabled ? "1" : "0");
-    } catch (_) {}
-    if (window.game && window.game.markViewportDirty) {
-      window.game.markViewportDirty();
-    }
-    return _enabled;
+  function setEnabled() {
+    return true;
   }
 
   window.ProceduralArt = {
-    get enabled() { return _enabled; },
-    set enabled(v) { setEnabled(v); },
+    get enabled() { return true; },
+    set enabled(_) {},
     setEnabled,
-    toggle() { return setEnabled(!_enabled); },
+    toggle() { return true; },
     PALETTE: PAL,
     getGrassTile,
     getCobbleTile,

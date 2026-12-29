@@ -3432,7 +3432,8 @@
       ctx.restore();
     }
 
-    const useProcHero = !!(window.ProceduralArt && window.ProceduralArt.enabled);
+    // Keep ProceduralArt for map/plaza while always rendering Pixel Crawler hero sprites with dynamic gear recoloring
+    const useProcHero = false;
     // Selective Dash & Heavy-Attack afterimage trail (automatically suppressed in Idle 2x/3x and Low quality)
     if (p.dashTrail && p.dashTrail.length > 0 && !(state.idleMode && state.idleSpeed > 1) && (!window.RenderFX || window.RenderFX.gfxQuality !== "low")) {
       for (const tr of p.dashTrail) {
@@ -3975,7 +3976,7 @@
   const _townFloorCache = new Map();
   function getTownFloorCanvas(tr, w, h) {
     const gfxKey = window.RenderFX ? window.RenderFX.gfxQuality : "high";
-    const useProcPlaza = tr === "plaza" && !!(window.ProceduralArt && window.ProceduralArt.enabled);
+    const useProcPlaza = tr === "plaza" && !!window.ProceduralArt;
     const key = `${tr}|${w}x${h}|${gfxKey}|${useProcPlaza ? "proc" : "img"}`;
     if (_townFloorCache.has(key)) return _townFloorCache.get(key);
     const T = window.TileMap.TILE;
@@ -4109,7 +4110,7 @@
     };
 
     if (tr === "plaza") {
-      const pArt = (window.ProceduralArt && window.ProceduralArt.enabled) ? window.ProceduralArt : window.TileMap;
+      const pArt = window.ProceduralArt || window.TileMap;
       // Lower-right pond finished with a carved stone masonry border (no stacked crates!)
       if (pArt.drawStonePond) {
         pArt.drawStonePond(ctx, 384, 256, 114, 78, simTime);

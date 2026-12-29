@@ -1328,8 +1328,7 @@
                   <button id="btnMusic">Música: ON</button>
                   <button id="btnMute">Som: ON</button>
                   <button id="btnVisualFx" class="active">Gráficos: Alto</button>
-                  <button id="btnProcArt" class="active">Arte Procedural: ON</button>
-                  <button id="btnTacticalHud" class="active">Painéis Táticos HUD: ON</button>
+                  <button id="btnTacticalHud" class="active" style="grid-column:1 / -1;">Painéis Táticos HUD: ON</button>
                 </div>
               </div>
             </div>
@@ -1627,19 +1626,6 @@
             window.RenderFX.enabled = window.RenderFX.enabled === false;
           }
           syncVfxBtn();
-        };
-      }
-      const btnProcArtEl = document.getElementById("btnProcArt");
-      if (btnProcArtEl && window.ProceduralArt) {
-        const syncProcBtn = () => {
-          const on = !!window.ProceduralArt.enabled;
-          btnProcArtEl.textContent = on ? "Arte Procedural: ON" : "Arte Procedural: OFF";
-          btnProcArtEl.className = on ? "active" : "";
-        };
-        syncProcBtn();
-        btnProcArtEl.onclick = () => {
-          window.ProceduralArt.toggle();
-          syncProcBtn();
         };
       }
       const btnTacticalHudEl = document.getElementById("btnTacticalHud");
