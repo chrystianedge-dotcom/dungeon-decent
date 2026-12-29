@@ -1493,7 +1493,7 @@
           m._fireHits = 0;
           const expDmg = Math.max(4, Math.round(finalDmg * 0.45));
           addFloatText(m.x, m.y - 46, `COMBUSTÃO ${expDmg}!`, "#f97316");
-          spawnPixelFx("fire-explosion", m.x, m.y - 8, { fade: 0.55, light: 0.5 });
+          spawnPixelFx("fire-ring", m.x, m.y - 8, { fade: 0.55, light: 0.5 });
           for (const om of room.monsters) {
             if (!om.dead && Math.hypot(om.x - m.x, om.y - m.y) <= 78) {
               damageMonster(om, expDmg, skillKey, 0, true, false);

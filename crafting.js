@@ -445,7 +445,7 @@
       reqAttrKey: "str", reqAttrLabel: "FOR",
       enchant: { id: "crit", name: "Crítico", desc: "+12% Chance Crítico (1.75x)", stat: "crit", val: 0.12 },
       gold: CRAFT_GOLD_COST,
-      materials: { magma_core: 3, volcanic_ash: 2, solar_fragment: 2, runic_bone: 1, guardian_heart: 1 }
+      materials: { magma_core: 3, volcanic_ash: 2, solar_shard: 2, runic_bone: 1, guardian_heart: 1 }
     },
     {
       id: "elem_fire_armor",
@@ -461,7 +461,7 @@
       reqAttrKey: "con", reqAttrLabel: "CON",
       enchant: { id: "thorns", name: "Espinhoso", desc: "Reflete 5 de dano", stat: "thorns", val: 5 },
       gold: CRAFT_GOLD_COST,
-      materials: { volcanic_ash: 3, magma_core: 2, solar_fragment: 2, spectral_sap: 1, guardian_heart: 1 }
+      materials: { volcanic_ash: 3, magma_core: 2, solar_shard: 2, spectral_sap: 1, guardian_heart: 1 }
     },
     {
       id: "elem_fire_ring",
@@ -477,7 +477,7 @@
       reqAttrKey: "luck", reqAttrLabel: "SOR",
       enchant: { id: "crit", name: "Crítico", desc: "+12% Chance Crítico (1.75x)", stat: "crit", val: 0.12 },
       gold: CRAFT_GOLD_COST,
-      materials: { magma_core: 2, volcanic_ash: 2, solar_fragment: 2, ethereal_crystal: 2, guardian_heart: 1 }
+      materials: { magma_core: 2, volcanic_ash: 2, solar_shard: 2, ethereal_crystal: 2, guardian_heart: 1 }
     },
     {
       id: "elem_water_staff",
@@ -542,7 +542,7 @@
       reqAttrKey: "con", reqAttrLabel: "CON",
       enchant: { id: "thorns", name: "Espinhoso", desc: "Reflete 5 de dano", stat: "thorns", val: 5 },
       gold: CRAFT_GOLD_COST,
-      materials: { runic_bone: 3, corrosive_gland: 2, solar_fragment: 2, volcanic_ash: 1, guardian_heart: 1 }
+      materials: { runic_bone: 3, corrosive_gland: 2, solar_shard: 2, volcanic_ash: 1, guardian_heart: 1 }
     },
     {
       id: "elem_earth_legs",
@@ -558,7 +558,7 @@
       reqAttrKey: "con", reqAttrLabel: "CON",
       enchant: { id: "thorns", name: "Espinhoso", desc: "Reflete 5 de dano", stat: "thorns", val: 5 },
       gold: CRAFT_GOLD_COST,
-      materials: { runic_bone: 2, solar_fragment: 3, corrosive_gland: 2, eternal_ice: 1, guardian_heart: 1 }
+      materials: { runic_bone: 2, solar_shard: 3, corrosive_gland: 2, eternal_ice: 1, guardian_heart: 1 }
     },
     {
       id: "elem_earth_gloves",
@@ -574,7 +574,7 @@
       reqAttrKey: "str", reqAttrLabel: "FOR",
       enchant: { id: "crit", name: "Crítico", desc: "+12% Chance Crítico (1.75x)", stat: "crit", val: 0.12 },
       gold: CRAFT_GOLD_COST,
-      materials: { corrosive_gland: 3, runic_bone: 2, magma_core: 2, solar_fragment: 1, guardian_heart: 1 }
+      materials: { corrosive_gland: 3, runic_bone: 2, magma_core: 2, solar_shard: 1, guardian_heart: 1 }
     },
     {
       id: "elem_air_bow",
@@ -591,7 +591,7 @@
       reqAttrKey: "dex", reqAttrLabel: "DES",
       enchant: { id: "crit", name: "Crítico", desc: "+12% Chance Crítico (1.75x)", stat: "crit", val: 0.12 },
       gold: CRAFT_GOLD_COST,
-      materials: { spectral_sap: 3, ethereal_crystal: 2, eternal_ice: 2, solar_fragment: 1, guardian_heart: 1 }
+      materials: { spectral_sap: 3, ethereal_crystal: 2, eternal_ice: 2, solar_shard: 1, guardian_heart: 1 }
     },
     {
       id: "elem_air_boots",
@@ -623,7 +623,7 @@
       reqAttrKey: "dex", reqAttrLabel: "DES",
       enchant: { id: "greed", name: "Ganância", desc: "+25% Ouro nos drops", stat: "goldBonus", val: 0.25 },
       gold: CRAFT_GOLD_COST,
-      materials: { spectral_sap: 2, ethereal_crystal: 3, solar_fragment: 2, corrosive_gland: 1, guardian_heart: 1 }
+      materials: { spectral_sap: 2, ethereal_crystal: 3, solar_shard: 2, corrosive_gland: 1, guardian_heart: 1 }
     }
   ];
 
