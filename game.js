@@ -1781,10 +1781,10 @@
   }
 
   const TOWN_SOLIDS = [
-    // Plaza towers & pond
+    // Plaza towers & expanded pond (196x128)
     { x: 622, y: 310, w: 44, h: 48 },
     { x: 774, y: 310, w: 44, h: 48 },
-    { x: 836, y: 556, w: 122, h: 86 },
+    { x: 812, y: 556, w: 202, h: 132 },
     // Training buildings (Archery & Barracks)
     { x: 136, y: 332, w: 78, h: 64 },
     { x: 266, y: 332, w: 78, h: 64 },
@@ -2244,13 +2244,55 @@
 
     const d = state.dungeon;
     const room = d.rooms.get(d.currentKey);
-    if (room && room.type === "boss" && d.level % 10 === 0) {
+    if (!room) { p.vx = 0; p.vy = 0; return; }
+    if (room.type === "boss" && d.level % 10 === 0) {
       state.idleMode = false;
       state.lastNotice = `Chefe de Marco (Nv ${d.level}) exige controle manual!`;
       return;
     }
 
-    // Pick up drops first if room clear or close
+    // Unstuck detector: if trying to move but displaced < 4px for 0.6s, steer back to current room center
+    const rcx = room.wx + d.roomW / 2;
+    const rcy = room.wy + d.roomH / 2;
+    if (typeof p._idleLastX !== "number") {
+      p._idleLastX = p.x;
+      p._idleLastY = p.y;
+      p._idleStuckTimer = 0;
+      p._idleUnstuckTimer = 0;
+    }
+    if (p._idleUnstuckTimer > 0) {
+      p._idleUnstuckTimer -= dt;
+      const udx = rcx - p.x;
+      const udy = rcy - p.y;
+      const ud = Math.hypot(udx, udy);
+      if (ud > 10) {
+        const spd = getPlayerSpeed();
+        p.vx = (udx / ud) * spd;
+        p.vy = (udy / ud) * spd;
+        return;
+      }
+      p._idleUnstuckTimer = 0;
+    } else if (Math.hypot(p.vx, p.vy) > 10) {
+      if (Math.hypot(p.x - p._idleLastX, p.y - p._idleLastY) < 4) {
+        p._idleStuckTimer = (p._idleStuckTimer || 0) + dt;
+        if (p._idleStuckTimer >= 0.6) {
+          p._idleStuckTimer = 0;
+          p._idleUnstuckTimer = 0.55;
+          p._idleLastX = p.x;
+          p._idleLastY = p.y;
+        }
+      } else {
+        p._idleStuckTimer = 0;
+        p._idleLastX = p.x;
+        p._idleLastY = p.y;
+      }
+    } else {
+      p._idleStuckTimer = 0;
+      p._idleLastX = p.x;
+      p._idleLastY = p.y;
+    }
+
+    // Pick up drops in current room first
     if (room.drops.length > 0) {
       const drop = room.drops[0];
       const dx = drop.x - p.x;
@@ -2264,8 +2306,13 @@
       }
     }
 
-    // Combat
-    const target = findNearestTarget();
+    // Combat: only pursue target directly if in current room (or close with clear corridor line)
+    const rawTarget = findNearestTarget();
+    const targetInSameRoom = rawTarget && room.monsters && room.monsters.includes(rawTarget);
+    const targetCloseAndClear = rawTarget && Math.hypot(rawTarget.x - p.x, rawTarget.y - p.y) <= 180 &&
+      isDungeonWalkable(d, (p.x + rawTarget.x) * 0.5, (p.y + rawTarget.y) * 0.5, 4);
+    const target = (targetInSameRoom || targetCloseAndClear) ? rawTarget : null;
+
     if (target) {
       const spd = getPlayerSpeed();
       const dx = target.x - p.x;
@@ -2278,9 +2325,9 @@
         const coneAng = typeof coneBorrower.atkAngle === "number" ? coneBorrower.atkAngle : Math.atan2(p.y - coneBorrower.y, p.x - coneBorrower.x);
         const perpA = coneAng + Math.PI / 2;
         const perpB = coneAng - Math.PI / 2;
-        const probeA = { x: p.x + Math.cos(perpA) * 56, y: p.y + Math.sin(perpA) * 56 };
-        const probeB = { x: p.x + Math.cos(perpB) * 56, y: p.y + Math.sin(perpB) * 56 };
-        const scoreSide = (pt) => Math.min(pt.x - 42, ROOM_W - 42 - pt.x, pt.y - 42, ROOM_H - 42 - pt.y);
+        const probeA = { x: p.x + Math.cos(perpA) * 52, y: p.y + Math.sin(perpA) * 52 };
+        const probeB = { x: p.x + Math.cos(perpB) * 52, y: p.y + Math.sin(perpB) * 52 };
+        const scoreSide = (pt) => (isDungeonWalkable(d, pt.x, pt.y, 12) ? 1000 : -1000) - Math.hypot(pt.x - rcx, pt.y - rcy);
         const dodgeAng = scoreSide(probeA) >= scoreSide(probeB) ? perpA : perpB;
         p.vx = Math.cos(dodgeAng) * spd;
         p.vy = Math.sin(dodgeAng) * spd;
@@ -2364,28 +2411,17 @@
       return;
     }
 
-    // Navigate to next room via BFS through continuous corridors
+    // Navigate to next room via BFS waypoints in world coordinates (room center -> corridor center -> next room center)
     const nextDir = findNextRoomDirection();
-    if (nextDir && room) {
-      const rcx = room.wx + d.roomW / 2;
-      const rcy = room.wy + d.roomH / 2;
-      const cLen = d.corridorLen || 96;
-      let tx = rcx, ty = rcy;
-      if (nextDir === "n" || nextDir === "s") {
-        if (Math.abs(p.x - rcx) > 22) {
-          tx = rcx; ty = rcy;
-        } else {
-          tx = rcx;
-          ty = nextDir === "n" ? (room.wy - cLen - d.roomH * 0.4) : (room.wy + d.roomH + cLen + d.roomH * 0.4);
-        }
-      } else {
-        if (Math.abs(p.y - rcy) > 22) {
-          tx = rcx; ty = rcy;
-        } else {
-          tx = nextDir === "w" ? (room.wx - cLen - d.roomW * 0.4) : (room.wx + d.roomW + cLen + d.roomW * 0.4);
-          ty = rcy;
-        }
-      }
+    if (nextDir) {
+      const dirOffsets = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
+      const [ox, oy] = dirOffsets[nextDir];
+      const nextRoom = d.rooms.get(`${room.gx + ox},${room.gy + oy}`);
+      const ncx = nextRoom ? (nextRoom.wx + d.roomW / 2) : (rcx + ox * (d.roomW + (d.corridorLen || 96)));
+      const ncy = nextRoom ? (nextRoom.wy + d.roomH / 2) : (rcy + oy * (d.roomH + (d.corridorLen || 96)));
+      const aligned = (nextDir === "n" || nextDir === "s") ? (Math.abs(p.x - rcx) <= 18) : (Math.abs(p.y - rcy) <= 18);
+      const tx = aligned ? ncx : rcx;
+      const ty = aligned ? ncy : rcy;
       let dx = tx - p.x;
       let dy = ty - p.y;
       const dist = Math.hypot(dx, dy);
@@ -4229,14 +4265,16 @@
     ctx.drawImage(getTownFloorCanvas("world", w, h), 0, 0);
 
     // ===== ZONE 1: CENTRAL PLAZA =====
-    window.TileMap.drawTinySwordsPond(ctx, 836, 558, 118, 82, simTime, true);
-    window.TileMap.drawReeds(ctx, 948, 632, true);
+    window.TileMap.drawTinySwordsPond(ctx, 816, 560, 196, 128, simTime, true);
+    window.TileMap.drawReeds(ctx, 1004, 682, true);
+    window.TileMap.drawReeds(ctx, 824, 682, false);
 
     pArt.drawStoneLowWall(ctx, 476, 336, 6, true, true);
     pArt.drawStoneLowWall(ctx, 774, 336, 6, true, true);
-    pArt.drawStoneLowWall(ctx, 476, 678, 16, true, true);
+    pArt.drawStoneLowWall(ctx, 476, 678, 10, true, true);
     window.TileMap.drawTinySwordsBuilding(ctx, "Tower", 644, 358, 44, "blue");
     window.TileMap.drawTinySwordsBuilding(ctx, "Tower", 796, 358, 44, "blue");
+    window.TileMap.drawTinySwordsBuilding(ctx, "House1", 494, 616, 58, "blue");
     window.TileMap.drawTorch(ctx, 668, 352, simTime);
     window.TileMap.drawTorch(ctx, 772, 352, simTime);
 
@@ -4246,8 +4284,12 @@
     window.TileMap.drawTinySwordsStump(ctx, 884, 426, 2);
     window.TileMap.drawTinySwordsSheep(ctx, 578, 406, simTime, false, true);
     window.TileMap.drawTinySwordsSheep(ctx, 862, 408, simTime + 1.4, true, false);
+    window.TileMap.drawTinySwordsSheep(ctx, 542, 434, simTime + 0.7, false, true);
     window.TileMap.drawTinySwordsTreeCluster(ctx, 512, 650, 2, simTime);
     window.TileMap.drawTinySwordsStump(ctx, 558, 662, 1);
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 764, 738, 0, simTime);
+    window.TileMap.drawTinySwordsBushCluster(ctx, 796, 620, 1, simTime);
+    window.TileMap.drawTinySwordsRock(ctx, 982, 548, 2);
 
     pArt.drawNoticeBoard(ctx, 566, 566);
     pArt.drawPlazaFountain(ctx, 626, 606, simTime);
@@ -4257,11 +4299,11 @@
     pArt.drawIronLampPost(ctx, 602, 444, simTime, lampGlowStrength);
     pArt.drawIronLampPost(ctx, 838, 444, simTime, lampGlowStrength);
     pArt.drawIronLampPost(ctx, 602, 588, simTime, lampGlowStrength);
-    pArt.drawIronLampPost(ctx, 838, 588, simTime, lampGlowStrength);
+    pArt.drawIronLampPost(ctx, 780, 588, simTime, lampGlowStrength);
 
     window.TileMap.drawTinySwordsBushCluster(ctx, 548, 454, 0, simTime);
     window.TileMap.drawTinySwordsBushCluster(ctx, 884, 452, 1, simTime);
-    window.TileMap.drawTinySwordsBushCluster(ctx, 806, 642, 2, simTime);
+    window.TileMap.drawTinySwordsBushCluster(ctx, 680, 686, 2, simTime);
     window.TileMap.drawTinySwordsRock(ctx, 580, 446, 0);
     window.TileMap.drawTinySwordsRock(ctx, 862, 446, 1);
 
@@ -4327,11 +4369,14 @@
     // ===== ZONE 3: NORTH MARKET =====
     window.TileMap.drawTinySwordsBuilding(ctx, "House2", 605, 118, 74, "purple");
     window.TileMap.drawTinySwordsBuilding(ctx, "House3", 835, 118, 74, "yellow");
+    window.TileMap.drawTinySwordsBuilding(ctx, "House1", 494, 152, 58, "blue");
+    window.TileMap.drawTinySwordsBuilding(ctx, "House1", 946, 152, 58, "yellow");
     window.TileMap.drawTinySwordsProp(ctx, "Gold_Resource", 892, 134, 34);
     window.TileMap.drawTinySwordsProp(ctx, "Gold Stone 1", 548, 134, 34);
+    window.TileMap.drawTinySwordsProp(ctx, "Gold Stone 4", 904, 212, 32);
     window.TileMap.drawTinySwordsProp(ctx, "Wood Resource", 720, 116, 30);
-    window.TileMap.drawTinySwordsTreeCluster(ctx, 496, 108, 0, simTime);
-    window.TileMap.drawTinySwordsTreeCluster(ctx, 944, 108, 1, simTime);
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 496, 86, 0, simTime);
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 944, 86, 1, simTime);
     window.TileMap.drawTinySwordsTreeCluster(ctx, 496, 286, 1, simTime);
     window.TileMap.drawTinySwordsTreeCluster(ctx, 944, 286, 0, simTime);
     window.TileMap.drawTinySwordsBushCluster(ctx, 546, 168, 0, simTime);
@@ -4348,7 +4393,9 @@
 
     // ===== ZONE 4: EAST FORGE =====
     window.TileMap.drawTinySwordsBuilding(ctx, "Barracks", 1200, 412, 86, "black");
+    window.TileMap.drawTinySwordsBuilding(ctx, "Tower", 1320, 416, 46, "black");
     window.TileMap.drawTinySwordsProp(ctx, "Gold Stone 2", 1272, 438, 34);
+    window.TileMap.drawTinySwordsProp(ctx, "Gold Stone 4", 1110, 438, 32);
     window.TileMap.drawTinySwordsProp(ctx, "Tool_01", 1162, 518, 24);
     window.TileMap.drawTinySwordsProp(ctx, "Tool_02", 1236, 516, 24);
     window.TileMap.drawTinySwordsProp(ctx, "Tool_03", 1172, 542, 22);
@@ -4366,8 +4413,21 @@
     const nearForge = Math.hypot(state.player.x - 1200, state.player.y - 500) < 92;
     window.TileMap.drawCampfire(ctx, 1122, 518, simTime);
     window.TileMap.drawTinySwordsFire(ctx, 1122, 514, simTime, 0);
+    window.TileMap.drawTinySwordsFire(ctx, 1152, 486, simTime + 0.5, 2);
     window.TileMap.drawAnvil(ctx, 1200, 515, nearForge);
     drawCrispMapLabel("FORJA DO FERREIRO", 1200, 344, "#fef08a", "bold 14.5px 'Segoe UI', Tahoma, monospace");
+
+    // ===== OUTER TOWN LAWNS (Fill open grass north/south of side zones deterministically) =====
+    const outerGroves = [
+      [140, 160, 0], [320, 200, 1], [1120, 180, 2], [1300, 160, 0],
+      [160, 820, 1], [340, 840, 2], [620, 840, 0], [880, 830, 1], [1140, 820, 2], [1310, 840, 0]
+    ];
+    for (const [gx, gy, gv] of outerGroves) {
+      window.TileMap.drawTinySwordsTreeCluster(ctx, gx, gy, gv, simTime);
+      window.TileMap.drawTinySwordsBushCluster(ctx, gx + 48, gy + 24, gv + 1, simTime);
+      window.TileMap.drawTinySwordsStump(ctx, gx - 42, gy + 28, gv);
+      window.TileMap.drawTinySwordsRock(ctx, gx + 24, gy + 46, gv);
+    }
 
     // Draw all Town NPCs in world space + speech bubble for nearest
     let nearestNpc = null;

@@ -90,30 +90,52 @@
         death:  { src: `${OBORO_SLIME}_Death-Sheet.png`,   frames: 10, fps: 11, w: 96, h: 96, row: 0, scaleAdj: 1.58, pivotRatio: 0.60 }
       }
     },
-    orc:           makePixelCrawlerUnit(`${PC}Mobs/Orc Crew/Orc - Warrior`, 96, 80, 6, 1.24, 5),
-    skeleton:      makePixelCrawlerUnit(`${PC}Mobs/Skeleton Crew/Skeleton - Rogue`, 64, 64, 6, 1.16, 3),
-    skeleton_mage: makePixelCrawlerUnit(`${PC}Mobs/Skeleton Crew/Skeleton - Mage`, 64, 64, 6, 1.18, 2),
+    // Dungeon Mobs unified on Tiny Swords (Free Pack)
+    orc: makeTinySwordsHero({
+      idle:    { src: `${TS}units/red/Warrior/Warrior_Idle.png`,    frames: 8, fps: 9,  w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.714 },
+      walk:    { src: `${TS}units/red/Warrior/Warrior_Run.png`,     frames: 6, fps: 12, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.714 },
+      attack:  { src: `${TS}units/red/Warrior/Warrior_Attack1.png`, frames: 4, fps: 14, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.714 },
+      attack2: { src: `${TS}units/red/Warrior/Warrior_Attack2.png`, frames: 4, fps: 14, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.714 },
+      hurt:    { src: `${TS}units/red/Warrior/Warrior_Idle.png`,    frames: 8, fps: 12, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.714 },
+      death:   { src: `${TS}Dead.png`,                              frames: 7, fps: 9,  w: 128, h: 128, row: 0, scaleAdj: 0.56, pivotRatio: 0.664 }
+    }),
+    skeleton: makeTinySwordsHero({
+      idle:    { src: `${TS}units/black/Archer/Archer_Idle.png`,  frames: 6, fps: 8,  w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.708 },
+      walk:    { src: `${TS}units/black/Archer/Archer_Run.png`,   frames: 4, fps: 11, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.708 },
+      attack:  { src: `${TS}units/black/Archer/Archer_Shoot.png`, frames: 8, fps: 20, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.708 },
+      hurt:    { src: `${TS}units/black/Archer/Archer_Idle.png`,  frames: 6, fps: 12, w: 192, h: 192, row: 0, scaleAdj: 0.38, pivotRatio: 0.708 },
+      death:   { src: `${TS}Dead.png`,                            frames: 7, fps: 9,  w: 128, h: 128, row: 0, scaleAdj: 0.56, pivotRatio: 0.664 }
+    }),
+    skeleton_mage: makeTinySwordsHero({
+      idle:    { src: `${TS}units/purple/Monk/Idle.png`, frames: 6,  fps: 8,  w: 192, h: 192, row: 0, scaleAdj: 0.46, pivotRatio: 0.698 },
+      walk:    { src: `${TS}units/purple/Monk/Run.png`,  frames: 4,  fps: 11, w: 192, h: 192, row: 0, scaleAdj: 0.46, pivotRatio: 0.698 },
+      attack:  { src: `${TS}units/purple/Monk/Heal.png`, frames: 11, fps: 22, w: 192, h: 192, row: 0, scaleAdj: 0.46, pivotRatio: 0.698 },
+      hurt:    { src: `${TS}units/purple/Monk/Idle.png`, frames: 6,  fps: 12, w: 192, h: 192, row: 0, scaleAdj: 0.46, pivotRatio: 0.698 },
+      death:   { src: `${TS}Dead.png`,                   frames: 7,  fps: 9,  w: 128, h: 128, row: 0, scaleAdj: 0.56, pivotRatio: 0.664 }
+    }),
 
-    // High-tier Enemies & Bosses (Tiny RPG Character Asset Pack 02)
+    // High-tier Enemies & Bosses (Tiny Swords Red Lancer)
     blood_monster: {
-      size: 100,
+      size: 320,
+      builtInWeapons: true,
       anims: {
-        idle:   { src: "assets/blood_monster/Blood_Monster_A_Idle.png",     frames: 6, fps: 8,  w: 100, h: 100, row: 0, scaleAdj: 1.48, pivotRatio: 0.62 },
-        walk:   { src: "assets/blood_monster/Blood_Monster_A_Walk.png",     frames: 8, fps: 11, w: 100, h: 100, row: 0, scaleAdj: 1.48, pivotRatio: 0.62 },
-        attack: { src: "assets/blood_monster/Blood_Monster_A_Attack01.png", frames: 8, fps: 14, w: 100, h: 100, row: 0, scaleAdj: 1.48, pivotRatio: 0.62 },
-        hurt:   { src: "assets/blood_monster/Blood_Monster_A_Hurt.png",     frames: 4, fps: 12, w: 100, h: 100, row: 0, scaleAdj: 1.48, pivotRatio: 0.62 },
-        death:  { src: "assets/blood_monster/Blood_Monster_A_Death.png",    frames: 4, fps: 8,  w: 100, h: 100, row: 0, scaleAdj: 1.48, pivotRatio: 0.62 }
+        idle:   { src: `${TS}units/red/Lancer/Lancer_Idle.png`,         frames: 12, fps: 9,  w: 320, h: 320, row: 0, scaleAdj: 0.28, pivotRatio: 0.619 },
+        walk:   { src: `${TS}units/red/Lancer/Lancer_Run.png`,          frames: 6,  fps: 12, w: 320, h: 320, row: 0, scaleAdj: 0.28, pivotRatio: 0.619 },
+        attack: { src: `${TS}units/red/Lancer/Lancer_Right_Attack.png`, frames: 3,  fps: 12, w: 320, h: 320, row: 0, scaleAdj: 0.28, pivotRatio: 0.619 },
+        hurt:   { src: `${TS}units/red/Lancer/Lancer_Idle.png`,         frames: 12, fps: 12, w: 320, h: 320, row: 0, scaleAdj: 0.28, pivotRatio: 0.619 },
+        death:  { src: `${TS}Dead.png`,                                 frames: 7,  fps: 9,  w: 128, h: 128, row: 0, scaleAdj: 0.58, pivotRatio: 0.664 }
       }
     },
     demon: {
-      size: 100,
+      size: 320,
+      builtInWeapons: true,
       anims: {
-        idle:    { src: "assets/demon/Demon_A_Idle.png",     frames: 6, fps: 8,  w: 100, h: 100, row: 0, scaleAdj: 1.56, pivotRatio: 0.62 },
-        walk:    { src: "assets/demon/Demon_A_Walk.png",     frames: 8, fps: 11, w: 100, h: 100, row: 0, scaleAdj: 1.56, pivotRatio: 0.62 },
-        attack:  { src: "assets/demon/Demon_A_Attack01.png", frames: 7, fps: 14, w: 100, h: 100, row: 0, scaleAdj: 1.56, pivotRatio: 0.62 },
-        attack2: { src: "assets/demon/Demon_A_Attack02.png", frames: 7, fps: 14, w: 100, h: 100, row: 0, scaleAdj: 1.56, pivotRatio: 0.62 },
-        hurt:    { src: "assets/demon/Demon_A_Hurt.png",     frames: 4, fps: 12, w: 100, h: 100, row: 0, scaleAdj: 1.56, pivotRatio: 0.62 },
-        death:   { src: "assets/demon/Demon_A_Death.png",    frames: 4, fps: 8,  w: 100, h: 100, row: 0, scaleAdj: 1.56, pivotRatio: 0.62 }
+        idle:    { src: `${TS}units/red/Lancer/Lancer_Idle.png`,            frames: 12, fps: 9,  w: 320, h: 320, row: 0, scaleAdj: 0.36, pivotRatio: 0.619 },
+        walk:    { src: `${TS}units/red/Lancer/Lancer_Run.png`,             frames: 6,  fps: 12, w: 320, h: 320, row: 0, scaleAdj: 0.36, pivotRatio: 0.619 },
+        attack:  { src: `${TS}units/red/Lancer/Lancer_Right_Attack.png`,    frames: 3,  fps: 12, w: 320, h: 320, row: 0, scaleAdj: 0.36, pivotRatio: 0.619 },
+        attack2: { src: `${TS}units/red/Lancer/Lancer_DownRight_Attack.png`,frames: 3,  fps: 12, w: 320, h: 320, row: 0, scaleAdj: 0.36, pivotRatio: 0.619 },
+        hurt:    { src: `${TS}units/red/Lancer/Lancer_Idle.png`,            frames: 12, fps: 12, w: 320, h: 320, row: 0, scaleAdj: 0.36, pivotRatio: 0.619 },
+        death:   { src: `${TS}Dead.png`,                                    frames: 7,  fps: 9,  w: 128, h: 128, row: 0, scaleAdj: 0.68, pivotRatio: 0.664 }
       }
     },
 

@@ -2085,9 +2085,10 @@
     }
     ctx.globalAlpha = 1;
     const wRocks = [
-      { idx: 0, rx: x + w * 0.28, ry: y + h * 0.42, sz: 34 },
-      { idx: 2, rx: x + w * 0.66, ry: y + h * 0.62, sz: 36 },
-      { idx: 3, rx: x + w * 0.72, ry: y + h * 0.28, sz: 28 }
+      { idx: 0, rx: x + w * 0.24, ry: y + h * 0.36, sz: 34 },
+      { idx: 1, rx: x + w * 0.42, ry: y + h * 0.68, sz: 30 },
+      { idx: 2, rx: x + w * 0.68, ry: y + h * 0.58, sz: 36 },
+      { idx: 3, rx: x + w * 0.76, ry: y + h * 0.28, sz: 28 }
     ];
     for (const wr of wRocks) {
       const rImg = tsImgs.waterRocks[wr.idx];
