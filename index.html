@@ -382,10 +382,178 @@
     }
     .game-drawer.open { display: flex; }
     .game-drawer.compact { width: min(94vw, 390px); }
-    #drawerStatus {
-      background-image: linear-gradient(rgba(27, 20, 25, 0.88), rgba(27, 20, 25, 0.95)), url("assets/paper_ui/Humble Gift - Paper UI System v1.1/Sprites/Book Desk/5.png");
-      background-size: cover;
-      image-rendering: pixelated;
+    .game-drawer.book-drawer {
+      position: relative;
+      background: #4a2c18;
+      border: 6px solid #7c5e3a;
+      border-image: url("assets/paper_ui/Humble Gift - Paper UI System v1.1/Sprites/Content/5 Holders/7.png") 4 stretch;
+      overflow: visible;
+      width: min(92vw, 720px);
+    }
+    .book-drawer .drawer-header {
+      background: linear-gradient(180deg, #3b2213, #2c180c);
+      border-bottom: 2px solid #7c5e3a;
+      border-radius: 3px 3px 0 0;
+    }
+    .book-drawer .drawer-body {
+      background-color: #eedfc0;
+      background-image:
+        linear-gradient(90deg, rgba(64,38,18,0.06) 0%, rgba(64,38,18,0) 47%, rgba(56,34,16,0.20) 49.4%, rgba(36,20,8,0.42) 50%, rgba(56,34,16,0.18) 50.6%, rgba(64,38,18,0) 53%, rgba(64,38,18,0.06) 100%),
+        repeating-linear-gradient(0deg, rgba(120, 84, 48, 0.04) 0px, rgba(120, 84, 48, 0.04) 1px, transparent 1px, transparent 18px);
+      color: #2d1b0e;
+      border-radius: 0 0 3px 3px;
+      flex: 1 1 auto;
+      min-height: 0;
+      max-height: calc(min(90vh, 90dvh) - 48px);
+      overflow-y: auto;
+    }
+    .book-drawer .panel {
+      background: rgba(29, 21, 24, 0.90);
+      border: 2px solid #7c5e3a;
+      box-shadow: 0 2px 8px rgba(45, 27, 14, 0.25);
+      color: #f3ead8;
+    }
+    .book-drawer .panel h3 {
+      color: #fde68a;
+      border-bottom: 1px dashed rgba(232, 207, 160, 0.35);
+      padding-bottom: 4px;
+    }
+    .book-drawer .drawer-split,
+    .book-drawer .drawer-split.status-split {
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+    .book-page {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+    .book-page-title {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: clamp(16px, 2.2vw, 21px);
+      font-weight: 900;
+      color: #1b5e3a;
+      text-align: center;
+      margin: 0;
+      line-height: 1.1;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.65);
+      letter-spacing: 0.02em;
+    }
+    .book-sub {
+      text-align: center;
+      font-size: 11px;
+      font-weight: 800;
+      color: #4a311e;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .book-portrait-wrap {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      margin: 2px 0;
+    }
+    .book-portrait-ring {
+      width: 92px;
+      height: 92px;
+      border-radius: 50%;
+      border: 3px solid #2a7a4e;
+      box-shadow: 0 0 0 2px #eedfc0, 0 0 0 4px #1b5e3a, inset 0 0 14px rgba(27, 94, 58, 0.22);
+      background: radial-gradient(circle, #fff9ec 0%, #e4d1aa 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    .book-portrait-ring::before,
+    .book-portrait-ring::after {
+      content: "♥";
+      position: absolute;
+      font-size: 11px;
+      color: #dc2626;
+      text-shadow: 0 1px 0 rgba(255,255,255,0.8);
+    }
+    .book-portrait-ring::before { top: -8px; left: 50%; transform: translateX(-50%); }
+    .book-portrait-ring::after { bottom: -8px; left: 50%; transform: translateX(-50%); }
+    .book-clock-grid {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 249, 236, 0.58);
+      border: 1.5px solid #8a6c46;
+      border-radius: 6px;
+      padding: 6px 8px;
+      color: #2d1b0e;
+      font-size: 10.5px;
+      font-weight: 700;
+    }
+    .book-clock-dial {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 2px solid #2a7a4e;
+      box-shadow: 0 0 0 2px #eedfc0, 0 0 0 3px #1b5e3a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 19px;
+    }
+    .book-tabs {
+      position: absolute;
+      top: 44px;
+      right: -34px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      z-index: 5;
+    }
+    .book-tab {
+      width: 34px;
+      height: 30px;
+      padding: 0;
+      border-radius: 0 6px 6px 0;
+      border: 2px solid #7c5e3a;
+      border-left: none;
+      background: #2c1c14;
+      color: #e8cfa0;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 2px 2px 6px rgba(0,0,0,0.45);
+      transition: transform 0.12s, background 0.12s;
+    }
+    .book-tab:hover { background: #4a2e1d; transform: translateX(3px); }
+    .book-tab.active {
+      background: #eedfc0;
+      color: #2d1b0e;
+      border-color: #b45309;
+      transform: translateX(6px);
+      font-weight: 900;
+    }
+    @media (max-width: 780px) {
+      .game-drawer.book-drawer { width: min(96vw, 720px); overflow: hidden; }
+      .book-tabs {
+        position: static;
+        flex-direction: row;
+        justify-content: center;
+        padding: 4px 8px;
+        background: #2c180c;
+        border-bottom: 1px solid #59432d;
+      }
+      .book-tab {
+        width: auto;
+        padding: 2px 8px;
+        height: 24px;
+        border-radius: 4px;
+        border: 1px solid #7c5e3a;
+        font-size: 12px;
+      }
+      .book-tab.active { transform: none; }
     }
 
     .drawer-header {
@@ -890,20 +1058,8 @@
 
         <div class="hud-top-mid">
           <div class="quick-menu-bar" id="quickMenuBar">
-            <button class="qm-btn" data-drawer="drawerInv" title="Mochila e Equipamento [I]">
-              <span>🎒 Mochila</span><span class="qm-key">I</span>
-            </button>
-            <button class="qm-btn" data-drawer="drawerStatus" title="Status e Skills [U]">
-              <span>📊 Status</span><span class="qm-key">U</span>
-            </button>
-            <button class="qm-btn" data-drawer="drawerClass" title="Trocar Classe [Q]">
-              <span>⚔ Classe</span><span class="qm-key">Q</span>
-            </button>
-            <button class="qm-btn" data-drawer="drawerIdle" title="Modo Idle / Auto [M]">
-              <span>🤖 Idle</span><span class="qm-key">M</span>
-            </button>
-            <button class="qm-btn" data-drawer="drawerConfig" title="Configurações">
-              <span>⚙ Config</span>
+            <button class="qm-btn" data-drawer="drawerStatus" title="Abrir Grimório (Mochila [I] · Status [U] · Classe [Q] · Idle [M] · Config)">
+              <span>📖 Grimório</span><span class="qm-key">I / U</span>
             </button>
             <button class="qm-btn" id="btnFullscreen" title="Tela Cheia">
               <span>⛶ Tela Cheia</span>
@@ -956,154 +1112,240 @@
 
     <!-- Floating Drawer Backdrop & Drawers -->
     <div class="drawer-backdrop" id="drawerBackdrop">
-      <!-- 1. Mochila: Equipamento (Paperdoll) + Inventário -->
-      <div class="game-drawer" id="drawerInv" role="dialog" aria-label="Mochila e Equipamento">
+      <!-- 1. Mochila: Equipamento (Paperdoll) + Inventário (Livro Aberto) -->
+      <div class="game-drawer book-drawer" id="drawerInv" role="dialog" aria-label="Mochila e Equipamento">
         <div class="drawer-header">
-          <span class="drawer-title">🎒 Equipamento & Mochila</span>
+          <span class="drawer-title">📖 Grimório · Equipamento & Mochila</span>
           <button class="drawer-close" data-close-drawer aria-label="Fechar">✕</button>
+        </div>
+        <div class="book-tabs">
+          <button class="book-tab active" onclick="window.toggleHudDrawer('drawerInv')" title="Mochila & Equipamentos [I]">🎒</button>
+          <button class="book-tab" onclick="window.toggleHudDrawer('drawerStatus')" title="Perfil, Status & Relógio [U]">📊</button>
+          <button class="book-tab" onclick="window.toggleHudDrawer('drawerClass')" title="Classes [Q]">⚔</button>
+          <button class="book-tab" onclick="window.toggleHudDrawer('drawerIdle')" title="Modo Idle [M]">🤖</button>
+          <button class="book-tab" onclick="window.toggleHudDrawer('drawerConfig')" title="Configurações">⚙</button>
         </div>
         <div class="drawer-body">
           <div class="drawer-split">
-            <div class="panel">
-              <h3>Equipamento</h3>
-              <div class="equip-grid" id="equipGrid"></div>
+            <div class="book-page">
+              <h2 class="book-page-title">Equipamento</h2>
+              <div class="panel">
+                <h3>Itens Equipados</h3>
+                <div class="equip-grid" id="equipGrid"></div>
+              </div>
             </div>
-            <div class="panel">
-              <h3>
-                <span>Inventário <span id="invCount" style="font-size:11px;color:#cbd5e1;font-weight:400;">0 itens</span></span>
-                <div style="display:flex;flex-wrap:wrap;gap:4px;">
-                  <button id="btnBlacksmith" style="padding:2px 6px;font-size:11px;background:#475569;border-color:#94a3b8;">Ferreiro · Gemas · Forja (R)</button>
-                  <button id="btnPotions" style="padding:2px 6px;font-size:11px;background:#991b1b;border-color:#ef4444;">Poções (B)</button>
-                  <button id="btnShop" style="padding:2px 6px;font-size:11px;background:#b45309;border-color:#f59e0b;">Vender (V)</button>
-                  <button id="btnEquipBest" style="padding:2px 6px;font-size:11px;background:#059669;border-color:#34d399;">Equipar Melhores</button>
-                </div>
-              </h3>
-              <div class="inv-grid" id="invList"></div>
+            <div class="book-page">
+              <h2 class="book-page-title">Mochila</h2>
+              <div class="panel">
+                <h3>
+                  <span>Inventário <span id="invCount" style="font-size:11px;color:#cbd5e1;font-weight:400;">0 itens</span></span>
+                  <div style="display:flex;flex-wrap:wrap;gap:4px;">
+                    <button id="btnBlacksmith" style="padding:2px 6px;font-size:11px;background:#475569;border-color:#94a3b8;">Ferreiro · Gemas · Forja (R)</button>
+                    <button id="btnPotions" style="padding:2px 6px;font-size:11px;background:#991b1b;border-color:#ef4444;">Poções (B)</button>
+                    <button id="btnShop" style="padding:2px 6px;font-size:11px;background:#b45309;border-color:#f59e0b;">Vender (V)</button>
+                    <button id="btnEquipBest" style="padding:2px 6px;font-size:11px;background:#059669;border-color:#34d399;">Equipar Melhores</button>
+                  </div>
+                </h3>
+                <div class="inv-grid" id="invList"></div>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- 2. Status: Atributos, Condições e Skills -->
-      <div class="game-drawer" id="drawerStatus" role="dialog" aria-label="Status e Skills">
+      <!-- 2. Status: Atributos, Condições e Skills (Livro Aberto) -->
+      <div class="game-drawer book-drawer" id="drawerStatus" role="dialog" aria-label="Status e Skills">
         <div class="drawer-header">
-          <span class="drawer-title">📊 Status & Skills</span>
+          <span class="drawer-title">📖 Grimório · Perfil, Status & Skills</span>
           <button class="drawer-close" data-close-drawer aria-label="Fechar">✕</button>
+        </div>
+        <div class="book-tabs">
+          <button class="book-tab" onclick="window.toggleHudDrawer('drawerInv')" title="Mochila & Equipamentos [I]">🎒</button>
+          <button class="book-tab active" onclick="window.toggleHudDrawer('drawerStatus')" title="Perfil, Status & Relógio [U]">📊</button>
+          <button class="book-tab" onclick="window.toggleHudDrawer('drawerClass')" title="Classes [Q]">⚔</button>
+          <button class="book-tab" onclick="window.toggleHudDrawer('drawerIdle')" title="Modo Idle [M]">🤖</button>
+          <button class="book-tab" onclick="window.toggleHudDrawer('drawerConfig')" title="Configurações">⚙</button>
         </div>
         <div class="drawer-body">
           <div class="drawer-split status-split">
-            <div class="panel">
-              <h3>Status do Personagem</h3>
-              <div id="charStatsBody" style="font-size:12px;line-height:1.45;color:#f3ead8;"></div>
-            </div>
-            <div class="panel">
-              <h3>Skills</h3>
-              <div class="skill-grid" id="skillGrid"></div>
-              <div id="bonusSummary" style="font-size:11.5px;color:#94a3b8;margin-top:8px;line-height:1.4;"></div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 3. Classe -->
-      <div class="game-drawer compact" id="drawerClass" role="dialog" aria-label="Classes">
-        <div class="drawer-header">
-          <span class="drawer-title">⚔ Classes (1 / 2 / 3 · Q)</span>
-          <button class="drawer-close" data-close-drawer aria-label="Fechar">✕</button>
-        </div>
-        <div class="drawer-body">
-          <div class="panel">
-            <h3>Escolha sua Classe</h3>
-            <div class="class-row">
-              <button id="clsWarrior" class="active">Guerreiro</button>
-              <button id="clsArcher">Arqueiro</button>
-              <button id="clsMage">Mago</button>
-            </div>
-            <p style="font-size:11.5px;color:#94a3b8;margin:8px 0 0 0;line-height:1.35;">
-              Você também pode alternar rapidamente pressionando <b>1</b>, <b>2</b>, <b>3</b> ou <b>Q</b>.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <!-- 4. Idle / Auto -->
-      <div class="game-drawer compact" id="drawerIdle" role="dialog" aria-label="Modo Idle Automático">
-        <div class="drawer-header">
-          <span class="drawer-title">🤖 Modo Idle Automático</span>
-          <button class="drawer-close" data-close-drawer aria-label="Fechar">✕</button>
-        </div>
-        <div class="drawer-body">
-          <div class="panel">
-            <h3>Caça & Velocidade</h3>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
-              <button id="btnIdleToggle" style="flex:1;min-width:120px;">Masmorra: OFF</button>
-              <button id="spd1" class="active">1x</button>
-              <button id="spd2">2x</button>
-              <button id="spd3">3x</button>
-            </div>
-            <h3>Filtro de Farm / Forjar Alvo</h3>
-            <div style="display:flex;flex-direction:column;gap:4px;margin-bottom:8px;">
-              <select id="idleFarmSelect" style="width:100%;background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:4px;padding:5px 6px;font-size:12px;">
-                <option value="">Nenhum (Avançar normalmente)</option>
-              </select>
-              <div id="idleGemGoalRow" style="display:none;align-items:center;gap:6px;font-size:11px;color:#cbd5e1;">
-                <span>Meta gemas:</span>
-                <select id="idleGemGoalSelect" style="flex:1;background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:4px;padding:3px 5px;font-size:11px;">
-                  <option value="0">Infinito (loop contínuo)</option>
-                  <option value="1">Parar ao ter 1</option>
-                  <option value="3">Parar ao ter 3</option>
-                  <option value="5">Parar ao ter 5</option>
-                  <option value="10">Parar ao ter 10</option>
-                </select>
+            <div class="book-page">
+              <h2 class="book-page-title">Perfil</h2>
+              <div class="book-sub" id="bookHeroSubtitle">Guerreiro · Nv 1</div>
+              <div class="book-portrait-wrap">
+                <div class="book-portrait-ring">
+                  <canvas id="bookPortraitCanvas" width="84" height="84" style="image-rendering:pixelated;border-radius:50%;"></canvas>
+                </div>
               </div>
-              <div id="idleFarmStatus" style="font-size:11px;color:#94a3b8;line-height:1.35;"></div>
+              <div class="book-clock-grid" id="bookClockBox"></div>
+              <div class="panel">
+                <h3>Skills</h3>
+                <div class="skill-grid" id="skillGrid"></div>
+                <div id="bonusSummary" style="font-size:11px;color:#cbd5e1;margin-top:6px;line-height:1.35;"></div>
+              </div>
             </div>
-            <h3>Treinamento na Cidade</h3>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
-              <select id="trainSkillSelect" style="flex:1;min-width:130px;background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:4px;padding:5px 6px;font-size:12px;">
-                <option value="melee">Melee (Guerreiro)</option>
-                <option value="distance">Distância (Arqueiro)</option>
-                <option value="magic">Magia (Mago)</option>
-                <option value="defense">Defesa (Escudo)</option>
-              </select>
-              <button id="btnIdleTrain">Treinar: OFF</button>
-            </div>
-            <h3>Navegação</h3>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;">
-              <button id="btnPickDungeon" style="flex:1;min-width:120px;">Entrar Masmorra</button>
-              <button id="btnBackTown">Cidade</button>
+            <div class="book-page">
+              <h2 class="book-page-title">Atributos & Status</h2>
+              <div class="panel">
+                <h3>Status do Personagem</h3>
+                <div id="charStatsBody" style="font-size:12px;line-height:1.45;color:#f3ead8;"></div>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- 5. Config -->
-      <div class="game-drawer compact" id="drawerConfig" role="dialog" aria-label="Configurações">
+      <!-- 3. Classe (Livro Aberto) -->
+      <div class="game-drawer book-drawer" id="drawerClass" role="dialog" aria-label="Classes">
         <div class="drawer-header">
-          <span class="drawer-title">⚙ Configurações</span>
+          <span class="drawer-title">📖 Grimório · Classes (1 / 2 / 3 · Q)</span>
           <button class="drawer-close" data-close-drawer aria-label="Fechar">✕</button>
         </div>
+        <div class="book-tabs">
+          <button class="book-tab" onclick="window.toggleHudDrawer('drawerInv')" title="Mochila & Equipamentos [I]">🎒</button>
+          <button class="book-tab" onclick="window.toggleHudDrawer('drawerStatus')" title="Perfil, Status & Relógio [U]">📊</button>
+          <button class="book-tab active" onclick="window.toggleHudDrawer('drawerClass')" title="Classes [Q]">⚔</button>
+          <button class="book-tab" onclick="window.toggleHudDrawer('drawerIdle')" title="Modo Idle [M]">🤖</button>
+          <button class="book-tab" onclick="window.toggleHudDrawer('drawerConfig')" title="Configurações">⚙</button>
+        </div>
         <div class="drawer-body">
-          <div class="panel">
-            <h3>Exibição & Áudio</h3>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-              <button id="btnTouchToggle">Touch</button>
-              <button id="btnMusic">Música: ON</button>
-              <button id="btnMute">Som: ON</button>
-              <button id="btnVisualFx" class="active">Gráficos: Alto</button>
-              <button id="btnTacticalHud" class="active" style="grid-column:1 / -1;">Painéis Táticos HUD: ON</button>
+          <div class="drawer-split">
+            <div class="book-page">
+              <h2 class="book-page-title">Classes</h2>
+              <div class="panel">
+                <h3>Escolha sua Classe</h3>
+                <div class="class-row">
+                  <button id="clsWarrior" class="active">Guerreiro</button>
+                  <button id="clsArcher">Arqueiro</button>
+                  <button id="clsMage">Mago</button>
+                </div>
+              </div>
+            </div>
+            <div class="book-page">
+              <h2 class="book-page-title">Estilo de Combate</h2>
+              <div class="panel">
+                <h3>Resumo & Atalhos</h3>
+                <div style="font-size:11.5px;color:#e2e8f0;line-height:1.5;">
+                  <b>1 · Guerreiro:</b> Espada & Escudo, alto bloqueio e dano corpo a corpo.<br>
+                  <b>2 · Arqueiro:</b> Arco de longo alcance, alta mobilidade e crítico.<br>
+                  <b>3 · Mago:</b> Cajado arcano, magias em área e explosão elemental.<br><br>
+                  Pressione <b>1</b>, <b>2</b>, <b>3</b> ou <b>Q</b> para alternar rapidamente.
+                </div>
+              </div>
             </div>
           </div>
-          <div class="panel">
-            <h3>Controles</h3>
-            <div style="font-size:11.5px;color:#cbd5e1;line-height:1.5;">
-              <b>WASD / Setas:</b> Mover · <b>Clique / Espaço:</b> Atacar<br>
-              <b>Shift / Botão Direito:</b> Dash<br>
-              <b>Z / X / C / F / G:</b> Skills da Classe<br>
-              <b>1 / 2 / 3 ou Q:</b> Trocar Classe<br>
-              <b>E:</b> Poção HP (Vermelha) · <b>T:</b> Poção MP (Roxa)<br>
-              <b>I:</b> Mochila · <b>U:</b> Status · <b>M:</b> Idle · <b>ESC:</b> Fechar Menu<br>
-              <b>B:</b> Comprar Poção · <b>V:</b> Loja · <b>R:</b> Ferreiro (Cidade)
+        </div>
+      </div>
+
+      <!-- 4. Idle / Auto (Livro Aberto) -->
+      <div class="game-drawer book-drawer" id="drawerIdle" role="dialog" aria-label="Modo Idle Automático">
+        <div class="drawer-header">
+          <span class="drawer-title">📖 Grimório · Modo Idle Automático</span>
+          <button class="drawer-close" data-close-drawer aria-label="Fechar">✕</button>
+        </div>
+        <div class="book-tabs">
+          <button class="book-tab" onclick="window.toggleHudDrawer('drawerInv')" title="Mochila & Equipamentos [I]">🎒</button>
+          <button class="book-tab" onclick="window.toggleHudDrawer('drawerStatus')" title="Perfil, Status & Relógio [U]">📊</button>
+          <button class="book-tab" onclick="window.toggleHudDrawer('drawerClass')" title="Classes [Q]">⚔</button>
+          <button class="book-tab active" onclick="window.toggleHudDrawer('drawerIdle')" title="Modo Idle [M]">🤖</button>
+          <button class="book-tab" onclick="window.toggleHudDrawer('drawerConfig')" title="Configurações">⚙</button>
+        </div>
+        <div class="drawer-body">
+          <div class="drawer-split">
+            <div class="book-page">
+              <h2 class="book-page-title">Modo Idle</h2>
+              <div class="panel">
+                <h3>Caça & Velocidade</h3>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+                  <button id="btnIdleToggle" style="flex:1;min-width:120px;">Masmorra: OFF</button>
+                  <button id="spd1" class="active">1x</button>
+                  <button id="spd2">2x</button>
+                  <button id="spd3">3x</button>
+                </div>
+                <h3>Filtro de Farm / Forjar Alvo</h3>
+                <div style="display:flex;flex-direction:column;gap:4px;">
+                  <select id="idleFarmSelect" style="width:100%;background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:4px;padding:5px 6px;font-size:12px;">
+                    <option value="">Nenhum (Avançar normalmente)</option>
+                  </select>
+                  <div id="idleGemGoalRow" style="display:none;align-items:center;gap:6px;font-size:11px;color:#cbd5e1;">
+                    <span>Meta gemas:</span>
+                    <select id="idleGemGoalSelect" style="flex:1;background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:4px;padding:3px 5px;font-size:11px;">
+                      <option value="0">Infinito (loop contínuo)</option>
+                      <option value="1">Parar ao ter 1</option>
+                      <option value="3">Parar ao ter 3</option>
+                      <option value="5">Parar ao ter 5</option>
+                      <option value="10">Parar ao ter 10</option>
+                    </select>
+                  </div>
+                  <div id="idleFarmStatus" style="font-size:11px;color:#94a3b8;line-height:1.35;"></div>
+                </div>
+              </div>
+            </div>
+            <div class="book-page">
+              <h2 class="book-page-title">Treino & Rota</h2>
+              <div class="panel">
+                <h3>Treinamento na Cidade</h3>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+                  <select id="trainSkillSelect" style="flex:1;min-width:130px;background:#0f172a;color:#f8fafc;border:1px solid #475569;border-radius:4px;padding:5px 6px;font-size:12px;">
+                    <option value="melee">Melee (Guerreiro)</option>
+                    <option value="distance">Distância (Arqueiro)</option>
+                    <option value="magic">Magia (Mago)</option>
+                    <option value="defense">Defesa (Escudo)</option>
+                  </select>
+                  <button id="btnIdleTrain">Treinar: OFF</button>
+                </div>
+                <h3>Navegação</h3>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                  <button id="btnPickDungeon" style="flex:1;min-width:120px;">Entrar Masmorra</button>
+                  <button id="btnBackTown">Cidade</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. Config (Livro Aberto) -->
+      <div class="game-drawer book-drawer" id="drawerConfig" role="dialog" aria-label="Configurações">
+        <div class="drawer-header">
+          <span class="drawer-title">📖 Grimório · Configurações</span>
+          <button class="drawer-close" data-close-drawer aria-label="Fechar">✕</button>
+        </div>
+        <div class="book-tabs">
+          <button class="book-tab" onclick="window.toggleHudDrawer('drawerInv')" title="Mochila & Equipamentos [I]">🎒</button>
+          <button class="book-tab" onclick="window.toggleHudDrawer('drawerStatus')" title="Perfil, Status & Relógio [U]">📊</button>
+          <button class="book-tab" onclick="window.toggleHudDrawer('drawerClass')" title="Classes [Q]">⚔</button>
+          <button class="book-tab" onclick="window.toggleHudDrawer('drawerIdle')" title="Modo Idle [M]">🤖</button>
+          <button class="book-tab active" onclick="window.toggleHudDrawer('drawerConfig')" title="Configurações">⚙</button>
+        </div>
+        <div class="drawer-body">
+          <div class="drawer-split">
+            <div class="book-page">
+              <h2 class="book-page-title">Sistema</h2>
+              <div class="panel">
+                <h3>Exibição & Áudio</h3>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                  <button id="btnTouchToggle">Touch</button>
+                  <button id="btnMusic">Música: ON</button>
+                  <button id="btnMute">Som: ON</button>
+                  <button id="btnVisualFx" class="active">Gráficos: Alto</button>
+                  <button id="btnTacticalHud" class="active" style="grid-column:1 / -1;">Painéis Táticos HUD: ON</button>
+                </div>
+              </div>
+            </div>
+            <div class="book-page">
+              <h2 class="book-page-title">Controles</h2>
+              <div class="panel">
+                <h3>Teclas & Atalhos</h3>
+                <div style="font-size:11.5px;color:#cbd5e1;line-height:1.5;">
+                  <b>WASD / Setas:</b> Mover · <b>Clique / Espaço:</b> Atacar<br>
+                  <b>Shift / Botão Direito:</b> Dash<br>
+                  <b>Z / X / C / F / G:</b> Skills da Classe<br>
+                  <b>1 / 2 / 3 ou Q:</b> Trocar Classe<br>
+                  <b>E:</b> Poção HP (Vermelha) · <b>T:</b> Poção MP (Roxa)<br>
+                  <b>I:</b> Mochila · <b>U:</b> Status · <b>M:</b> Idle · <b>ESC:</b> Fechar Livro<br>
+                  <b>B:</b> Comprar Poção · <b>V:</b> Loja · <b>R:</b> Ferreiro (Cidade)
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -1178,6 +1420,12 @@
         if (window.game && window.game.markViewportDirty) window.game.markViewportDirty();
       }
       window.toggleHudDrawer = toggleDrawer;
+
+      document.querySelectorAll(".book-tab").forEach(tab => {
+        tab.addEventListener("click", (e) => {
+          e.stopPropagation();
+        });
+      });
 
       qmBtns.forEach(btn => {
         btn.addEventListener("click", (e) => {
@@ -1789,6 +2037,43 @@
           }
         }
         if (openDrawerId === "drawerStatus") {
+          const clsLabelsBook = { warrior: "Guerreiro", archer: "Arqueiro", mage: "Mago" };
+          const subEl = document.getElementById("bookHeroSubtitle");
+          if (subEl) subEl.textContent = `${clsLabelsBook[p.cls] || "Guerreiro"} · Nível Base ${p.baseLevel.lv}`;
+
+          const pCan = document.getElementById("bookPortraitCanvas");
+          if (pCan && window.GameAssets && window.GameAssets.drawSprite) {
+            const pctx = pCan.getContext("2d");
+            pctx.clearRect(0, 0, pCan.width, pCan.height);
+            pctx.imageSmoothingEnabled = false;
+            const entKey = p.cls === "archer" ? "hero_archer" : p.cls === "mage" ? "hero_mage" : "hero_warrior";
+            window.GameAssets.drawSprite(pctx, entKey, "idle", performance.now() / 1000, pCan.width / 2, pCan.height - 14, 1.75, false, null, 0);
+          }
+
+          const clkEl = document.getElementById("bookClockBox");
+          if (clkEl) {
+            const isNightPhase = cyc && (cyc.phase === "night" || cyc.phase === "dusk");
+            const dialBg = isNightPhase
+              ? "linear-gradient(180deg, #0f172a, #1e1b4b)"
+              : "linear-gradient(180deg, #bae6fd, #fef08a)";
+            const dialIcon = cyc && cyc.icon ? cyc.icon : (isNightPhase ? "🌙" : "☀");
+            const xpNow = p.baseLevel ? p.baseLevel.xp : 0;
+            const xpNext = p.baseLevel ? p.baseLevel.next : 60;
+            setHtmlIfChanged("bookclock", clkEl, `
+              <div style="text-align:left;line-height:1.35;">
+                <div>🕒 ${cyc ? cyc.clockStr : "12:00"}</div>
+                <div>📅 Dia ${(cyc && cyc.day) || st.daysPlayed || 1}</div>
+                <div style="color:#92400e;">🪙 ${st.gold}g</div>
+              </div>
+              <div class="book-clock-dial" style="background:${dialBg};">${dialIcon}</div>
+              <div style="text-align:right;line-height:1.35;">
+                <div>${cyc ? cyc.label : "Dia"}</div>
+                <div>⭐ XP ${xpNow}/${xpNext}</div>
+                <div>♥ ${Math.ceil(p.hp)}/${p.maxHp}</div>
+              </div>
+            `);
+          }
+
           const sg = document.getElementById("skillGrid");
           const skNames = [["melee", "Melee"], ["distance", "Distância"], ["magic", "Magia"], ["defense", "Defesa"]];
           setHtmlIfChanged("skill", sg, skNames.map(([k, lbl]) => {
@@ -1798,8 +2083,8 @@
           }).join(""));
 
           setHtmlIfChanged("bonus", document.getElementById("bonusSummary"),
-            `Crítico: <b>${Math.round(cb.critChance * 100)}%</b> · Miss: <b>${Math.round(cb.missChance * 100)}%</b><br>` +
-            `Sem Mana: <b>${Math.round(cb.manaSaveChance * 100)}%</b> · CDR: <b>${Math.round(cb.cdrPct * 100)}%</b><br>` +
+            `Crítico: <b>${Math.round(cb.critChance * 100)}%</b> · Miss: <b>${Math.round(cb.missChance * 100)}%</b> · ` +
+            `Sem Mana: <b>${Math.round(cb.manaSaveChance * 100)}%</b><br>CDR: <b>${Math.round(cb.cdrPct * 100)}%</b> · ` +
             `Duplo: <b>${Math.round(cb.doubleHitChance * 100)}%</b> · Bloqueio: <b>${Math.round(cb.blockChance * 100)}%</b>`
           );
         }

@@ -3005,7 +3005,7 @@
                   isRanged: false,
                   isBoss: true,
                   element: m.element,
-                  dmg: Math.round(m.dmg * (m.atkPattern === "targeted_aoe" ? 1.3 : 1.2)),
+                  dmg: Math.round(m.dmg * (m.atkPattern === "targeted_aoe" ? 1.15 : 1.1)),
                   knockback: m.knockback || 44,
                   stunChance: m.stunChance || 0.35,
                   stunDur: m.stunDur || 0.7,
