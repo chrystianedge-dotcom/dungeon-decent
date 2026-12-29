@@ -1061,6 +1061,9 @@
             <button class="qm-btn" data-drawer="drawerStatus" title="Abrir Grimório (Mochila [I] · Status [U] · Classe [Q] · Idle [M] · Config)">
               <span>📖 Grimório</span><span class="qm-key">I / U</span>
             </button>
+            <button class="qm-btn" onclick="window.game.openQuestBoard()" title="Mural de Quests (Praça)">
+              <span>📋 Quests</span>
+            </button>
             <button class="qm-btn" id="btnFullscreen" title="Tela Cheia">
               <span>⛶ Tela Cheia</span>
             </button>
@@ -2161,6 +2164,8 @@
             nearAction = { label: "⚒ Ferreiro (Reparo · Gemas · Forja)", fn: "window.game.openBlacksmith()" };
           } else if (st.townPortal && Math.hypot(p.x - st.townPortal.x, p.y - st.townPortal.y) < 76) {
             nearAction = { label: "🌀 Escolher Masmorra", fn: "window.game.state.modal={type:'levelSelect'}" };
+          } else if (st.townNoticeBoard && Math.hypot(p.x - st.townNoticeBoard.x, p.y - st.townNoticeBoard.y) < 76) {
+            nearAction = { label: "📋 Mural de Quests", fn: "window.game.openQuestBoard()" };
           }
         }
         if (nearAction) {
@@ -2449,6 +2454,42 @@
                 <button class="btn-primary" onclick="window.game.confirmEquipReplace(true)">Sim, Substituir</button>
                 <button onclick="window.game.confirmEquipReplace(false)" style="background:#334155;">Não, Manter Único</button>
               </div>
+            `);
+          } else if (st.modal.type === "quests") {
+            const qState = st.quests || { cycleDay: st.daysPlayed || 1, items: [], completedTotal: 0 };
+            const renewDay = (qState.cycleDay || 1) + 2;
+            const mats = window.CraftingSystem ? window.CraftingSystem.MATERIALS : {};
+            const rowsHtml = (qState.items || []).map((q) => {
+              const pct = Math.min(100, Math.round((q.progress / Math.max(1, q.target)) * 100));
+              const ready = !q.claimed && q.progress >= q.target;
+              const mat = mats[q.reward.material.id] || { name: q.reward.material.id, color: "#fde047" };
+              const btnHtml = q.claimed
+                ? `<span style="color:#4ade80;font-weight:700;font-size:12px;">Resgatado ✓</span>`
+                : ready
+                  ? `<button class="btn-primary" style="padding:5px 10px;font-size:12px;" onclick="window.game.claimQuest('${q.id}')">Resgatar</button>`
+                  : `<span style="color:#94a3b8;font-size:11px;">Em andamento</span>`;
+              return `
+                <div style="background:rgba(15,23,42,0.72);border:1px solid ${ready ? '#fbbf24' : '#334155'};border-radius:6px;padding:8px 10px;margin-bottom:8px;text-align:left;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+                    <b style="font-size:12.5px;color:#f8fafc;">${q.title}</b>
+                    ${btnHtml}
+                  </div>
+                  <div style="height:6px;background:#1e293b;border-radius:4px;overflow:hidden;margin-bottom:5px;">
+                    <div style="height:100%;width:${pct}%;background:${q.claimed ? '#4ade80' : ready ? '#fbbf24' : '#38bdf8'};"></div>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;font-size:11px;color:#cbd5e1;">
+                    <span>Progresso: <b>${q.progress}/${q.target}</b></span>
+                    <span>Recompensa: <b style="color:#fde047;">+${q.reward.xp} XP</b> · <b style="color:${mat.color};">+${q.reward.material.qty}x ${mat.name}</b></span>
+                  </div>
+                </div>`;
+            }).join("");
+            setHtmlIfChanged("modal", modalContent, `
+              <h2 style="margin-top:0;color:#fde047;font-size:18px;">📋 Mural de Quests da Praça</h2>
+              <p style="font-size:12px;color:#cbd5e1;margin:0 0 10px;">
+                Ciclo do <b>Dia ${qState.cycleDay || 1}</b> · Renova na manhã do <b>Dia ${renewDay}</b> · Concluídas: <b>${qState.completedTotal || 0}</b>
+              </p>
+              ${rowsHtml || '<p style="color:#94a3b8;">Nenhuma quest disponível.</p>'}
+              <button onclick="window.game.state.modal=null" style="margin-top:6px;">Fechar</button>
             `);
           } else if (st.modal.type === "deathReport") {
             setHtmlIfChanged("modal", modalContent, `

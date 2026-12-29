@@ -239,6 +239,7 @@
       { id: "tm2", kind: "ranged", sprite: "skeleton_mage", name: "Mago de Treino", x: 325, y: 515, homeX: 325, homeY: 515, scale: 1.22, anim: "idle", animClock: 0, flipX: true, hurtTimer: 0, hurtMax: 0.16, hurtDir: 1, atkTimer: 1.1, windupTimer: 0, coneAngle: 0, spd: 48, attackRange: 185, hp: Infinity, maxHp: Infinity, dead: false, isTraining: true }
     ],
     townPortal: { x: 720, y: 490 },
+    townNoticeBoard: { x: 566, y: 566 },
     townHealer: { x: 605, y: 142 },
     townSeller: { x: 835, y: 142 },
     npcs: [
@@ -254,7 +255,8 @@
     _lastCyclePhase: "day",
     milestoneBossKills: 0,
     lastUniqueSlot: null,
-    modal: null // null | 'levelSelect' | 'deathReport' | 'victoryReport'
+    quests: { cycleDay: 1, items: [], completedTotal: 0 },
+    modal: null // null | 'levelSelect' | 'deathReport' | 'victoryReport' | 'quests'
   };
 
   function smoothStep01(t) {
@@ -371,7 +373,8 @@
         attrSystemV2: true,
         skills: state.player.skills,
         equipped: state.player.equipped,
-        inventory: state.inventory
+        inventory: state.inventory,
+        quests: state.quests
       };
       localStorage.setItem("rucoy_descent_save_v1", JSON.stringify(payload));
     } catch (_) {}
@@ -393,6 +396,13 @@
       if (typeof p.idleFarmGemGoal === "number") state.idleFarmGemGoal = Math.max(0, Math.floor(p.idleFarmGemGoal));
       if (typeof p.milestoneBossKills === "number") state.milestoneBossKills = p.milestoneBossKills;
       if (p.lastUniqueSlot) state.lastUniqueSlot = p.lastUniqueSlot;
+      if (p.quests && Array.isArray(p.quests.items)) {
+        state.quests = {
+          cycleDay: Math.max(1, Math.floor(p.quests.cycleDay || 1)),
+          items: p.quests.items,
+          completedTotal: Math.max(0, Math.floor(p.quests.completedTotal || 0))
+        };
+      }
       if (typeof p.gold === "number") state.gold = p.gold;
       if (p.gems && typeof p.gems === "object") {
         state.gems = {
@@ -1233,9 +1243,10 @@
   }
 
   function openBossChest(room) {
-    if (!room.chest || room.chest.opened) return;
+    if (room.chest.opened) return;
     room.chest.opened = true;
     state.dungeon.chestOpened = true;
+    advanceQuestProgress("boss", 1);
     playSfx("unique");
     spawnPixelFx("chest-open", room.chest.x, room.chest.y);
 
@@ -1648,6 +1659,8 @@
       m.anim = "death";
       spawnPixelFx(m.isBoss ? "crit-hit" : "hit-spark", m.x, m.y - 8);
       gainBaseXp(m.xp);
+      advanceQuestProgress("kill", 1);
+      if (m.isBoss) advanceQuestProgress("boss", 1);
       if (hasGemCombo(gemFx, "accessory:pure_inferno")) {
         state.player.mp = Math.min(state.player.maxMp, state.player.mp + 6);
       }
@@ -2454,6 +2467,98 @@
     }
   }
 
+  function pickQuestMaterial(lv) {
+    const mats = window.CraftingSystem && window.CraftingSystem.MATERIALS
+      ? Object.values(window.CraftingSystem.MATERIALS)
+      : [{ id: "runic_bone", name: "Osso Rúnico", color: "#cbd5e1" }];
+    const unlockedCount = Math.max(1, Math.min(mats.length, lv));
+    return mats[Math.floor(Math.random() * unlockedCount)] || mats[0];
+  }
+
+  function generateQuestBatch(dayNum) {
+    const lv = Math.max(1, state.maxUnlockedLevel || 1);
+    const m1 = pickQuestMaterial(lv);
+    const m2 = pickQuestMaterial(lv);
+    const m3 = pickQuestMaterial(lv);
+    const killTarget = 10 + Math.min(20, lv * 2);
+    const collectTarget = 60 + lv * 40;
+    state.quests = {
+      cycleDay: dayNum || state.daysPlayed || 1,
+      completedTotal: (state.quests && state.quests.completedTotal) || 0,
+      items: [
+        {
+          id: `q_kill_${dayNum}`,
+          type: "kill",
+          title: `Caçar ${killTarget} Monstros na Masmorra`,
+          progress: 0,
+          target: killTarget,
+          claimed: false,
+          reward: { xp: Math.round(45 + lv * 35), material: { id: m1.id, qty: 1 + (lv >= 10 ? 1 : 0) } }
+        },
+        {
+          id: `q_boss_${dayNum}`,
+          type: "boss",
+          title: `Derrotar 1 Boss ou Abrir Baú Pós-Boss`,
+          progress: 0,
+          target: 1,
+          claimed: false,
+          reward: { xp: Math.round(90 + lv * 55), material: { id: m2.id, qty: 2 } }
+        },
+        {
+          id: `q_collect_${dayNum}`,
+          type: "collect",
+          title: `Coletar ${collectTarget} Ouro/Gemas na Run`,
+          progress: 0,
+          target: collectTarget,
+          claimed: false,
+          reward: { xp: Math.round(55 + lv * 38), material: { id: m3.id, qty: 1 + (lv >= 8 ? 1 : 0) } }
+        }
+      ]
+    };
+  }
+
+  function ensureQuestsInitialized() {
+    if (!state.quests || !Array.isArray(state.quests.items) || state.quests.items.length === 0) {
+      generateQuestBatch(state.daysPlayed || 1);
+    }
+  }
+
+  function advanceQuestProgress(type, amount = 1) {
+    ensureQuestsInitialized();
+    for (const q of state.quests.items) {
+      if (q.type === type && !q.claimed && q.progress < q.target) {
+        q.progress = Math.min(q.target, q.progress + amount);
+      }
+    }
+  }
+
+  function claimQuest(questId) {
+    ensureQuestsInitialized();
+    const q = state.quests.items.find((it) => it.id === questId);
+    if (!q || q.claimed || q.progress < q.target) return false;
+    q.claimed = true;
+    state.quests.completedTotal = (state.quests.completedTotal || 0) + 1;
+    gainBaseXp(q.reward.xp);
+    if (!state.bossMaterials) {
+      state.bossMaterials = window.CraftingSystem ? window.CraftingSystem.createEmptyMaterials() : {};
+    }
+    const matId = q.reward.material.id;
+    const matQty = q.reward.material.qty || 1;
+    state.bossMaterials[matId] = (state.bossMaterials[matId] || 0) + matQty;
+    const matInfo = window.CraftingSystem && window.CraftingSystem.MATERIALS && window.CraftingSystem.MATERIALS[matId];
+    const matName = matInfo ? matInfo.name : matId;
+    playSfx("levelup");
+    addFloatText(state.player.x, state.player.y - 36, `+${q.reward.xp} XP · +${matQty}x ${matName}!`, "#fde047");
+    state.lastNotice = `Quest resgatada: +${q.reward.xp} XP Base e +${matQty}x ${matName}!`;
+    saveProgress();
+    return true;
+  }
+
+  function openQuestBoard() {
+    ensureQuestsInitialized();
+    state.modal = { type: "quests" };
+  }
+
   let _clockSaveAccum = 0;
   function advanceWorldClock(rawDt) {
     if (!rawDt || rawDt <= 0) return;
@@ -2474,6 +2579,14 @@
       saveProgress();
     } else if (!state._lastCyclePhase) {
       state._lastCyclePhase = curInfo.phase;
+    }
+    ensureQuestsInitialized();
+    const qDay = state.quests ? (state.quests.cycleDay || 1) : 1;
+    if ((curInfo.phase === "dawn" || curInfo.hoursFloat >= 5) && (state.daysPlayed - qDay) >= 2) {
+      generateQuestBatch(state.daysPlayed);
+      addFloatText(state.player.x, state.player.y - 54, "Novas Quests no Mural!", "#fde047");
+      state.lastNotice = `Novas Quests disponíveis no Mural da Praça (Dia ${state.daysPlayed})!`;
+      saveProgress();
     }
     _clockSaveAccum += rawDt;
     if (_clockSaveAccum >= 30) {
@@ -3111,6 +3224,7 @@
             if (Math.hypot(dr.x - p.x, dr.y - p.y) < 34) {
               if (dr.type === "gold") {
                 state.runGold += dr.amount;
+                advanceQuestProgress("collect", dr.amount);
                 addFloatText(p.x, p.y - 24, `+${dr.amount} Ouro`, "#fbbf24");
               } else if (dr.type === "key") {
                 state.dungeonKeys = (state.dungeonKeys || 0) + 1;
@@ -3121,6 +3235,7 @@
               } else if (dr.type === "gem") {
                 if (!state.gems) state.gems = { fire: 0, water: 0, earth: 0, air: 0 };
                 state.gems[dr.element] = (state.gems[dr.element] || 0) + 1;
+                advanceQuestProgress("collect", 25);
                 const info = window.GemSystem && window.GemSystem.getElementInfo(dr.element);
                 addFloatText(p.x, p.y - 30, `+1 Gema de ${info ? info.name : dr.element}!`, info ? info.color : "#fde047");
                 saveProgress();
@@ -4292,6 +4407,10 @@
     window.TileMap.drawTinySwordsRock(ctx, 982, 548, 2);
 
     pArt.drawNoticeBoard(ctx, 566, 566);
+    if (state.quests && Array.isArray(state.quests.items) && state.quests.items.some((q) => !q.claimed && q.progress >= q.target)) {
+      const bob = Math.sin(simTime * 5) * 2.5;
+      drawCrispMapLabel("!", 566, 534 + bob, "#fde047", "bold 16px 'Segoe UI', Tahoma, monospace");
+    }
     pArt.drawPlazaFountain(ctx, 626, 606, simTime);
     pArt.drawWoodenBench(ctx, 572, 634);
     pArt.drawWoodenBench(ctx, 694, 614);
@@ -5290,6 +5409,7 @@
     state.scene = "play";
     state.paused = false;
     loadProgress();
+    ensureQuestsInitialized();
     syncCanvasViewport(true);
     updateCamera(0, true);
     const titleEl = document.getElementById("titleScreen");
@@ -5319,6 +5439,8 @@
     getPlayerDefense,
     getPlayerAttrs,
     getDayCycleInfo,
+    openQuestBoard,
+    claimQuest,
     getTacticalHudData() {
       if (state.area === "dungeon" && state.dungeon) {
         const d = state.dungeon;
