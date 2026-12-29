@@ -471,17 +471,17 @@
       g.stroke();
     }
 
-    // 2. Articulated Legs (curved stride + boots)
-    const lx1 = cx - 3.2 + stride * 3.4;
+    // 2. Articulated Legs (wider heroic stance in idle + curved stride in walk)
+    const lx1 = cx - 4.5 + stride * 3.4;
     const ly1 = oy - legLiftL;
-    const lx2 = cx + 2.8 - stride * 3.4;
+    const lx2 = cx + 4.0 - stride * 3.4;
     const ly2 = oy - legLiftR;
 
     g.strokeStyle = cls === "mage" ? "#312e81" : "#1e293b";
     g.lineWidth = 3.2;
     g.lineCap = "round";
-    g.beginPath(); g.moveTo(cx - 2.5, cy - 8); g.quadraticCurveTo(cx - 3 + stride * 1.5, oy - 4, lx1, ly1 - 1.5); g.stroke();
-    g.beginPath(); g.moveTo(cx + 2.2, cy - 8); g.quadraticCurveTo(cx + 2 - stride * 1.5, oy - 4, lx2, ly2 - 1.5); g.stroke();
+    g.beginPath(); g.moveTo(cx - 3.0, cy - 8); g.quadraticCurveTo(cx - 3.8 + stride * 1.5, oy - 4, lx1, ly1 - 1.5); g.stroke();
+    g.beginPath(); g.moveTo(cx + 2.8, cy - 8); g.quadraticCurveTo(cx + 3.2 - stride * 1.5, oy - 4, lx2, ly2 - 1.5); g.stroke();
     // Tapered boots
     g.fillStyle = cls === "warrior" ? "#64748b" : "#78350f";
     g.beginPath(); g.ellipse(lx1 + 0.8, ly1 - 1, 2.7, 1.6, 0, 0, Math.PI * 2); g.fill();
@@ -489,12 +489,12 @@
 
     // 3. Tapered Heroic Torso & Angled Pauldrons (wider shoulders, narrow waist)
     if (cls === "warrior") {
-      // Steel-gray tapered breastplate + gold waist trim
-      drawPoly(g, [[cx - 6.5, cy - 19], [cx + 6.5, cy - 19], [cx + 4.2, cy - 8], [cx - 4.2, cy - 8]], "#475569", "#0f172a", 1);
-      drawPoly(g, [[cx - 5, cy - 18], [cx + 5, cy - 18], [cx + 3, cy - 12], [cx - 3, cy - 12]], "#94a3b8");
+      // Broad shoulders -> narrow tapered waist breastplate + gold waist trim
+      drawPoly(g, [[cx - 7.2, cy - 19], [cx + 7.2, cy - 19], [cx + 3.3, cy - 8], [cx - 3.3, cy - 8]], "#475569", "#0f172a", 1);
+      drawPoly(g, [[cx - 5.5, cy - 18], [cx + 5.5, cy - 18], [cx + 2.6, cy - 12], [cx - 2.6, cy - 12]], "#94a3b8");
       // Gold belt & crimson scarf collar
       g.fillStyle = "#d97706";
-      g.fillRect(Math.round(cx - 4), Math.round(cy - 10), 8, 2);
+      g.fillRect(Math.round(cx - 3.5), Math.round(cy - 10), 7, 2);
       g.fillStyle = "#dc2626";
       g.beginPath(); g.ellipse(cx, cy - 19, 5.5, 2.2, 0, 0, Math.PI * 2); g.fill();
       // Angled shoulder pauldrons + 1px rim-light
@@ -544,11 +544,11 @@
       g.strokeStyle = "#e2e8f0"; g.lineWidth = 1.8;
       g.beginPath(); g.moveTo(cx - 4, hy - 27); g.quadraticCurveTo(cx - 8, hy - 31, cx - 6, hy - 34); g.stroke();
       g.beginPath(); g.moveTo(cx + 4, hy - 27); g.quadraticCurveTo(cx + 8, hy - 31, cx + 6, hy - 34); g.stroke();
-      // Dark visor + glowing cyan/amber eyes
+      // Dark visor + 2 crisp pulsing glowing cyan-white eyes
       drawPoly(g, [[cx - 2.5, hy - 25], [cx + 5, hy - 25], [cx + 4.2, hy - 21], [cx - 2.5, hy - 21]], "#090d16");
-      g.fillStyle = `rgba(56, 189, 248, ${eyePulse})`;
-      g.fillRect(Math.round(cx + 0.5), Math.round(hy - 23.5), 2, 1.5);
-      g.fillRect(Math.round(cx + 3.2), Math.round(hy - 23.5), 1.5, 1.5);
+      g.fillStyle = `rgba(224, 242, 254, ${eyePulse})`;
+      g.fillRect(Math.round(cx), Math.round(hy - 24), 2, 2);
+      g.fillRect(Math.round(cx + 3), Math.round(hy - 24), 2, 2);
       // 1px Rim-light along helm crown
       g.strokeStyle = "#f8fafc"; g.lineWidth = 1;
       g.beginPath(); g.arc(cx, hy - 24, 5.4, -Math.PI * 0.45, 0); g.stroke();
@@ -598,17 +598,17 @@
     const handX = cx + 6 + (isAtk ? 2.5 : 0);
     const handY = cy - 13 + (isAtk ? -1.5 : 0);
     if (cls === "warrior") {
-      // Beveled kite shield
-      const shX = isBlock ? cx + 3.5 : cx - 8.5;
-      const shY = cy - 15;
+      // Beveled kite shield lowered/offset so crimson cape stays clearly visible behind
+      const shX = isBlock ? cx + 4 : cx - 9.5;
+      const shY = cy - 11.5;
       drawPoly(g, [[shX - 3, shY - 4], [shX + 3, shY - 4], [shX + 3, shY + 2], [shX, shY + 6], [shX - 3, shY + 2]], "#1e3a8a", "#cbd5e1", 1);
       g.fillStyle = "#f59e0b";
       g.fillRect(Math.round(shX - 1), Math.round(shY - 2), 2, 4);
 
-      // Luminous broadsword with expressive attack swing
-      const swAng = isAtk ? (-1.2 + atkPhase * 2.5) : -0.35;
+      // Luminous broadsword held outward & angled away from face/visor in idle & walk
+      const swAng = isAtk ? (-0.75 + atkPhase * 2.4) : 0.52;
       g.save();
-      g.translate(handX, handY);
+      g.translate(handX + 2.2, handY);
       g.rotate(swAng);
       g.fillStyle = "#78350f"; g.fillRect(-1, -1, 3, 4);
       g.fillStyle = "#fbbf24"; g.fillRect(-3, -2, 7, 2); // crossguard
