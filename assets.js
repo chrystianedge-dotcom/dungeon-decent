@@ -164,6 +164,11 @@
       size: 192,
       builtInWeapons: true,
       anims: { idle: { src: `${TS}units/black/Pawn/Pawn_Idle Hammer.png`, frames: 8, fps: 8, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.703 } }
+    },
+    npc6: {
+      size: 192,
+      builtInWeapons: true,
+      anims: { idle: { src: `${TS}units/blue/Pawn/Pawn_Idle Wood.png`, frames: 8, fps: 8, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.703 } }
     }
   };
   manifest.hero_warrior = manifest.hero_warrior_black;

@@ -2061,18 +2061,47 @@
       drawWater(ctx, x, y, w, h, timeSec);
       return;
     }
+    const rx = Math.round(x);
+    const ry = Math.round(y);
+    const rw = Math.round(w);
+    const rh = Math.round(h);
+    const rad = Math.min(28, Math.round(Math.min(rw, rh) * 0.28));
+
+    const tracePond = (px, py, pw, ph, r) => {
+      ctx.beginPath();
+      if (ctx.roundRect) {
+        ctx.roundRect(px, py, pw, ph, r);
+      } else {
+        ctx.moveTo(px + r, py);
+        ctx.lineTo(px + pw - r, py);
+        ctx.quadraticCurveTo(px + pw, py, px + pw, py + r);
+        ctx.lineTo(px + pw, py + ph - r);
+        ctx.quadraticCurveTo(px + pw, py + ph, px + pw - r, py + ph);
+        ctx.lineTo(px + r, py + ph);
+        ctx.quadraticCurveTo(px, py + ph, px, py + ph - r);
+        ctx.lineTo(px, py + r);
+        ctx.quadraticCurveTo(px, py, px + r, py);
+        ctx.closePath();
+      }
+    };
+
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    // Stone curb around pond
-    ctx.fillStyle = "#334155";
-    ctx.fillRect(Math.round(x - 4), Math.round(y - 4), Math.round(w + 8), Math.round(h + 8));
-    ctx.fillStyle = "#64748b";
-    ctx.fillRect(Math.round(x - 2), Math.round(y - 2), Math.round(w + 4), Math.round(h + 4));
-    ctx.beginPath();
-    ctx.rect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    // Soft grassy/sandy organic bank rim (replaces sharp rectangular border)
+    tracePond(rx - 7, ry - 7, rw + 14, rh + 14, rad + 6);
+    ctx.fillStyle = "rgba(30, 58, 42, 0.36)";
+    ctx.fill();
+    tracePond(rx - 4, ry - 4, rw + 8, rh + 8, rad + 4);
+    ctx.fillStyle = "rgba(186, 170, 122, 0.58)";
+    ctx.fill();
+    tracePond(rx - 2, ry - 2, rw + 4, rh + 4, rad + 2);
+    ctx.fillStyle = "rgba(71, 85, 105, 0.55)";
+    ctx.fill();
+
+    tracePond(rx, ry, rw, rh, rad);
     ctx.clip();
-    for (let py = y; py < y + h; py += 32) {
-      for (let px = x; px < x + w; px += 32) {
+    for (let py = ry; py < ry + rh; py += 32) {
+      for (let px = rx; px < rx + rw; px += 32) {
         ctx.drawImage(tsImgs.waterBg, Math.round(px), Math.round(py), 32, 32);
       }
     }
@@ -2081,9 +2110,15 @@
       const frames = Math.max(1, Math.floor(tsImgs.waterFoam.naturalWidth / fw));
       const frame = Math.floor(Math.max(0, timeSec) * 7) % frames;
       ctx.globalAlpha = 0.42;
-      ctx.drawImage(tsImgs.waterFoam, frame * fw, 0, fw, 192, Math.round(x - 10), Math.round(y - 10), Math.round(w + 20), Math.round(h + 20));
+      ctx.drawImage(tsImgs.waterFoam, frame * fw, 0, fw, 192, rx - 10, ry - 10, rw + 20, rh + 20);
     }
+    // Soft inner shoreline shadow
     ctx.globalAlpha = 1;
+    tracePond(rx + 1, ry + 1, rw - 2, rh - 2, Math.max(4, rad - 1));
+    ctx.strokeStyle = "rgba(224, 242, 254, 0.28)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
     const wRocks = [
       { idx: 0, rx: x + w * 0.24, ry: y + h * 0.36, sz: 34 },
       { idx: 1, rx: x + w * 0.42, ry: y + h * 0.68, sz: 30 },
@@ -2104,13 +2139,14 @@
       const frames = Math.max(1, Math.floor(tsImgs.rubberDuck.naturalWidth / fw));
       const frame = Math.floor(Math.max(0, timeSec) * 5) % frames;
       const bob = Math.sin(timeSec * 2.6) * 1.5;
-      const dx = Math.round(x + w * 0.45);
-      const dy = Math.round(y + h * 0.46 + bob);
+      const dx = Math.round(x + w * 0.46);
+      const dy = Math.round(y + h * 0.45 + bob);
       ctx.drawImage(tsImgs.rubberDuck, frame * fw, 0, fw, 32, dx - 12, dy - 12, 24, 24);
     }
     ctx.restore();
-    drawTinySwordsRock(ctx, x + 12, y + 6, 0);
-    drawTinySwordsRock(ctx, x + w - 10, y + h - 4, 2);
+    drawTinySwordsRock(ctx, x + 16, y + 8, 0);
+    drawTinySwordsRock(ctx, x + w - 14, y + h - 8, 2);
+    drawTinySwordsBush(ctx, x + w - 18, y + 10, 1, timeSec, 0.78);
   }
 
   function drawTinySwordsFx(ctx, kind, x, y, progress = 0, size = 44) {

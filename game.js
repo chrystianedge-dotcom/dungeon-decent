@@ -247,7 +247,8 @@
       { id: "n_potion", room: "market", sprite: "npc2", scale: 1.35, x: 605, y: 190, name: "Alquimista", tip: "Poções HP e MP (15g · até 999) — [B]" },
       { id: "n_sell", room: "market", sprite: "npc3", scale: 1.35, x: 835, y: 190, name: "Mercador", tip: "Venda equipamentos por Ouro — [V]" },
       { id: "n_smith", room: "forge", sprite: "npc5", scale: 1.35, x: 1200, y: 440, name: "Ferreiro", tip: "Reparo, Gemas e Forja de Únicos — [R]" },
-      { id: "n_portal", room: "plaza", sprite: "npc1", scale: 1.35, x: 644, y: 492, name: "Guardião", tip: "Entre no Portal p/ Masmorras! Oeste=Treino · Norte=Lojas · Leste=Forja." }
+      { id: "n_portal", room: "plaza", sprite: "npc1", scale: 1.35, x: 644, y: 492, name: "Guardião", tip: "Entre no Portal p/ Masmorras! Oeste=Treino · Norte=Lojas · Leste=Forja." },
+      { id: "n_shepherd", room: "plaza", sprite: "npc6", scale: 1.35, x: 356, y: 760, name: "Pastor", tip: "Cuido do rebanho da vila! As ovelhas pastam tranquilas aqui no sul." }
     ],
     lastNotice: "",
     daysPlayed: 1,
@@ -4290,35 +4291,38 @@
   function getTownFloorCanvas(tr, w, h) {
     const gfxKey = window.RenderFX ? window.RenderFX.gfxQuality : "high";
     const tsReady = !!(window.TileMap && window.TileMap.isTinySwordsReady && window.TileMap.isTinySwordsReady());
-    const key = `town_world_${w}x${h}|${gfxKey}|ts_${tsReady ? "1" : "0"}`;
+    const key = `town_world_v2_${w}x${h}|${gfxKey}|ts_${tsReady ? "1" : "0"}`;
     if (_townFloorCache.has(key)) return _townFloorCache.get(key);
     const T = window.TileMap.TILE;
     const cols = Math.ceil(w / T);
     const rows = Math.ceil(h / T);
     const grid = [];
 
-    // Continuous Town grid: 0 = grass, 1 = yard/dirt road, 2 = plaza stone paving
+    // Continuous Town grid: 0 = grass, 1 = yard/village lane, 2 = main plaza stone avenues
     for (let gy = 0; gy < rows; gy++) {
       const rowArr = [];
       for (let gx = 0; gx < cols; gx++) {
         const wx = gx * T + T * 0.5;
         const wy = gy * T + T * 0.5;
         let tileKind = 0;
-        // Plaza octagon around (720, 510)
         const pdx = Math.abs(wx - 720) / T;
         const pdy = Math.abs(wy - 500) / T;
         const isPlaza = (pdx <= 4.2 && pdy <= 3.2 && (pdx + pdy * 1.15) <= 5.8) ||
           (Math.abs(wx - 620) <= 72 && wy >= 530 && wy <= 645);
-        // Connecting avenues
         const isNorthAve = Math.abs(wx - 720) <= 52 && wy >= 140 && wy <= 510;
         const isWestEastAve = Math.abs(wy - 510) <= 48 && wx >= 160 && wx <= 1280;
-        // Yards
         const isTrainYard = wx >= 96 && wx <= 390 && wy >= 390 && wy <= 640;
         const isMarketYard = wx >= 510 && wx <= 930 && wy >= 120 && wy <= 265;
         const isForgeYard = wx >= 1060 && wx <= 1340 && wy >= 400 && wy <= 640;
+        // Secondary village lanes connecting outer neighborhoods & pasture
+        const isNwLane = (Math.abs(wx - 290) <= 28 && wy >= 220 && wy <= 510) || (Math.abs(wy - 220) <= 24 && wx >= 180 && wx <= 720);
+        const isNeLane = (Math.abs(wx - 1150) <= 28 && wy >= 220 && wy <= 510) || (Math.abs(wy - 220) <= 24 && wx >= 720 && wx <= 1240);
+        const isSwPastureLane = (Math.abs(wx - 340) <= 28 && wy >= 510 && wy <= 780) || (Math.abs(wy - 780) <= 24 && wx >= 160 && wx <= 1240);
+        const isSeLane = (Math.abs(wx - 1180) <= 28 && wy >= 510 && wy <= 780);
+        const isSouthPlazaLink = Math.abs(wx - 720) <= 32 && wy >= 510 && wy <= 780;
 
         if (isPlaza || isNorthAve || isWestEastAve) tileKind = 2;
-        else if (isTrainYard || isMarketYard || isForgeYard) tileKind = 1;
+        else if (isTrainYard || isMarketYard || isForgeYard || isNwLane || isNeLane || isSwPastureLane || isSeLane || isSouthPlazaLink) tileKind = 1;
         rowArr.push(tileKind);
       }
       grid.push(rowArr);
@@ -4347,6 +4351,12 @@
           octx.drawImage(grassC, px, py);
         }
       }
+    }
+
+    // Soft rounded grass-to-road transitions across all Town roads
+    if (window.TileMap.drawAutotileTransitions) {
+      const binGrid = grid.map((row) => row.map((c) => (c > 0 ? 1 : 0)));
+      window.TileMap.drawAutotileTransitions(octx, binGrid, cols, rows, "dirt");
     }
 
     if (window.RenderFX && window.RenderFX.fbm2D) {
@@ -4536,16 +4546,46 @@
     window.TileMap.drawAnvil(ctx, 1200, 515, nearForge);
     drawCrispMapLabel("FORJA DO FERREIRO", 1200, 344, "#fef08a", "bold 14.5px 'Segoe UI', Tahoma, monospace");
 
-    // ===== OUTER TOWN LAWNS (Fill open grass north/south of side zones deterministically) =====
+    // ===== OUTER VILLAGE QUARTERS, COTTAGES & SHEPHERD PASTURE =====
+    // Northwest Quarter (Cottages + Lumber)
+    window.TileMap.drawTinySwordsBuilding(ctx, "House1", 190, 178, 64, "blue");
+    window.TileMap.drawTinySwordsBuilding(ctx, "House2", 340, 178, 64, "purple");
+    window.TileMap.drawTinySwordsProp(ctx, "Wood Resource", 265, 198, 28);
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 110, 160, 0, simTime);
+    window.TileMap.drawTinySwordsBushCluster(ctx, 250, 252, 0, simTime);
+
+    // Northeast Quarter (Cottages + Gold Stones)
+    window.TileMap.drawTinySwordsBuilding(ctx, "House3", 1100, 178, 64, "yellow");
+    window.TileMap.drawTinySwordsBuilding(ctx, "House1", 1250, 178, 64, "red");
+    window.TileMap.drawTinySwordsProp(ctx, "Gold Stone 1", 1175, 198, 32);
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 1340, 160, 1, simTime);
+    window.TileMap.drawTinySwordsBushCluster(ctx, 1210, 252, 1, simTime);
+
+    // Southwest Pastoral Meadow (Shepherd NPC + Flock of Sheep + Cottages)
+    window.TileMap.drawTinySwordsBuilding(ctx, "House2", 148, 760, 64, "blue");
+    window.TileMap.drawTinySwordsBuilding(ctx, "House3", 232, 748, 62, "yellow");
+    window.TileMap.drawTinySwordsSheep(ctx, 310, 754, simTime, false, true);
+    window.TileMap.drawTinySwordsSheep(ctx, 386, 746, simTime + 0.8, true, true);
+    window.TileMap.drawTinySwordsSheep(ctx, 342, 816, simTime + 1.5, false, false);
+    window.TileMap.drawTinySwordsSheep(ctx, 424, 796, simTime + 2.1, true, true);
+    window.TileMap.drawTinySwordsSheep(ctx, 284, 826, simTime + 0.4, false, true);
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 120, 860, 2, simTime);
+    window.TileMap.drawTinySwordsBushCluster(ctx, 468, 820, 2, simTime);
+
+    // South Promenade & Southeast Quarter
+    window.TileMap.drawTinySwordsBuilding(ctx, "House3", 630, 836, 64, "blue");
+    window.TileMap.drawTinySwordsBuilding(ctx, "House1", 810, 836, 64, "yellow");
+    window.TileMap.drawTinySwordsBuilding(ctx, "House1", 1110, 760, 64, "purple");
+    window.TileMap.drawTinySwordsBuilding(ctx, "House2", 1260, 760, 64, "yellow");
+    window.TileMap.drawTinySwordsBuilding(ctx, "Tower", 1340, 820, 44, "blue");
     const outerGroves = [
-      [140, 160, 0], [320, 200, 1], [1120, 180, 2], [1300, 160, 0],
-      [160, 820, 1], [340, 840, 2], [620, 840, 0], [880, 830, 1], [1140, 820, 2], [1310, 840, 0]
+      [540, 860, 0], [920, 860, 1], [1030, 860, 2], [1200, 870, 0]
     ];
     for (const [gx, gy, gv] of outerGroves) {
       window.TileMap.drawTinySwordsTreeCluster(ctx, gx, gy, gv, simTime);
-      window.TileMap.drawTinySwordsBushCluster(ctx, gx + 48, gy + 24, gv + 1, simTime);
-      window.TileMap.drawTinySwordsStump(ctx, gx - 42, gy + 28, gv);
-      window.TileMap.drawTinySwordsRock(ctx, gx + 24, gy + 46, gv);
+      window.TileMap.drawTinySwordsBushCluster(ctx, gx + 44, gy + 20, gv + 1, simTime);
+      window.TileMap.drawTinySwordsStump(ctx, gx - 38, gy + 24, gv);
+      window.TileMap.drawTinySwordsRock(ctx, gx + 20, gy + 38, gv);
     }
 
     // Draw all Town NPCs in world space + speech bubble for nearest
