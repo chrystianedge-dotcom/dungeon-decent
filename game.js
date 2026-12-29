@@ -1376,7 +1376,6 @@
         angle,
         dmg,
         radius: 14,
-        aoe: 56,
         sparks: [],
         life: 1.3
       });
@@ -3666,16 +3665,19 @@
       } else if (ef.type === "aoe") {
         const ml = ef.maxLife || 0.25;
         const prog = Math.max(0, Math.min(1, 1 - ef.life / ml));
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, 1 - prog);
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.60)";
-        ctx.fillStyle = "rgba(56, 189, 248, 0.14)";
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.arc(ef.x, ef.y, ef.radius * (0.45 + prog * 0.55), 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
+        const r = Math.min(ef.radius || 0, 120);
+        if (r > 0) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, (1 - prog) * 0.75);
+          ctx.strokeStyle = "rgba(56, 189, 248, 0.48)";
+          ctx.fillStyle = "rgba(56, 189, 248, 0.06)";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(ef.x, ef.y, r * (0.45 + prog * 0.55), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
       }
     }
 

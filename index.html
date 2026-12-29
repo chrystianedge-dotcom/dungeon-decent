@@ -1630,11 +1630,8 @@
       }
       const btnTacticalHudEl = document.getElementById("btnTacticalHud");
       if (btnTacticalHudEl) {
-        try {
-          if (localStorage.getItem("rucoy_descent_tac_off") === "1") {
-            document.body.classList.add("tactical-hud-off");
-          }
-        } catch (_) {}
+        document.body.classList.remove("tactical-hud-off");
+        try { localStorage.removeItem("rucoy_descent_tac_off"); } catch (_) {}
         const syncTacBtn = () => {
           const on = !document.body.classList.contains("tactical-hud-off");
           btnTacticalHudEl.textContent = on ? "Painéis Táticos HUD: ON" : "Painéis Táticos HUD: OFF";
@@ -1645,7 +1642,6 @@
         btnTacticalHudEl.onclick = () => {
           const nextOff = !document.body.classList.contains("tactical-hud-off");
           document.body.classList.toggle("tactical-hud-off", nextOff);
-          try { localStorage.setItem("rucoy_descent_tac_off", nextOff ? "1" : "0"); } catch (_) {}
           syncTacBtn();
         };
       }
@@ -1733,6 +1729,8 @@
         const p = st.player;
         const dialogOpen = !!(openDrawerId || st.modal || st.scene === "title");
         document.body.classList.toggle("ui-dialog-open", dialogOpen);
+        const hudShellEl = document.getElementById("hudShell");
+        if (hudShellEl && st.scene === "play") hudShellEl.style.display = "";
         const now = ts || performance.now();
         const modalKey = st.modal ? st.modal.type : "";
         const urgentChange = modalKey !== _lastModalKey || (openDrawerId || "") !== _lastDrawerKey || p.cls !== _lastClsKey;
