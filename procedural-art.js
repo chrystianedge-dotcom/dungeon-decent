@@ -37,8 +37,8 @@
 
   const _tileCache = new Map();
   const _flashCanvas = document.createElement("canvas");
-  _flashCanvas.width = 72;
-  _flashCanvas.height = 72;
+  _flashCanvas.width = 88;
+  _flashCanvas.height = 88;
   const _flashCtx = _flashCanvas.getContext("2d");
 
   function hash2(x, y) {
@@ -373,197 +373,307 @@
     ctx.restore();
   }
 
-  // ========== Procedural Articulated Pixel-Art Hero (3 Classes) ==========
+  // ========== Procedural Organic Articulated Hero (3 Classes) ==========
+  function drawPoly(g, pts, fill, stroke = null, lw = 1) {
+    g.beginPath();
+    g.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+    g.closePath();
+    if (fill) { g.fillStyle = fill; g.fill(); }
+    if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(); }
+  }
+
   function paintHeroFrame(g, ox, oy, cls, anim, timeSec) {
     const isWalk = anim === "walk";
     const isAtk = anim === "attack1" || anim === "attack2";
     const isBlock = anim === "block";
 
-    // Mathematical animations
-    const breath = (!isWalk && !isAtk) ? Math.round(Math.sin(timeSec * 4.5) * 0.7) : 0;
+    // Smooth breathing (head lags slightly behind torso) & walk stride
+    const breathTorso = (!isWalk && !isAtk) ? Math.sin(timeSec * 4.2) * 1.1 : 0;
+    const breathHead = (!isWalk && !isAtk) ? Math.sin((timeSec - 0.14) * 4.2) * 1.2 : 0;
     const stride = isWalk ? Math.sin(timeSec * 13) : 0;
-    const legL = isWalk ? Math.round(stride * 3) : 0;
-    const legR = isWalk ? Math.round(-stride * 3) : 0;
+    const legLiftL = isWalk ? Math.max(0, Math.cos(timeSec * 13)) * 2.5 : 0;
+    const legLiftR = isWalk ? Math.max(0, -Math.cos(timeSec * 13)) * 2.5 : 0;
 
-    // Attack anticipation & forward lunge
+    // Attack anticipation & expressive forward lunge
     let atkPhase = 0;
     let lungeX = 0;
+    let atkTilt = 0;
     if (isAtk) {
       atkPhase = ((timeSec * 14) % 6) / 6;
-      lungeX = atkPhase < 0.25 ? -2 : Math.round(Math.sin(atkPhase * Math.PI) * 4);
+      if (atkPhase < 0.24) {
+        lungeX = -2.5;
+        atkTilt = -0.10;
+      } else {
+        const thrust = Math.sin(((atkPhase - 0.24) / 0.76) * Math.PI);
+        lungeX = thrust * 5.0;
+        atkTilt = thrust * 0.16;
+      }
     }
 
     const cx = ox + lungeX;
-    const cy = oy + breath;
-    const capeWave = Math.round(Math.sin(timeSec * (isWalk ? 12 : 5)) * (isWalk ? 2.2 : 1.0)) - (isWalk ? 2 : 0);
+    const cy = oy + breathTorso;
+    const hy = oy + breathHead;
+    const tallOff = cls === "mage" ? -2.5 : 0;
+    const eyePulse = 0.78 + Math.sin(timeSec * 5.5) * 0.22;
 
-    // 1. Cape / Cloak behind body (distinct silhouette per class)
+    // Multi-segment cape/scarf physics with sinusoidal lag
+    const speedStretch = isWalk ? 6.5 : isAtk ? 4.0 : 1.0;
+    const wave1 = Math.sin(timeSec * (isWalk ? 12 : 4.5) - 0.6) * (isWalk ? 2.4 : 1.2);
+    const wave2 = Math.sin(timeSec * (isWalk ? 12 : 4.5) - 1.5) * (isWalk ? 3.4 : 1.8);
+
+    // 1. Flowing Cape / Cloak (curved bezier segments behind body)
+    g.save();
+    if (atkTilt) {
+      g.translate(cx, oy - 6);
+      g.rotate(atkTilt);
+      g.translate(-cx, -(oy - 6));
+    }
+
     if (cls === "warrior") {
-      // Short crimson/amber battle cape
+      // Crimson billowing scarf/cape
       g.fillStyle = "#991b1b";
-      g.fillRect(cx - 8 + capeWave, cy - 17, 6, 11);
-      g.fillStyle = "#d97706";
-      g.fillRect(cx - 7 + capeWave, cy - 16, 2, 8);
+      g.beginPath();
+      g.moveTo(cx - 3, cy - 19);
+      g.quadraticCurveTo(cx - 10 - speedStretch * 0.6, cy - 16 + wave1, cx - 13 - speedStretch, cy - 8 + wave2);
+      g.quadraticCurveTo(cx - 8 - speedStretch * 0.4, cy - 5 + wave1, cx - 2, cy - 10);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = "#f87171";
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(cx - 3, cy - 19);
+      g.quadraticCurveTo(cx - 10 - speedStretch * 0.6, cy - 16 + wave1, cx - 13 - speedStretch, cy - 8 + wave2);
+      g.stroke();
     } else if (cls === "archer") {
-      // Flowing forest-green ranger cloak
+      // Asymmetric forest-green ranger cloak
       g.fillStyle = "#14532d";
-      g.fillRect(cx - 9 + capeWave, cy - 18, 7, 14);
-      g.fillStyle = "#22c55e";
-      g.fillRect(cx - 8 + capeWave, cy - 17, 2, 10);
+      g.beginPath();
+      g.moveTo(cx - 3, cy - 19);
+      g.quadraticCurveTo(cx - 11 - speedStretch * 0.7, cy - 13 + wave1, cx - 11 - speedStretch, cy - 3 + wave2);
+      g.quadraticCurveTo(cx - 6, cy - 4 + wave1 * 0.5, cx - 2, cy - 9);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = "#4ade80";
+      g.lineWidth = 0.9;
+      g.stroke();
     } else {
-      // Tall royal violet/indigo arcane mantle
-      g.fillStyle = "#4c1d95";
-      g.fillRect(cx - 8 + capeWave, cy - 19, 8, 16);
-      g.fillStyle = "#8b5cf6";
-      g.fillRect(cx - 7 + capeWave, cy - 18, 3, 13);
+      // Flowing royal violet/indigo arcane mantle
+      g.fillStyle = "#3b0764";
+      g.beginPath();
+      g.moveTo(cx - 3, cy - 20 + tallOff);
+      g.quadraticCurveTo(cx - 12 - speedStretch * 0.6, cy - 12 + wave1, cx - 12 - speedStretch, cy - 1 + wave2);
+      g.quadraticCurveTo(cx - 5, cy - 1, cx - 1, cy - 8);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = "#c084fc";
+      g.lineWidth = 1;
+      g.stroke();
     }
 
-    // 2. Legs (articulated stride)
-    g.fillStyle = cls === "mage" ? "#312e81" : "#1e293b";
-    g.fillRect(cx - 4 + legL, oy - 7, 3, 7);
-    g.fillRect(cx + 1 + legR, oy - 7, 3, 7);
-    // Boots
+    // 2. Articulated Legs (curved stride + boots)
+    const lx1 = cx - 3.2 + stride * 3.4;
+    const ly1 = oy - legLiftL;
+    const lx2 = cx + 2.8 - stride * 3.4;
+    const ly2 = oy - legLiftR;
+
+    g.strokeStyle = cls === "mage" ? "#312e81" : "#1e293b";
+    g.lineWidth = 3.2;
+    g.lineCap = "round";
+    g.beginPath(); g.moveTo(cx - 2.5, cy - 8); g.quadraticCurveTo(cx - 3 + stride * 1.5, oy - 4, lx1, ly1 - 1.5); g.stroke();
+    g.beginPath(); g.moveTo(cx + 2.2, cy - 8); g.quadraticCurveTo(cx + 2 - stride * 1.5, oy - 4, lx2, ly2 - 1.5); g.stroke();
+    // Tapered boots
     g.fillStyle = cls === "warrior" ? "#64748b" : "#78350f";
-    g.fillRect(cx - 4 + legL, oy - 2, 4, 2);
-    g.fillRect(cx + 1 + legR, oy - 2, 4, 2);
+    g.beginPath(); g.ellipse(lx1 + 0.8, ly1 - 1, 2.7, 1.6, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(lx2 + 0.8, ly2 - 1, 2.7, 1.6, 0, 0, Math.PI * 2); g.fill();
 
-    // 3. Torso & Armor / Tunic / Robe
+    // 3. Tapered Heroic Torso & Angled Pauldrons (wider shoulders, narrow waist)
     if (cls === "warrior") {
-      g.fillStyle = "#475569";
-      g.fillRect(cx - 5, cy - 18, 10, 11);
-      g.fillStyle = "#94a3b8";
-      g.fillRect(cx - 4, cy - 17, 8, 4); // chestplate highlight
-      // Angular pauldrons
-      g.fillStyle = "#cbd5e1";
-      g.fillRect(cx - 7, cy - 18, 3, 4);
-      g.fillRect(cx + 4, cy - 18, 3, 4);
-      g.fillStyle = "#b45309";
-      g.fillRect(cx - 5, cy - 9, 10, 2); // belt
+      // Steel-gray tapered breastplate + gold waist trim
+      drawPoly(g, [[cx - 6.5, cy - 19], [cx + 6.5, cy - 19], [cx + 4.2, cy - 8], [cx - 4.2, cy - 8]], "#475569", "#0f172a", 1);
+      drawPoly(g, [[cx - 5, cy - 18], [cx + 5, cy - 18], [cx + 3, cy - 12], [cx - 3, cy - 12]], "#94a3b8");
+      // Gold belt & crimson scarf collar
+      g.fillStyle = "#d97706";
+      g.fillRect(Math.round(cx - 4), Math.round(cy - 10), 8, 2);
+      g.fillStyle = "#dc2626";
+      g.beginPath(); g.ellipse(cx, cy - 19, 5.5, 2.2, 0, 0, Math.PI * 2); g.fill();
+      // Angled shoulder pauldrons + 1px rim-light
+      drawPoly(g, [[cx - 9, cy - 16], [cx - 5, cy - 21], [cx - 3, cy - 16]], "#cbd5e1", "#1e293b", 0.9);
+      drawPoly(g, [[cx + 3, cy - 16], [cx + 5, cy - 21], [cx + 9.5, cy - 16]], "#cbd5e1", "#1e293b", 0.9);
+      g.strokeStyle = "#f8fafc"; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(cx + 5, cy - 21); g.lineTo(cx + 9.5, cy - 16); g.stroke();
     } else if (cls === "archer") {
-      g.fillStyle = "#166534";
-      g.fillRect(cx - 4, cy - 17, 8, 10);
-      g.fillStyle = "#78350f";
-      g.fillRect(cx - 4, cy - 10, 8, 2); // leather belt
       // Quiver on back
-      g.fillStyle = "#92400e";
-      g.fillRect(cx - 7, cy - 20, 3, 8);
+      drawPoly(g, [[cx - 7.5, cy - 22], [cx - 4.5, cy - 21], [cx - 5.5, cy - 12], [cx - 8.5, cy - 13]], "#78350f", "#0f172a", 0.8);
       g.fillStyle = "#fde047";
-      g.fillRect(cx - 7, cy - 22, 1, 2);
+      g.fillRect(Math.round(cx - 8), Math.round(cy - 24), 1, 2);
+      g.fillRect(Math.round(cx - 6), Math.round(cy - 23), 1, 2);
+      // Tapered forest-green tunic + leather chest strap
+      drawPoly(g, [[cx - 5.5, cy - 19], [cx + 5.5, cy - 19], [cx + 3.6, cy - 8], [cx - 3.6, cy - 8]], "#15803d", "#052e16", 1);
+      g.strokeStyle = "#92400e"; g.lineWidth = 1.6;
+      g.beginPath(); g.moveTo(cx - 4.5, cy - 18); g.lineTo(cx + 3.5, cy - 10); g.stroke();
+      g.fillStyle = "#78350f";
+      g.fillRect(Math.round(cx - 4), Math.round(cy - 10), 8, 2);
+      // Leaf-shaped shoulder wraps + rim-light
+      g.fillStyle = "#22c55e";
+      g.beginPath(); g.ellipse(cx + 5.5, cy - 17.5, 3, 2, -0.35, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.ellipse(cx - 5.5, cy - 17.5, 3, 2, 0.35, 0, Math.PI * 2); g.fill();
     } else {
-      g.fillStyle = "#5b21b6";
-      g.fillRect(cx - 5, cy - 19, 10, 12);
-      g.fillStyle = "#38bdf8";
-      g.fillRect(cx - 1, cy - 17, 2, 9); // arcane trim
-      g.fillStyle = "#f59e0b";
-      g.fillRect(cx - 5, cy - 10, 10, 2); // gold sash
+      // Taller flared purple-indigo arcane robe with gold/cyan trim
+      drawPoly(g, [[cx - 5.5, cy - 20 + tallOff], [cx + 5.5, cy - 20 + tallOff], [cx + 6.5, cy - 4], [cx - 6.5, cy - 4]], "#4c1d95", "#1e1b4b", 1);
+      drawPoly(g, [[cx - 1.5, cy - 18 + tallOff], [cx + 1.5, cy - 18 + tallOff], [cx + 2.5, cy - 5], [cx - 2.5, cy - 5]], "#7c3aed");
+      g.fillStyle = "#fbbf24";
+      g.fillRect(Math.round(cx - 4), Math.round(cy - 12 + tallOff), 8, 2);
+      // Arcane collar & rim-light
+      g.strokeStyle = "#e9d5ff"; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(cx + 5.5, cy - 20 + tallOff); g.lineTo(cx + 6.5, cy - 6); g.stroke();
     }
 
-    // 4. Head, Helm / Hood / Hat + Glowing Eyes
+    // 4. Organic Head, Helm / Hood / Hat + Glowing Eyes in Shadow
     if (cls === "warrior") {
-      // Angular knight helm
+      // Curved knight helm with crest/horns & dark visor
       g.fillStyle = "#64748b";
-      g.fillRect(cx - 5, cy - 28, 10, 10);
-      g.fillStyle = "#cbd5e1";
-      g.fillRect(cx - 4, cy - 27, 8, 4);
-      // Plume
-      g.fillStyle = "#ef4444";
-      g.fillRect(cx - 2, cy - 31, 5, 3);
-      // Visor + glowing amber eyes
-      g.fillStyle = "#0f172a";
-      g.fillRect(cx - 2, cy - 24, 6, 3);
-      g.fillStyle = "#fbbf24";
-      g.fillRect(cx + 1, cy - 23, 2, 1);
+      g.beginPath();
+      g.arc(cx, hy - 24, 5.8, Math.PI, 0);
+      g.lineTo(cx + 5.2, hy - 19);
+      g.lineTo(cx - 5.2, hy - 19);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = "#0f172a"; g.lineWidth = 0.9; g.stroke();
+      // Curved steel horns
+      g.strokeStyle = "#e2e8f0"; g.lineWidth = 1.8;
+      g.beginPath(); g.moveTo(cx - 4, hy - 27); g.quadraticCurveTo(cx - 8, hy - 31, cx - 6, hy - 34); g.stroke();
+      g.beginPath(); g.moveTo(cx + 4, hy - 27); g.quadraticCurveTo(cx + 8, hy - 31, cx + 6, hy - 34); g.stroke();
+      // Dark visor + glowing cyan/amber eyes
+      drawPoly(g, [[cx - 2.5, hy - 25], [cx + 5, hy - 25], [cx + 4.2, hy - 21], [cx - 2.5, hy - 21]], "#090d16");
+      g.fillStyle = `rgba(56, 189, 248, ${eyePulse})`;
+      g.fillRect(Math.round(cx + 0.5), Math.round(hy - 23.5), 2, 1.5);
+      g.fillRect(Math.round(cx + 3.2), Math.round(hy - 23.5), 1.5, 1.5);
+      // 1px Rim-light along helm crown
+      g.strokeStyle = "#f8fafc"; g.lineWidth = 1;
+      g.beginPath(); g.arc(cx, hy - 24, 5.4, -Math.PI * 0.45, 0); g.stroke();
     } else if (cls === "archer") {
-      // Pointed ranger hood
-      g.fillStyle = "#15803d";
-      g.fillRect(cx - 5, cy - 27, 10, 9);
-      g.fillRect(cx - 7, cy - 26, 3, 3); // hood tail
-      g.fillStyle = "#0f172a";
-      g.fillRect(cx - 2, cy - 23, 6, 4);
-      g.fillStyle = "#4ade80"; // glowing emerald eyes
-      g.fillRect(cx + 1, cy - 22, 2, 1);
+      // Pointed ranger hood with curved overhang
+      g.fillStyle = "#166534";
+      g.beginPath();
+      g.moveTo(cx - 7.5, hy - 24);
+      g.quadraticCurveTo(cx - 1, hy - 32, cx + 6, hy - 25);
+      g.quadraticCurveTo(cx + 5, hy - 19, cx - 5, hy - 19);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = "#4ade80"; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(cx - 1, hy - 29); g.quadraticCurveTo(cx + 4, hy - 27, cx + 6, hy - 25); g.stroke();
+      // Shadowed face & glowing emerald eyes
+      g.fillStyle = "#090d16";
+      g.beginPath(); g.ellipse(cx + 1.5, hy - 22.5, 3.6, 2.5, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = `rgba(74, 222, 128, ${eyePulse})`;
+      g.fillRect(Math.round(cx + 1), Math.round(hy - 23), 1.8, 1.5);
+      g.fillRect(Math.round(cx + 3.5), Math.round(hy - 23), 1.5, 1.5);
     } else {
-      // Tall arcane wizard hat
+      // Tall pointed arcane hood/hat with curved tip + shadowed face
+      const my = hy + tallOff;
       g.fillStyle = "#4c1d95";
-      g.fillRect(cx - 7, cy - 26, 14, 2); // wide brim
-      g.fillRect(cx - 4, cy - 33, 8, 7);
-      g.fillStyle = "#7c3aed";
-      g.fillRect(cx - 2, cy - 36, 4, 4); // pointed tip
-      g.fillStyle = "#fbbf24";
-      g.fillRect(cx - 4, cy - 27, 8, 1); // gold band
-      g.fillStyle = "#0f172a";
-      g.fillRect(cx - 3, cy - 24, 7, 5);
-      g.fillStyle = "#38bdf8"; // glowing cyan eyes
-      g.fillRect(cx + 1, cy - 22, 2, 1);
+      g.beginPath();
+      g.moveTo(cx - 8, my - 25);
+      g.quadraticCurveTo(cx, my - 27.5, cx + 8, my - 25);
+      g.quadraticCurveTo(cx, my - 23.5, cx - 8, my - 25);
+      g.fill();
+      g.beginPath();
+      g.moveTo(cx - 5, my - 25.5);
+      g.quadraticCurveTo(cx - 3, my - 35, cx - 6, my - 37);
+      g.quadraticCurveTo(cx + 2, my - 34, cx + 5, my - 25.5);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = "#fbbf24"; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(cx - 4.5, my - 26); g.lineTo(cx + 4.5, my - 26); g.stroke();
+      // Dark hood shadow & glowing cyan eyes
+      g.fillStyle = "#070912";
+      g.beginPath(); g.ellipse(cx + 1, my - 22, 4, 2.8, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = `rgba(56, 189, 248, ${eyePulse})`;
+      g.fillRect(Math.round(cx + 0.5), Math.round(my - 22.5), 1.8, 1.5);
+      g.fillRect(Math.round(cx + 3.2), Math.round(my - 22.5), 1.5, 1.5);
     }
 
-    // 5. Front Arm & Signature Weapon
-    const handY = cy - 13 + (isAtk ? -2 : 0);
-    const handX = cx + 5 + (isAtk ? 2 : 0);
+    // 5. Dynamic Weapons & Offhand Gear
+    const handX = cx + 6 + (isAtk ? 2.5 : 0);
+    const handY = cy - 13 + (isAtk ? -1.5 : 0);
     if (cls === "warrior") {
-      // Kite shield on off-hand
-      const shX = isBlock ? cx + 3 : cx - 8;
-      g.fillStyle = "#1e3a8a";
-      g.fillRect(shX, cy - 17, 6, 9);
-      g.fillStyle = "#cbd5e1";
-      g.fillRect(shX + 1, cy - 16, 4, 7);
+      // Beveled kite shield
+      const shX = isBlock ? cx + 3.5 : cx - 8.5;
+      const shY = cy - 15;
+      drawPoly(g, [[shX - 3, shY - 4], [shX + 3, shY - 4], [shX + 3, shY + 2], [shX, shY + 6], [shX - 3, shY + 2]], "#1e3a8a", "#cbd5e1", 1);
       g.fillStyle = "#f59e0b";
-      g.fillRect(shX + 2, cy - 14, 2, 3);
+      g.fillRect(Math.round(shX - 1), Math.round(shY - 2), 2, 4);
 
-      // Broadsword
-      g.fillStyle = "#78350f";
-      g.fillRect(handX, handY, 3, 3);
-      g.fillStyle = "#f8fafc";
-      if (isAtk && atkPhase > 0.3) {
-        // Horizontal cleave pose
-        g.fillRect(handX + 2, handY - 1, 13, 3);
-        g.fillStyle = "#38bdf8";
-        g.fillRect(handX + 4, handY, 10, 1);
-      } else {
-        // Upright ready pose
-        g.fillRect(handX + 1, handY - 13, 3, 13);
-        g.fillStyle = "#94a3b8";
-        g.fillRect(handX + 2, handY - 12, 1, 11);
-      }
+      // Luminous broadsword with expressive attack swing
+      const swAng = isAtk ? (-1.2 + atkPhase * 2.5) : -0.35;
+      g.save();
+      g.translate(handX, handY);
+      g.rotate(swAng);
+      g.fillStyle = "#78350f"; g.fillRect(-1, -1, 3, 4);
+      g.fillStyle = "#fbbf24"; g.fillRect(-3, -2, 7, 2); // crossguard
+      drawPoly(g, [[-1.5, -2], [-1, -15], [0.5, -18], [2, -15], [1.5, -2]], "#e2e8f0", "#38bdf8", 0.9);
+      g.restore();
     } else if (cls === "archer") {
-      // Curved composite bow
-      g.fillStyle = "#92400e";
-      g.fillRect(handX + 1, handY - 9, 2, 16);
-      g.fillRect(handX - 1, handY - 10, 2, 3);
-      g.fillRect(handX - 1, handY + 6, 2, 3);
-      g.fillStyle = "#e2e8f0";
-      g.fillRect(handX - 1, handY - 7, 1, 13); // bowstring
+      // Curved tensioned bow + bowstring + glowing arrow
+      const pull = isAtk ? Math.sin(atkPhase * Math.PI) * 3.5 : 0;
+      g.strokeStyle = "#b45309"; g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(handX - 1, handY - 9);
+      g.quadraticCurveTo(handX + 6, handY, handX - 1, handY + 9);
+      g.stroke();
+      g.strokeStyle = "#e2e8f0"; g.lineWidth = 0.8;
+      g.beginPath();
+      g.moveTo(handX - 1, handY - 9);
+      g.lineTo(handX - 1.5 - pull, handY);
+      g.lineTo(handX - 1, handY + 9);
+      g.stroke();
       if (isAtk) {
-        g.fillStyle = "#fde047";
-        g.fillRect(handX - 1, handY - 1, 8, 1); // nocked glowing arrow
+        g.strokeStyle = "#fde047"; g.lineWidth = 1.4;
+        g.beginPath(); g.moveTo(handX - 1.5 - pull, handY); g.lineTo(handX + 9, handY); g.stroke();
       }
     } else {
-      // Arcane staff + floating glowing orb
-      g.fillStyle = "#78350f";
-      g.fillRect(handX + 1, handY - 10, 2, 18);
-      const orbBob = Math.round(Math.sin(timeSec * 6) * 1.5);
-      const oxOrb = handX + 2;
-      const oyOrb = handY - 14 + orbBob;
+      // Arcane staff + floating glowing orb + 2 orbiting sparks
+      const stAng = isAtk ? (-0.3 + Math.sin(atkPhase * Math.PI) * 0.85) : 0.12;
+      g.save();
+      g.translate(handX, handY);
+      g.rotate(stAng);
+      g.strokeStyle = "#78350f"; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(0, 8); g.lineTo(0, -13); g.stroke();
+      g.strokeStyle = "#fbbf24"; g.lineWidth = 1.5;
+      g.beginPath(); g.arc(0, -15, 2.5, 0, Math.PI); g.stroke();
+      const orbY = -18 + Math.sin(timeSec * 6) * 1.3;
       g.fillStyle = "#a855f7";
-      g.fillRect(oxOrb - 2, oyOrb - 2, 5, 5);
+      g.beginPath(); g.arc(0, orbY, 3.2, 0, Math.PI * 2); g.fill();
       g.fillStyle = "#e0f2fe";
-      g.fillRect(oxOrb - 1, oyOrb - 1, 3, 3);
+      g.beginPath(); g.arc(-0.5, orbY - 0.5, 1.5, 0, Math.PI * 2); g.fill();
+      // 2 orbiting arcane particles
+      for (let oi = 0; oi < 2; oi++) {
+        const oa = timeSec * 5 + oi * Math.PI;
+        g.fillStyle = oi === 0 ? "#38bdf8" : "#f0abfc";
+        g.fillRect(Math.round(Math.cos(oa) * 5), Math.round(orbY + Math.sin(oa) * 3), 1.6, 1.6);
+      }
+      g.restore();
     }
+    g.restore();
   }
 
   function drawHero(ctx, cls, anim, timeSec, x, y, scale = 1.15, flipX = false, hitFlash = null, tiltRad = 0) {
     const sc = (scale || 1.15) * 1.18;
-    const walkTilt = anim === "walk" ? Math.sin(timeSec * 13) * 0.06 : 0;
+    const isWalk = anim === "walk";
+    const walkTilt = isWalk ? 0.08 + Math.sin(timeSec * 13) * 0.04 : 0;
     const totalTilt = (tiltRad || 0) + walkTilt;
+    const squashY = isWalk ? 1 - Math.abs(Math.sin(timeSec * 13)) * 0.04 : 1;
+    const squashX = isWalk ? 1 + Math.abs(Math.sin(timeSec * 13)) * 0.03 : 1;
 
     if (hitFlash === "hitflash") {
-      _flashCtx.clearRect(0, 0, 72, 72);
+      _flashCtx.clearRect(0, 0, 88, 88);
       _flashCtx.imageSmoothingEnabled = false;
       _flashCtx.globalCompositeOperation = "source-over";
-      paintHeroFrame(_flashCtx, 36, 62, cls, anim, timeSec);
+      paintHeroFrame(_flashCtx, 44, 72, cls, anim, timeSec);
       _flashCtx.globalCompositeOperation = "source-in";
       _flashCtx.fillStyle = "#ffffff";
-      _flashCtx.fillRect(0, 0, 72, 72);
+      _flashCtx.fillRect(0, 0, 88, 88);
       _flashCtx.globalCompositeOperation = "source-over";
     }
 
@@ -572,10 +682,10 @@
     ctx.translate(Math.round(x), Math.round(y));
     if (flipX) ctx.scale(-1, 1);
     if (totalTilt) ctx.rotate(totalTilt);
-    ctx.scale(sc, sc);
+    ctx.scale(sc * squashX, sc * squashY);
 
     if (hitFlash === "hitflash") {
-      ctx.drawImage(_flashCanvas, -36, -62);
+      ctx.drawImage(_flashCanvas, -44, -72);
     } else {
       paintHeroFrame(ctx, 0, 0, cls, anim, timeSec);
     }
