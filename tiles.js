@@ -1766,7 +1766,7 @@
     return c;
   }
 
-  function drawTinySwordsTree(ctx, x, y, kind = 0, timeSec = 0) {
+  function drawTinySwordsTree(ctx, x, y, kind = 0, timeSec = 0, scaleOverride = 0.44) {
     const idx = Math.abs(kind | 0) % tsImgs.trees.length;
     const img = tsImgs.trees[idx];
     if (!img || !img.complete || img.naturalWidth === 0) {
@@ -1777,14 +1777,42 @@
     const fh = img.naturalHeight; // 256 for Tree1/2, 192 for Tree3/4
     const frames = Math.max(1, Math.floor(img.naturalWidth / fw));
     const frame = Math.floor(Math.max(0, timeSec) * 5 + idx * 2) % frames;
-    const scale = 0.44;
+    const scale = scaleOverride;
     const dw = Math.round(fw * scale);
     const dh = Math.round(fh * scale);
-    if (window.RenderFX) window.RenderFX.drawSoftShadow(ctx, x, y + 4, 22, 8, 0.36, 4, 2);
+    if (window.RenderFX) window.RenderFX.drawSoftShadow(ctx, x, y + 4, 22 * (scale / 0.44), 8 * (scale / 0.44), 0.36, 4, 2);
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(img, frame * fw, 0, fw, fh, Math.round(x - dw / 2), Math.round(y - dh * 0.86), dw, dh);
     ctx.restore();
+  }
+
+  function drawTinySwordsTreeCluster(ctx, x, y, variant = 0, timeSec = 0) {
+    const clusters = [
+      // Variant 0: leafy back-left + tall pine back-right + front pine (matches reference grove)
+      [
+        { dx: -20, dy: -10, kind: 3, s: 0.36 },
+        { dx: 14, dy: -12, kind: 0, s: 0.42 },
+        { dx: -4, dy: 4, kind: 1, s: 0.40 }
+      ],
+      // Variant 1: leafy cluster + front pine
+      [
+        { dx: -16, dy: -12, kind: 2, s: 0.38 },
+        { dx: 16, dy: -8, kind: 3, s: 0.35 },
+        { dx: 2, dy: 6, kind: 0, s: 0.43 }
+      ],
+      // Variant 2: dense pine & broad-leaf grove
+      [
+        { dx: -18, dy: -14, kind: 2, s: 0.36 },
+        { dx: 12, dy: -10, kind: 1, s: 0.40 },
+        { dx: -6, dy: 6, kind: 3, s: 0.37 },
+        { dx: 18, dy: 4, kind: 0, s: 0.39 }
+      ]
+    ];
+    const items = clusters[Math.abs(variant | 0) % clusters.length].slice().sort((a, b) => a.dy - b.dy);
+    for (const t of items) {
+      drawTinySwordsTree(ctx, x + t.dx, y + t.dy, t.kind, timeSec + t.dx * 0.03, t.s);
+    }
   }
 
   function drawTinySwordsBush(ctx, x, y, kind = 0, timeSec = 0) {
@@ -1875,6 +1903,7 @@
     getTinySwordsGrassTile,
     getTinySwordsPathTile,
     drawTinySwordsTree,
+    drawTinySwordsTreeCluster,
     drawTinySwordsBush,
     drawTinySwordsRock,
     drawTinySwordsBuilding,

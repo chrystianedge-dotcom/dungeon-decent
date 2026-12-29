@@ -101,28 +101,31 @@
       }
     },
 
-    // Town NPCs (Pixel Crawler NPCs)
+    // Town NPCs (Tiny Swords Pawns)
     npc1: {
-      size: 32,
-      handRow: 3,
-      anims: { idle: { src: `${PC}Npc's/Knight/Idle/Idle-Sheet.png`, frames: 4, fps: 6, w: 32, h: 32, row: 0, scaleAdj: 1.05, pivotRatio: 0.85 } }
+      size: 192,
+      builtInWeapons: true,
+      anims: { idle: { src: `${TS}Pawn/Pawn_Idle.png`, frames: 8, fps: 8, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.703 } }
     },
     npc2: {
-      size: 64,
-      anims: { idle: { src: `${PC}Npc's/Citizen_F/Tavern_A/Idle/Idle_Side-Sheet.png`, frames: 4, fps: 6, w: 64, h: 64, row: 0, scaleAdj: 1.02, pivotRatio: 0.68 } }
+      size: 192,
+      builtInWeapons: true,
+      anims: { idle: { src: `${TS}Pawn/Pawn_Idle Knife.png`, frames: 8, fps: 8, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.703 } }
     },
     npc3: {
-      size: 64,
-      anims: { idle: { src: `${PC}Npc's/Citizen_F/Tavern_B/Idle/Idle_Side-Sheet.png`, frames: 4, fps: 6, w: 64, h: 64, row: 0, scaleAdj: 1.02, pivotRatio: 0.68 } }
+      size: 192,
+      builtInWeapons: true,
+      anims: { idle: { src: `${TS}Pawn/Pawn_Idle Gold.png`, frames: 8, fps: 8, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.703 } }
     },
     npc4: {
-      size: 32,
-      handRow: 1,
-      anims: { idle: { src: `${PC}Npc's/Rogue/Idle/Idle-Sheet.png`, frames: 4, fps: 6, w: 32, h: 32, row: 0, scaleAdj: 1.05, pivotRatio: 0.85 } }
+      size: 192,
+      builtInWeapons: true,
+      anims: { idle: { src: `${TS}Pawn/Pawn_Idle Axe.png`, frames: 8, fps: 8, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.703 } }
     },
     npc5: {
-      size: 64,
-      anims: { idle: { src: `${PC}Npc's/Citizen_F/Peasant_A/Idle/Idle-Sheet.png`, frames: 4, fps: 6, w: 64, h: 64, row: 0, scaleAdj: 1.02, pivotRatio: 0.68 } }
+      size: 192,
+      builtInWeapons: true,
+      anims: { idle: { src: `${TS}Pawn/Pawn_Idle Hammer.png`, frames: 8, fps: 8, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.703 } }
     }
   };
   manifest.hero = manifest.hero_warrior;

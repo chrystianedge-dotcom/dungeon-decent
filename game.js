@@ -4135,10 +4135,10 @@
       drawTownDoor(w / 2 - 28, 0, 56, 22, "↑ Lojas", w / 2, 35, true);
       drawTownDoor(w - 22, h / 2 - 28, 22, 56, "Forja →", w - 56, h / 2, true);
 
-      // Tiny Swords animated trees in the corners
-      window.TileMap.drawTinySwordsTree(ctx, 64, 92, 0, simTime);
-      window.TileMap.drawTinySwordsTree(ctx, 476, 92, 1, simTime);
-      window.TileMap.drawTinySwordsTree(ctx, 62, 330, 2, simTime);
+      // Tiny Swords animated tree clusters in the corners
+      window.TileMap.drawTinySwordsTreeCluster(ctx, 64, 96, 0, simTime);
+      window.TileMap.drawTinySwordsTreeCluster(ctx, 476, 96, 1, simTime);
+      window.TileMap.drawTinySwordsTreeCluster(ctx, 62, 330, 2, simTime);
 
       // Lower-Left Civic Courtyard: Notice Board + Fountain + Benches
       pArt.drawNoticeBoard(ctx, 116, 246);
@@ -4181,10 +4181,10 @@
       window.TileMap.drawFence(ctx, 38, h - 28, 16);
 
       window.TileMap.drawTinySwordsBuilding(ctx, "Barracks", 270, 86, 86);
-      window.TileMap.drawTinySwordsTree(ctx, 56, 88, 0, simTime);
-      window.TileMap.drawTinySwordsTree(ctx, 484, 88, 1, simTime);
-      window.TileMap.drawTinySwordsTree(ctx, 56, 326, 2, simTime);
-      window.TileMap.drawTinySwordsTree(ctx, 484, 326, 3, simTime);
+      window.TileMap.drawTinySwordsTreeCluster(ctx, 58, 92, 0, simTime);
+      window.TileMap.drawTinySwordsTreeCluster(ctx, 482, 92, 1, simTime);
+      window.TileMap.drawTinySwordsTreeCluster(ctx, 58, 326, 2, simTime);
+      window.TileMap.drawTinySwordsTreeCluster(ctx, 482, 326, 0, simTime);
 
       window.TileMap.drawTinySwordsBush(ctx, 112, 88, 0, simTime);
       window.TileMap.drawTinySwordsBush(ctx, 428, 88, 1, simTime);
@@ -4238,8 +4238,8 @@
       window.TileMap.drawTinySwordsBuilding(ctx, "House1", 155, 86, 74);
       window.TileMap.drawTinySwordsBuilding(ctx, "House2", 385, 86, 74);
 
-      window.TileMap.drawTinySwordsTree(ctx, 56, 324, 0, simTime);
-      window.TileMap.drawTinySwordsTree(ctx, 484, 324, 1, simTime);
+      window.TileMap.drawTinySwordsTreeCluster(ctx, 58, 324, 1, simTime);
+      window.TileMap.drawTinySwordsTreeCluster(ctx, 482, 324, 0, simTime);
       window.TileMap.drawTinySwordsBush(ctx, 98, 146, 2, simTime);
       window.TileMap.drawTinySwordsBush(ctx, 442, 146, 3, simTime);
       window.TileMap.drawTinySwordsRock(ctx, 134, 306, 2);
@@ -4262,10 +4262,10 @@
 
       window.TileMap.drawTinySwordsBuilding(ctx, "House3", 270, 88, 76);
 
-      window.TileMap.drawTinySwordsTree(ctx, 58, 90, 0, simTime);
-      window.TileMap.drawTinySwordsTree(ctx, 482, 90, 1, simTime);
-      window.TileMap.drawTinySwordsTree(ctx, 58, 326, 2, simTime);
-      window.TileMap.drawTinySwordsTree(ctx, 482, 326, 3, simTime);
+      window.TileMap.drawTinySwordsTreeCluster(ctx, 58, 94, 2, simTime);
+      window.TileMap.drawTinySwordsTreeCluster(ctx, 482, 94, 0, simTime);
+      window.TileMap.drawTinySwordsTreeCluster(ctx, 58, 326, 1, simTime);
+      window.TileMap.drawTinySwordsTreeCluster(ctx, 482, 326, 2, simTime);
 
       window.TileMap.drawTinySwordsBush(ctx, 356, 178, 0, simTime);
       window.TileMap.drawTinySwordsRock(ctx, 376, 194, 0);
