@@ -55,7 +55,10 @@
   }
 
   function getWorldBounds() {
-    if (state.area === "town") return { w: TOWN_W, h: TOWN_H };
+    if (state.area === "town") {
+      if (state.townInterior) return { w: 480, h: 320 };
+      return { w: TOWN_W, h: TOWN_H };
+    }
     if (state.dungeon) return { w: state.dungeon.worldW || ROOM_W, h: state.dungeon.worldH || ROOM_H };
     return { w: ROOM_W, h: ROOM_H };
   }
@@ -240,6 +243,9 @@
     ],
     townPortal: { x: 720, y: 490 },
     portalCooldown: 0,
+    townInterior: null,
+    doorCooldown: 0,
+    stairCooldown: 0,
     townNoticeBoard: { x: 566, y: 566 },
     townHealer: { x: 605, y: 142 },
     townSeller: { x: 835, y: 142 },
@@ -1053,6 +1059,8 @@
     }
     state.portalCooldown = 1.8;
     state.selectedLevel = targetLv;
+    state.townInterior = null;
+    state.stairCooldown = 0.8;
     state.floorCache = {};
     state.dungeon = window.DungeonGen.generateDungeon(state.selectedLevel, 1);
     state.floorCache[1] = state.dungeon;
@@ -1094,6 +1102,7 @@
     if (window.PixelFX) window.PixelFX.clear();
     state.player.x = (startRoom ? startRoom.wx : 0) + state.dungeon.roomW / 2;
     state.player.y = (startRoom ? startRoom.wy : 0) + state.dungeon.roomH / 2;
+    state.stairCooldown = 1.2;
     _dungeonFloorCache.canvas = null;
     updateCamera(0, true);
     playSfx("levelup");
@@ -1132,6 +1141,7 @@
       state.player.x = (targetRoom.wx || 0) + state.dungeon.roomW / 2;
       state.player.y = (targetRoom.wy || 0) + state.dungeon.roomH / 2;
     }
+    state.stairCooldown = 1.2;
     _dungeonFloorCache.canvas = null;
     updateCamera(0, true);
     playSfx("levelup");
@@ -1150,6 +1160,7 @@
     state.runGold = 0;
     state.area = "town";
     state.townRoom = "plaza";
+    state.townInterior = null;
     state.dungeon = null;
     state.floorCache = {};
     state.projectiles = [];
@@ -1814,6 +1825,9 @@
   ];
 
   function canStandTown(nx, ny, radius = 12) {
+    if (state.townInterior) {
+      return nx >= 42 && nx <= 438 && ny >= 68 && ny <= 302;
+    }
     if (nx < 26 || nx > TOWN_W - 26 || ny < 32 || ny > TOWN_H - 26) return false;
     for (const b of TOWN_SOLIDS) {
       if (nx + radius > b.x && nx - radius < b.x + b.w && ny + radius > b.y && ny - radius < b.y + b.h) {
@@ -2149,6 +2163,14 @@
     };
 
     if (state.area === "town") {
+      if (state.townInterior) {
+        const dx = 240 - p.x, dy = 294 - p.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const spd = getPlayerSpeed();
+        p.vx = (dx / dist) * spd;
+        p.vy = (dy / dist) * spd;
+        return;
+      }
       const walkTo = (tx, ty) => {
         const dx = tx - p.x, dy = ty - p.y;
         const dist = Math.hypot(dx, dy);
@@ -2420,15 +2442,20 @@
       return;
     }
 
-    // Room cleared! If stairs room on floors 1-2 -> walk into stairs when floor is swept (or no reachable work remains)
+    // Room cleared! If stairs room on floors 1-2 -> enter stairs from below going up (de baixo para cima)
     const floorSwept = isFloorSweepComplete(d);
     if (room.type === "stairs" && room.cleared && room.stairs && (floorSwept || !findNextRoomDirection())) {
-      const dx = room.stairs.x - p.x;
-      const dy = room.stairs.y - p.y;
+      const approachBelow = p.y > room.stairs.y + 10 || Math.abs(p.x - room.stairs.x) > 22;
+      const tx = room.stairs.x;
+      const ty = (p.y <= room.stairs.y + 10 && Math.abs(p.x - room.stairs.x) <= 22) ? (room.stairs.y - 4) : (room.stairs.y + 34);
+      const dx = tx - p.x;
+      const dy = ty - p.y;
       const dist = Math.hypot(dx, dy);
-      if (dist > 16) {
+      if (dist > 6) {
         const spd = getPlayerSpeed();
         steerClear((dx / dist) * spd, (dy / dist) * spd, (nx, ny) => isDungeonWalkable(d, nx, ny, 10));
+      } else if (approachBelow) {
+        p.vx = 0; p.vy = -getPlayerSpeed();
       } else {
         p.vx = 0; p.vy = 0;
       }
@@ -3097,8 +3124,21 @@
 
     if (state.area === "town") {
       if (state.portalCooldown > 0) state.portalCooldown = Math.max(0, state.portalCooldown - dt);
+      if (state.doorCooldown > 0) state.doorCooldown = Math.max(0, state.doorCooldown - dt);
       if ((p.stunTimer || 0) > 0 || (p.slowTimer || 0) > 0 || (p.burnTimer || 0) > 0 || (p.poisonTimer || 0) > 0) {
         cleansePlayerDebuffs();
+      }
+      if (state.townInterior) {
+        state.townRoom = state.townInterior;
+        if ((state.doorCooldown || 0) <= 0 && Math.abs(p.x - 240) < 34 && p.y >= 278) {
+          const was = state.townInterior;
+          state.townInterior = null;
+          state.doorCooldown = 1.0;
+          if (was === "forge") { p.x = 1200; p.y = 448; }
+          else { p.x = 720; p.y = 178; }
+          updateCamera(0, true);
+        }
+        return;
       }
       if (p.x < 450) state.townRoom = "train";
       else if (p.x > 990) state.townRoom = "forge";
@@ -3210,6 +3250,24 @@
         p.hp = Math.min(p.maxHp, p.hp + 28 * dt);
       }
 
+      // Forge & Market interior doors (enter by walking into doorway when manual)
+      if (!state.idleMode && (state.doorCooldown || 0) <= 0) {
+        if (Math.hypot(p.x - 1200, p.y - 420) < 26) {
+          state.townInterior = "forge";
+          state.doorCooldown = 1.0;
+          p.x = 240; p.y = 250;
+          updateCamera(0, true);
+          return;
+        }
+        if (Math.hypot(p.x - 605, p.y - 134) < 26 || Math.hypot(p.x - 835, p.y - 134) < 26) {
+          state.townInterior = "market";
+          state.doorCooldown = 1.0;
+          p.x = 240; p.y = 250;
+          updateCamera(0, true);
+          return;
+        }
+      }
+
       // Portal interaction (manual, by world distance)
       if (!state.idleMode && (state.portalCooldown || 0) <= 0 && Math.hypot(p.x - state.townPortal.x, p.y - state.townPortal.y) < 28) {
         state.portalCooldown = 1.8;
@@ -3218,6 +3276,7 @@
       }
     } else if (state.dungeon) {
       const d = state.dungeon;
+      if (state.stairCooldown > 0) state.stairCooldown = Math.max(0, state.stairCooldown - dt);
       for (const r of d.rooms.values()) {
         if (r.monsters && r.monsters.every(m => m.dead)) r.cleared = true;
       }
@@ -3234,30 +3293,34 @@
         }
       }
 
-      // Stairs interaction (floors 1 & 2 -> descend to next floor; idle mode waits for full sweep or no remaining path)
+      // Stairs interaction (floors 1 & 2 -> descend by passing upward from below, with anti-double-floor cooldown)
+      const movingUp = p.vy < -8 || keysDown.has("KeyW") || keysDown.has("ArrowUp") || touchMove.y < -0.15;
       for (const r of d.rooms.values()) {
         if (r.type === "stairs" && r.stairs && d.floor < (d.maxFloors || 3)) {
           if (r.stairsWarnCd > 0) r.stairsWarnCd -= dt;
-          if (Math.hypot(p.x - r.stairs.x, p.y - r.stairs.y) < 36) {
+          if (Math.abs(p.x - r.stairs.x) < 28 && Math.abs(p.y - r.stairs.y) < 26) {
             if (!r.cleared) {
               if (!state.idleMode && (!r.stairsWarnCd || r.stairsWarnCd <= 0)) {
                 r.stairsWarnCd = 1.5;
                 addFloatText(r.stairs.x, r.stairs.y - 28, "Derrote os guardas da sala primeiro!", "#fbbf24");
               }
-            } else {
-              const canDescend = !state.idleMode || isFloorSweepComplete(d) || !findNextRoomDirection();
+            } else if ((state.stairCooldown || 0) <= 0) {
+              const canDescend = state.idleMode ? (isFloorSweepComplete(d) || !findNextRoomDirection()) : movingUp;
               if (canDescend) {
                 descendFloor();
                 return;
+              } else if (!state.idleMode && (!r.stairsWarnCd || r.stairsWarnCd <= 0)) {
+                r.stairsWarnCd = 1.2;
+                addFloatText(r.stairs.x, r.stairs.y - 28, "Suba na escada (↑ / W) para descer!", "#34d399");
               }
             }
           }
         }
       }
 
-      // Stairs up interaction (floors 2 & 3 -> ascend to previous floor, manual only)
-      if (!state.idleMode && room && room.stairsUp && d.floor > 1) {
-        if (Math.hypot(p.x - room.stairsUp.x, p.y - room.stairsUp.y) < 28) {
+      // Stairs up interaction (floors 2 & 3 -> ascend to previous floor, manual only, upward + cooldown)
+      if (!state.idleMode && (state.stairCooldown || 0) <= 0 && room && room.stairsUp && d.floor > 1) {
+        if (movingUp && Math.abs(p.x - room.stairsUp.x) < 28 && Math.abs(p.y - room.stairsUp.y) < 26) {
           ascendFloor();
           return;
         }
@@ -4478,6 +4541,24 @@
   }
 
   function renderTown(w, h) {
+    if (state.townInterior) {
+      window.TileMap.drawTownInterior(ctx, state.townInterior, w, h, simTime);
+      drawCrispMapLabel(state.townInterior === "forge" ? "INTERIOR DA FORJA" : "SALÃO DO MERCADO", w / 2, 34, "#fef08a", "bold 14px 'Segoe UI', Tahoma, monospace");
+      drawCrispMapLabel("SAÍDA ↓", w / 2, h - 18, "#fde68a", "bold 12px 'Segoe UI', Tahoma, monospace");
+      const interiorNpcs = state.townInterior === "forge"
+        ? [{ sprite: "npc5", scale: 1.35, x: w / 2, y: 92, name: "Ferreiro [R]" }]
+        : [
+            { sprite: "npc2", scale: 1.35, x: 130, y: 144, name: "Alquimista [B]" },
+            { sprite: "npc3", scale: 1.35, x: w - 130, y: 144, name: "Mercador [V]" }
+          ];
+      for (const npc of interiorNpcs) {
+        if (window.RenderFX) window.RenderFX.drawSoftShadow(ctx, npc.x, npc.y + 10, 13, 4.5, 0.40, 3, 2);
+        window.GameAssets.drawSprite(ctx, npc.sprite, "idle", simTime, npc.x, npc.y, npc.scale, npc.x > state.player.x, null);
+        drawCrispMapLabel(npc.name, npc.x, npc.y + 22, "#fde68a", "bold 12px 'Segoe UI', Tahoma, monospace");
+      }
+      return;
+    }
+
     const cycleNow = getDayCycleInfo();
     const lampGlowStrength = Math.min(1, (cycleNow.nightFactor || 0) + (cycleNow.duskFactor || 0) * 0.6 + 0.18);
     const pArt = window.ProceduralArt || window.TileMap;
@@ -4614,6 +4695,8 @@
     window.GameAssets.drawItemIcon(ctx, 0, 25, 594, 132, 22);
     window.TileMap.drawStall(ctx, 835, 142, "Vender Itens (V)", "#1d4ed8");
     window.GameAssets.drawItemIcon(ctx, 3, 0, 824, 132, 22);
+    drawCrispMapLabel("ENTRAR ↑", 605, 108, "#bbf7d0", "bold 11px 'Segoe UI', Tahoma, monospace");
+    drawCrispMapLabel("ENTRAR ↑", 835, 108, "#bbf7d0", "bold 11px 'Segoe UI', Tahoma, monospace");
 
     // ===== ZONE 4: EAST FORGE =====
     window.TileMap.drawTinySwordsBuilding(ctx, "Barracks", 1200, 412, 86, "black");
@@ -4639,6 +4722,7 @@
     window.TileMap.drawTinySwordsFire(ctx, 1122, 514, simTime, 0);
     window.TileMap.drawTinySwordsFire(ctx, 1152, 486, simTime + 0.5, 2);
     window.TileMap.drawAnvil(ctx, 1200, 515, nearForge);
+    drawCrispMapLabel("ENTRAR ↑", 1200, 412, "#bbf7d0", "bold 11px 'Segoe UI', Tahoma, monospace");
     drawCrispMapLabel("FORJA DO FERREIRO", 1200, 344, "#fef08a", "bold 14.5px 'Segoe UI', Tahoma, monospace");
 
     // ===== OUTER VILLAGE QUARTERS, COTTAGES & SHEPHERD PASTURE =====
@@ -4681,6 +4765,22 @@
       window.TileMap.drawTinySwordsBushCluster(ctx, gx + 44, gy + 20, gv + 1, simTime);
       window.TileMap.drawTinySwordsStump(ctx, gx - 38, gy + 24, gv);
       window.TileMap.drawTinySwordsRock(ctx, gx + 20, gy + 38, gv);
+    }
+
+    // CraftPix Town Enrichment (trees, bushes, rocks, forest-objects, ruins)
+    if (window.TileMap.drawCraftpixProp) {
+      const cpTownProps = [
+        ["trees", 0, 86, 260, 74], ["trees", 8, 1356, 260, 74],
+        ["trees", 6, 446, 740, 72], ["trees", 9, 980, 748, 72],
+        ["bushes", 3, 472, 472, 32], ["bushes", 5, 968, 472, 32],
+        ["bushes", 6, 676, 742, 32], ["bushes", 8, 1026, 704, 32],
+        ["forestObjects", 0, 466, 702, 26], ["forestObjects", 2, 1036, 476, 26],
+        ["rocks", 0, 804, 706, 28], ["rocks", 1, 1018, 692, 28],
+        ["ruins", 0, 148, 860, 44], ["ruins", 4, 1280, 860, 44]
+      ];
+      for (const [pk, idx, pxPos, pyPos, sz] of cpTownProps) {
+        window.TileMap.drawCraftpixProp(ctx, pk, idx, pxPos, pyPos, sz);
+      }
     }
 
     // Draw all Town NPCs in world space + speech bubble for nearest
@@ -4939,26 +5039,19 @@
       }
 
       if (room.type === "stairs" && room.stairs) {
-        window.TileMap.drawStairs(ctx, room.stairs.x, room.stairs.y);
+        window.TileMap.drawStairs(ctx, room.stairs.x, room.stairs.y, false, room.cleared, simTime);
         ctx.fillStyle = room.cleared ? "#34d399" : "#94a3b8";
-        ctx.font = "bold 17px monospace";
+        ctx.font = "bold 15px monospace";
         ctx.textAlign = "center";
-        ctx.fillText(room.cleared ? `DESCER ANDAR ${d.floor + 1}` : "DERROTE OS GUARDAS", room.stairs.x, room.stairs.y - 22);
+        ctx.fillText(room.cleared ? `▲ DESCER A${d.floor + 1}` : "DERROTE OS GUARDAS", room.stairs.x, room.stairs.y - 26);
       }
 
       if (room.stairsUp && d.floor > 1) {
-        ctx.save();
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.7)";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(room.stairsUp.x, room.stairsUp.y, 20, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-        window.TileMap.drawStairs(ctx, room.stairsUp.x, room.stairsUp.y);
+        window.TileMap.drawStairs(ctx, room.stairsUp.x, room.stairsUp.y, true, true, simTime);
         ctx.fillStyle = "#38bdf8";
-        ctx.font = "bold 17px monospace";
+        ctx.font = "bold 15px monospace";
         ctx.textAlign = "center";
-        ctx.fillText(`▲ ANDAR ${d.floor - 1}`, room.stairsUp.x, room.stairsUp.y - 24);
+        ctx.fillText(`▲ ANDAR ${d.floor - 1}`, room.stairsUp.x, room.stairsUp.y - 26);
       }
 
       if ((room.type === "chest" || room.type === "treasure" || (room.type === "boss" && d.bossDefeated)) && room.chest && !(room.type === "treasure" && room.chest.opened && room.chest.isMimic)) {

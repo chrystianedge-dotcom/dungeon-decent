@@ -611,7 +611,7 @@
           makeMonster("slime", 1, ROOM_W / 2 + 80, ROOM_H / 2 - 55, false),
           makeMonster("skeleton", 1, ROOM_W / 2 + 80, ROOM_H / 2 + 55, false)
         ],
-        stairs: { x: ROOM_W / 2, y: ROOM_H / 2 - 10 }
+        stairs: { x: ROOM_W - 86, y: 74 }
       }));
     } else if (floor === 2) {
       // Sala inicial (0,0) com escada de subida para o Andar 1
@@ -619,7 +619,7 @@
         cleared: true,
         visited: true,
         doors: { n: true, s: true, e: true, w: false },
-        stairsUp: { x: ROOM_W / 2 - 78, y: ROOM_H / 2 - 48 }
+        stairsUp: { x: 86, y: 74 }
       }));
 
       // Sala de tesouro trancado por chave (0,-1)
@@ -681,7 +681,7 @@
           makeMonster("skeleton", 1.4, ROOM_W / 2 + 80, ROOM_H / 2 - 45, false),
           makeMonster("skeleton", 1.4, ROOM_W / 2 + 80, ROOM_H / 2 + 45, false)
         ],
-        stairs: { x: ROOM_W / 2, y: ROOM_H / 2 - 10 }
+        stairs: { x: ROOM_W - 86, y: 74 }
       }));
     } else {
       // Andar 3/3: Escada de subida + Boss + Baú pós-boss
@@ -689,7 +689,7 @@
         cleared: true,
         visited: true,
         doors: { n: false, s: false, e: true, w: false },
-        stairsUp: { x: ROOM_W / 2 - 78, y: ROOM_H / 2 - 48 }
+        stairsUp: { x: 86, y: 74 }
       }));
 
       rooms.set(key(1, 0), makeRoom(1, 0, "boss", {
@@ -888,7 +888,7 @@
       traps: [],
       chest: null,
       stairs: null,
-      stairsUp: floor > 1 ? { x: ROOM_W / 2 - 78, y: ROOM_H / 2 - 48 } : null
+      stairsUp: floor > 1 ? { x: 86, y: 74 } : null
     });
 
     const coords = [[0, 0]];
@@ -949,7 +949,7 @@
     }
     if (floor < 3) {
       farRoom.type = "stairs";
-      farRoom.stairs = { x: ROOM_W / 2, y: ROOM_H / 2 - 10 };
+      farRoom.stairs = { x: ROOM_W - 86, y: 74 };
     } else {
       farRoom.type = "boss";
     }

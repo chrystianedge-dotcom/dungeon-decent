@@ -598,6 +598,28 @@
       ctx.drawImage(img, col * meta.fw, row * meta.fh, meta.fw, meta.fh, Math.round(x - dw / 2), Math.round(y - dh * 0.65), dw, dh);
       ctx.restore();
       return true;
+    },
+    CRAFTPIX_PACKS: {
+      trees: "assets/craftpix/trees/PNG/Assets_separately/Trees/",
+      bushes: "assets/craftpix/bushes/PNG/Assets/",
+      rocks: "assets/craftpix/rocks/PNG/Objects_separately/",
+      crystals: "assets/craftpix/crystals/PNG/Assets/",
+      ruins: "assets/craftpix/ruins/PNG/Assets/",
+      undead: "assets/craftpix/undead/PNG/Objects_separately/",
+      forestObjects: "assets/craftpix/forest-objects/PNG/Assets/",
+      cursedLand: "assets/craftpix/cursed-land/PNG/Objects_separetely/",
+      rockyArea: "assets/craftpix/rocky-area/PNG/Objects_separately/",
+      caveObjects: "assets/craftpix/cave-objects/PNG/Objects_separately/128/"
+    },
+    _craftpixCache: new Map(),
+    getCraftpixImage(relPath) {
+      const key = String(relPath || "");
+      if (!key) return null;
+      if (this._craftpixCache.has(key)) return this._craftpixCache.get(key);
+      const im = new Image();
+      im.src = key.startsWith("assets/") ? key : `assets/craftpix/${key}`;
+      this._craftpixCache.set(key, im);
+      return im;
     }
   };
 })();

@@ -1569,11 +1569,71 @@
     ctx.restore();
   }
 
-  function drawStairs(ctx, x, y) {
-    if (!envImgs.v2Tileset.complete || envImgs.v2Tileset.naturalWidth === 0) return;
+  function drawStairs(ctx, x, y, isUp = false, cleared = true, timeSec = 0) {
+    const cx = Math.round(x);
+    const cy = Math.round(y);
+    const w = 44;
+    const h = 42;
+    const x0 = cx - w / 2;
+    const y0 = cy - h / 2;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(envImgs.v2Tileset, 144, 48, 16, 16, Math.round(x - 18), Math.round(y - 18), 36, 36);
+
+    // Stone wall frame & 3D depth recess
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(x0 - 4, y0 - 4, w + 8, h + 6);
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(x0 - 3, y0 - 3, w + 6, 6); // Top stone lintel
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(x0 - 3, y0 + 3, 5, h - 2); // Left stone cheek
+    ctx.fillRect(x0 + w - 2, y0 + 3, 5, h - 2); // Right stone cheek
+
+    if (isUp) {
+      // Ascending 3D stairs: bright warm/cyan upper landing, steps widening toward viewer
+      ctx.fillStyle = "#0ea5e9";
+      ctx.globalAlpha = 0.22 + 0.08 * Math.sin(timeSec * 3.2);
+      ctx.fillRect(x0 + 2, y0 + 3, w - 4, 10);
+      ctx.globalAlpha = 1;
+      const upCols = ["#7dd3fc", "#64748b", "#475569", "#334155", "#1e293b"];
+      for (let s = 0; s < 5; s++) {
+        const sy = y0 + 4 + s * 7;
+        const inset = (4 - s) * 1;
+        ctx.fillStyle = upCols[s];
+        ctx.fillRect(x0 + 2 + inset, sy, w - 4 - inset * 2, 6);
+        ctx.fillStyle = "rgba(255,255,255,0.16)";
+        ctx.fillRect(x0 + 2 + inset, sy, w - 4 - inset * 2, 2);
+      }
+    } else {
+      // Descending 3D stairs: steps recede upward into dark subterranean pit
+      ctx.fillStyle = "#090d16";
+      ctx.fillRect(x0 + 2, y0 + 3, w - 4, 14);
+      const downCols = ["#1e293b", "#334155", "#475569", "#64748b", "#94a3b8"];
+      for (let s = 0; s < 5; s++) {
+        const sy = y0 + 10 + s * 6;
+        const inset = (4 - s) * 1.5;
+        const sx = Math.round(x0 + 2 + inset);
+        const sw = Math.round(w - 4 - inset * 2);
+        // Step riser shadow
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(sx, sy + 4, sw, 2);
+        // Step tread
+        ctx.fillStyle = downCols[s];
+        ctx.fillRect(sx, sy, sw, 4);
+        // Front lip highlight
+        ctx.fillStyle = cleared ? "rgba(167, 243, 208, 0.35)" : "rgba(255, 255, 255, 0.14)";
+        ctx.fillRect(sx, sy, sw, 1);
+      }
+      if (cleared) {
+        const pulse = 0.45 + 0.25 * Math.sin(timeSec * 4);
+        ctx.strokeStyle = `rgba(52, 211, 153, ${pulse})`;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x0 - 3, y0 - 3, w + 6, h + 5);
+        // Upward entry chevron at bottom threshold
+        ctx.fillStyle = "#34d399";
+        ctx.fillRect(cx - 1, y0 + h + 4, 2, 4);
+        ctx.fillRect(cx - 3, y0 + h + 5, 6, 2);
+      }
+    }
     ctx.restore();
   }
 
@@ -1632,100 +1692,96 @@
     const h2 = hash(roomSeed, 17);
 
     if (id === "forest") {
-      // Bosque Sombrio: aglomerados de árvores Tiny Swords, tocos, moitas e rochas
-      drawTinySwordsTreeCluster(ctx, 64, 96, 0, timeSec);
-      drawTinySwordsTreeCluster(ctx, w - 64, 96, 1, timeSec);
-      drawTinySwordsTreeCluster(ctx, 62, h - 42, 2, timeSec);
-      drawTinySwordsTreeCluster(ctx, w - 62, h - 42, 0, timeSec);
-      drawTinySwordsRock(ctx, 114, 94, 0);
-      drawTinySwordsBushCluster(ctx, w - 116, 94, 0, timeSec);
-      drawTinySwordsStump(ctx, 114, h - 56, h1 > 0.5 ? 0 : 1);
-      if (h1 > 0.35) drawTinySwordsBushCluster(ctx, w - 116, h - 54, 1, timeSec);
+      // Bosque Sombrio: árvores CraftPix, cogumelos, arbustos e rochas (sem sombra duplicada)
+      drawCraftpixProp(ctx, "trees", 3, 64, 96, 72);
+      drawCraftpixProp(ctx, "trees", 4, w - 64, 96, 72);
+      drawCraftpixProp(ctx, "trees", 5, 62, h - 42, 68);
+      drawCraftpixProp(ctx, "trees", 0, w - 62, h - 42, 68);
+      drawCraftpixProp(ctx, "rocks", 0, 114, 94, 32);
+      drawCraftpixProp(ctx, "bushes", 3, w - 116, 94, 34);
+      drawCraftpixProp(ctx, "forestObjects", 0, 114, h - 56, 28);
+      if (h1 > 0.35) drawCraftpixProp(ctx, "forestObjects", 3, w - 116, h - 54, 28);
     } else if (id === "flooded") {
-      // Catacumbas Submersas: lagos Tiny Swords com espuma, Water Rocks (e patinho raro), pilares
+      // Catacumbas Submersas: lagos Tiny Swords + cristais azuis e conchas/cogumelos CraftPix
       drawTinySwordsPond(ctx, 44, 72, 74, 52, timeSec, h1 > 0.6);
       drawTinySwordsPond(ctx, w - 118, h - 98, 74, 52, timeSec, false);
-      drawDungeonPillar(ctx, w - 52, 78, "flooded");
-      drawDungeonPillar(ctx, 52, h - 50, "flooded");
-      drawTinySwordsRock(ctx, 126, 94, 1);
-      drawTinySwordsRock(ctx, w - 130, h - 56, 2);
+      drawCraftpixProp(ctx, "crystals", 0, w - 52, 78, 36);
+      drawCraftpixProp(ctx, "crystals", 1, 52, h - 50, 36);
+      drawCraftpixProp(ctx, "rockyArea", 2, 126, 94, 30);
+      drawCraftpixProp(ctx, "rocks", 2, w - 130, h - 56, 30);
     } else if (id === "magma") {
-      // Forja Magmática: poças de lava, chamas Fire_01/02/03, Gold Stone 2/4 e rochas
+      // Forja Magmática: poças de lava, cristais vermelhos CraftPix, chamas e rochas
       drawHazardPool(ctx, 74, 98, 28, 16, "rgba(234, 88, 12, 0.75)", "rgba(124, 45, 18, 0.88)", "#fde047", timeSec);
       drawHazardPool(ctx, w - 76, h - 62, 30, 17, "rgba(234, 88, 12, 0.75)", "rgba(124, 45, 18, 0.88)", "#fde047", timeSec + 1.2);
-      drawDungeonPillar(ctx, 48, 68, "magma");
-      drawDungeonPillar(ctx, w - 48, h - 46, "magma");
+      drawCraftpixProp(ctx, "crystals", 6, 48, 68, 38);
+      drawCraftpixProp(ctx, "crystals", 7, w - 48, h - 46, 38);
       drawTinySwordsFire(ctx, w - 64, 92, timeSec, 0);
       drawTinySwordsFire(ctx, 64, h - 56, timeSec + 0.7, 2);
-      drawTinySwordsProp(ctx, "Gold Stone 2", 122, 94, 30);
-      drawTinySwordsProp(ctx, "Gold Stone 4", w - 124, h - 56, 30);
+      drawCraftpixProp(ctx, "rocks", 3, 122, 94, 32);
+      drawCraftpixProp(ctx, "rocks", 4, w - 124, h - 56, 32);
     } else if (id === "frost") {
-      // Caverna Glacial: pilares de gelo, cristais, lago congelado com Water Rocks e rochas
-      drawDungeonPillar(ctx, 48, 68, "frost");
-      drawDungeonPillar(ctx, w - 48, 68, "frost");
-      drawCrystal(ctx, 78, 98, "#38bdf8", "#e0f2fe", "125, 211, 252", timeSec);
-      drawCrystal(ctx, w - 78, 98, "#0ea5e9", "#bae6fd", "125, 211, 252", timeSec + 1.1);
-      drawCrystal(ctx, 64, h - 54, "#0284c7", "#e0f2fe", "125, 211, 252", timeSec + 2.2);
-      drawCrystal(ctx, w - 64, h - 54, "#38bdf8", "#e0f2fe", "125, 211, 252", timeSec + 0.5);
+      // Caverna Glacial: cristais de gelo CraftPix, lago congelado e cave-objects
+      drawCraftpixProp(ctx, "crystals", 0, 78, 98, 40);
+      drawCraftpixProp(ctx, "crystals", 2, w - 78, 98, 40);
+      drawCraftpixProp(ctx, "caveObjects", 4, 64, h - 54, 38);
+      drawCraftpixProp(ctx, "caveObjects", 5, w - 64, h - 54, 38);
       drawTinySwordsPond(ctx, 108, h - 78, 56, 38, timeSec * 0.4, false);
-      drawTinySwordsRock(ctx, 118, 92, 0);
-      drawTinySwordsRock(ctx, w - 118, h - 58, 3);
+      drawCraftpixProp(ctx, "rocks", 0, 118, 92, 30);
+      drawCraftpixProp(ctx, "rocks", 1, w - 118, h - 58, 30);
     } else if (id === "ruins") {
-      // Ruínas Áridas: pilares, tocos, Wood Resource, Gold Stone 1, rochas e moitas
-      drawDungeonPillar(ctx, 50, 74, "ruins");
-      drawDungeonPillar(ctx, w - 50, 74, "ruins");
-      drawTinySwordsStump(ctx, 66, h - 46, 0);
-      drawTinySwordsStump(ctx, w - 66, h - 46, 2);
-      drawTinySwordsProp(ctx, "Gold Stone 1", 108, 94, 30);
-      drawTinySwordsRock(ctx, w - 110, 92, 1);
-      drawTinySwordsProp(ctx, "Wood Resource", 108, h - 58, 28);
-      drawTinySwordsBush(ctx, w - 108, h - 58, 1, timeSec, 0.9);
+      // Ruínas Áridas: pilares e blocos CraftPix ruins + rochas e arbustos de outono
+      drawCraftpixProp(ctx, "ruins", 0, 54, 78, 48);
+      drawCraftpixProp(ctx, "ruins", 1, w - 54, 78, 48);
+      drawCraftpixProp(ctx, "ruins", 4, 66, h - 46, 44);
+      drawCraftpixProp(ctx, "ruins", 5, w - 66, h - 46, 44);
+      drawCraftpixProp(ctx, "rocks", 1, 108, 94, 30);
+      drawCraftpixProp(ctx, "rocks", 2, w - 110, 92, 30);
+      drawCraftpixProp(ctx, "bushes", 9, w - 108, h - 58, 32);
     } else if (id === "swamp") {
-      // Pântano Venenoso: poças tóxicas, árvores/tocos, moitas e rochas
+      // Pântano Venenoso: poças tóxicas, cursed-land e cogumelos forest-objects
       drawHazardPool(ctx, 76, 98, 28, 16, "rgba(101, 163, 13, 0.74)", "rgba(54, 83, 20, 0.88)", "#bef264", timeSec);
       drawHazardPool(ctx, w - 78, h - 62, 30, 17, "rgba(101, 163, 13, 0.74)", "rgba(54, 83, 20, 0.88)", "#bef264", timeSec + 1.5);
-      drawTinySwordsTree(ctx, w - 64, 96, 2, timeSec, 0.40);
-      drawTinySwordsStump(ctx, 64, h - 46, 3);
-      drawTinySwordsBushCluster(ctx, 118, h - 56, 0, timeSec);
-      drawTinySwordsRock(ctx, w - 118, 92, 2);
+      drawCraftpixProp(ctx, "cursedLand", 2, w - 64, 96, 40);
+      drawCraftpixProp(ctx, "cursedLand", 4, 64, h - 46, 40);
+      drawCraftpixProp(ctx, "forestObjects", 1, 118, h - 56, 30);
+      drawCraftpixProp(ctx, "rockyArea", 0, w - 118, 92, 30);
     } else if (id === "arcane") {
-      // Santuário Arcano: Torre/Monastery roxa nas bordas, pilares rúnicos, cristais e Gold Stone 4
-      drawTinySwordsBuilding(ctx, "Tower", 56, 84, 44, "purple");
-      drawDungeonPillar(ctx, w - 48, 68, "arcane");
-      drawCrystal(ctx, 84, 102, "#a855f7", "#f3e8ff", "192, 132, 252", timeSec);
-      drawCrystal(ctx, w - 78, 98, "#8b5cf6", "#ede9fe", "167, 139, 250", timeSec + 1.3);
-      drawCrystal(ctx, 62, h - 54, "#7c3aed", "#f3e8ff", "192, 132, 252", timeSec + 2.1);
-      drawCrystal(ctx, w - 62, h - 54, "#a855f7", "#ede9fe", "167, 139, 250", timeSec + 0.6);
-      drawTinySwordsProp(ctx, "Gold Stone 4", 118, h - 58, 30);
+      // Santuário Arcano: cristais violeta CraftPix + ruínas azul-acinzentadas
+      drawCraftpixProp(ctx, "ruins", 2, 56, 84, 48);
+      drawCraftpixProp(ctx, "ruins", 3, w - 54, 72, 46);
+      drawCraftpixProp(ctx, "crystals", 3, 84, 102, 40);
+      drawCraftpixProp(ctx, "crystals", 4, w - 78, 98, 40);
+      drawCraftpixProp(ctx, "crystals", 5, 62, h - 54, 38);
+      drawCraftpixProp(ctx, "crystals", 3, w - 62, h - 54, 38);
     } else if (id === "ash") {
-      // Bastião das Cinzas: Torre preta, pilares, chamas Fire_01/02 e rochas
-      drawTinySwordsBuilding(ctx, "Tower", 56, 82, 44, "black");
-      drawDungeonPillar(ctx, w - 48, 68, "ash");
+      // Bastião das Cinzas: árvores queimadas, cristais negros, cave-objects e chamas
+      drawCraftpixProp(ctx, "trees", 11, 56, 84, 62);
+      drawCraftpixProp(ctx, "caveObjects", 0, w - 52, 72, 42);
       drawTinySwordsFire(ctx, 64, h - 56, timeSec, 0);
       drawTinySwordsFire(ctx, w - 64, h - 56, timeSec + 1.0, 1);
-      drawTinySwordsRock(ctx, 116, 92, 0);
-      drawTinySwordsRock(ctx, w - 116, h - 56, 3);
-      drawTinySwordsRock(ctx, w - 118, 94, 2);
+      drawCraftpixProp(ctx, "crystals", 9, 116, 92, 34);
+      drawCraftpixProp(ctx, "crystals", 10, w - 116, h - 56, 34);
+      drawCraftpixProp(ctx, "rocks", 3, w - 118, 94, 30);
     } else if (id === "citadel") {
-      // Cidadela do Marco: Torres vermelhas, pilares, cristais rubi e chamas Fire_01/03
+      // Cidadela do Marco: torres, cristais rubi CraftPix, ruínas e chamas
       drawTinySwordsBuilding(ctx, "Tower", 54, 82, 44, "red");
       drawTinySwordsBuilding(ctx, "Tower", w - 54, 82, 44, "red");
-      drawDungeonPillar(ctx, 48, h - 46, "citadel");
-      drawDungeonPillar(ctx, w - 48, h - 46, "citadel");
-      drawCrystal(ctx, 92, 92, "#e11d48", "#ffe4e6", "244, 63, 94", timeSec);
-      drawCrystal(ctx, w - 92, 92, "#e11d48", "#ffe4e6", "244, 63, 94", timeSec + 1.2);
+      drawCraftpixProp(ctx, "ruins", 6, 52, h - 46, 44);
+      drawCraftpixProp(ctx, "ruins", 7, w - 52, h - 46, 44);
+      drawCraftpixProp(ctx, "crystals", 6, 92, 92, 38);
+      drawCraftpixProp(ctx, "crystals", 8, w - 92, 92, 38);
       drawTinySwordsFire(ctx, 90, h - 56, timeSec, 2);
       drawTinySwordsFire(ctx, w - 90, h - 56, timeSec + 0.6, 0);
     } else {
-      // Cripta de Pedra: pilares, rochas, toco, ferramentas e Torre preta nos cantos
-      drawDungeonPillar(ctx, 48, 66, "crypt");
-      drawDungeonPillar(ctx, w - 48, 66, "crypt");
-      drawDungeonPillar(ctx, 48, h - 46, "crypt");
-      drawDungeonPillar(ctx, w - 48, h - 46, "crypt");
-      if (h1 > 0.45) drawTinySwordsBuilding(ctx, "Tower", w - 62, 82, 42, "black");
-      drawTinySwordsStump(ctx, 92, 94, 1);
+      // Cripta de Pedra: undead (ossos/árvores quebradas), cave-objects e ruínas
+      drawCraftpixProp(ctx, "caveObjects", 1, 52, 70, 40);
+      drawCraftpixProp(ctx, "caveObjects", 3, w - 52, 70, 38);
+      drawCraftpixProp(ctx, "undead", 0, 54, h - 48, 34);
+      drawCraftpixProp(ctx, "undead", 1, w - 54, h - 48, 34);
+      if (h1 > 0.45) drawCraftpixProp(ctx, "ruins", 0, w - 66, 86, 44);
+      drawCraftpixProp(ctx, "undead", 3, 92, 94, 48);
       drawTinySwordsProp(ctx, "Tool_01", 108, h - 56, 24);
-      if (h2 > 0.45) drawTinySwordsRock(ctx, w - 92, h - 56, 2);
+      if (h2 > 0.45) drawCraftpixProp(ctx, "rocks", 2, w - 92, h - 56, 30);
     }
   }
 
@@ -2155,10 +2211,220 @@
     return true;
   }
 
+  // ========== CraftPix 10 Packs (Cached Offscreen Canvas, No Duplicate Shadows) & Town Interiors ==========
+  const CP_BASE = "assets/craftpix/";
+  const loadCP = (rel) => { const im = new Image(); im.src = CP_BASE + rel; return im; };
+  const cpPacks = {
+    trees: { hasShadow: false, imgs: [
+      loadCP("trees/PNG/Assets_separately/Trees/Fruit_tree1.png"),
+      loadCP("trees/PNG/Assets_separately/Trees/Fruit_tree2.png"),
+      loadCP("trees/PNG/Assets_separately/Trees/Fruit_tree3.png"),
+      loadCP("trees/PNG/Assets_separately/Trees/Moss_tree1.png"),
+      loadCP("trees/PNG/Assets_separately/Trees/Moss_tree2.png"),
+      loadCP("trees/PNG/Assets_separately/Trees/Moss_tree3.png"),
+      loadCP("trees/PNG/Assets_separately/Trees/Autumn_tree1.png"),
+      loadCP("trees/PNG/Assets_separately/Trees/Autumn_tree2.png"),
+      loadCP("trees/PNG/Assets_separately/Trees/Flower_tree1.png"),
+      loadCP("trees/PNG/Assets_separately/Trees/Flower_tree2.png"),
+      loadCP("trees/PNG/Assets_separately/Trees/Broken_tree1.png"),
+      loadCP("trees/PNG/Assets_separately/Trees/Burned_tree1.png")
+    ]},
+    bushes: { hasShadow: false, imgs: [
+      loadCP("bushes/PNG/Assets/Bush_simple1_1.png"),
+      loadCP("bushes/PNG/Assets/Bush_simple1_2.png"),
+      loadCP("bushes/PNG/Assets/Bush_simple2_1.png"),
+      loadCP("bushes/PNG/Assets/Bush_blue_flowers1.png"),
+      loadCP("bushes/PNG/Assets/Bush_blue_flowers2.png"),
+      loadCP("bushes/PNG/Assets/Bush_pink_flowers1.png"),
+      loadCP("bushes/PNG/Assets/Bush_red_flowers1.png"),
+      loadCP("bushes/PNG/Assets/Bush_orange_flowers1.png"),
+      loadCP("bushes/PNG/Assets/Autumn_bush1.png"),
+      loadCP("bushes/PNG/Assets/Autumn_bush2.png")
+    ]},
+    rocks: { hasShadow: false, imgs: [
+      loadCP("rocks/PNG/Objects_separately/Rock1_1_no_shadow.png"),
+      loadCP("rocks/PNG/Objects_separately/Rock1_2_no_shadow.png"),
+      loadCP("rocks/PNG/Objects_separately/Rock1_3_no_shadow.png"),
+      loadCP("rocks/PNG/Objects_separately/Rock1_4_no_shadow.png"),
+      loadCP("rocks/PNG/Objects_separately/Rock1_5_no_shadow.png")
+    ]},
+    crystals: { hasShadow: false, imgs: [
+      loadCP("crystals/PNG/Assets/Blue_crystal1.png"),
+      loadCP("crystals/PNG/Assets/Blue_crystal2.png"),
+      loadCP("crystals/PNG/Assets/Blue_crystal3.png"),
+      loadCP("crystals/PNG/Assets/Violet_crystal1.png"),
+      loadCP("crystals/PNG/Assets/Violet_crystal2.png"),
+      loadCP("crystals/PNG/Assets/Violet_crystal3.png"),
+      loadCP("crystals/PNG/Assets/Red_crystal1.png"),
+      loadCP("crystals/PNG/Assets/Red_crystal2.png"),
+      loadCP("crystals/PNG/Assets/Dark_red_ crystal1.png"),
+      loadCP("crystals/PNG/Assets/Black_crystal1.png"),
+      loadCP("crystals/PNG/Assets/Black_crystal2.png"),
+      loadCP("crystals/PNG/Assets/Green_crystal1.png")
+    ]},
+    ruins: { hasShadow: false, imgs: [
+      loadCP("ruins/PNG/Assets/Blue-gray_ruins1.png"),
+      loadCP("ruins/PNG/Assets/Blue-gray_ruins2.png"),
+      loadCP("ruins/PNG/Assets/Blue-gray_ruins3.png"),
+      loadCP("ruins/PNG/Assets/Blue-gray_ruins4.png"),
+      loadCP("ruins/PNG/Assets/Brown-gray_ruins1.png"),
+      loadCP("ruins/PNG/Assets/Brown-gray_ruins2.png"),
+      loadCP("ruins/PNG/Assets/Brown-gray_ruins3.png"),
+      loadCP("ruins/PNG/Assets/Brown_ruins1.png")
+    ]},
+    forestObjects: { hasShadow: false, imgs: [
+      loadCP("forest-objects/PNG/Assets/Beige_green_mushroom1.png"),
+      loadCP("forest-objects/PNG/Assets/Beige_green_mushroom2.png"),
+      loadCP("forest-objects/PNG/Assets/Chanterelles1.png"),
+      loadCP("forest-objects/PNG/Assets/Chanterelles2.png"),
+      loadCP("forest-objects/PNG/Assets/Curved_tree1.png")
+    ]},
+    undead: { hasShadow: true, imgs: [
+      loadCP("undead/PNG/Objects_separately/Bones_shadow1_1.png"),
+      loadCP("undead/PNG/Objects_separately/Bones_shadow1_2.png"),
+      loadCP("undead/PNG/Objects_separately/Bones_shadow1_3.png"),
+      loadCP("undead/PNG/Objects_separately/Broken_tree_shadow1_1.png"),
+      loadCP("undead/PNG/Objects_separately/Broken_tree_shadow1_2.png")
+    ]},
+    cursedLand: { hasShadow: true, imgs: [
+      loadCP("cursed-land/PNG/Objects_separetely/Bones_shadow1_1.png"),
+      loadCP("cursed-land/PNG/Objects_separetely/Bones_shadow1_2.png"),
+      loadCP("cursed-land/PNG/Objects_separetely/Eye_plant_shadow1_1.png"),
+      loadCP("cursed-land/PNG/Objects_separetely/Eye_plant_shadow1_2.png"),
+      loadCP("cursed-land/PNG/Objects_separetely/Jaws_plant_shadow1_1.png")
+    ]},
+    rockyArea: { hasShadow: true, imgs: [
+      loadCP("rocky-area/PNG/Objects_separately/Black_mushrooms1_ground_shadow.png"),
+      loadCP("rocky-area/PNG/Objects_separately/Black_mushrooms2_ground_shadow.png"),
+      loadCP("rocky-area/PNG/Objects_separately/Caury_pearl1_ground_shadow.png")
+    ]},
+    caveObjects: { hasShadow: true, imgs: [
+      loadCP("cave-objects/PNG/Objects_separately/128/Dark_totem_dark_shadow2.png"),
+      loadCP("cave-objects/PNG/Objects_separately/128/Dark_totem_dark_shadow3.png"),
+      loadCP("cave-objects/PNG/Objects_separately/128/Beige_rpck_dark_shadow1.png"),
+      loadCP("cave-objects/PNG/Objects_separately/128/Demon_scull_dark_shadow.png"),
+      loadCP("cave-objects/PNG/Objects_separately/128/white_crystal_light_shadow2.png"),
+      loadCP("cave-objects/PNG/Objects_separately/128/white_crystal_light_shadow3.png")
+    ]}
+  };
+
+  function getCraftpixCached(cacheKey, img, targetSize) {
+    if (cache[cacheKey]) return cache[cacheKey];
+    if (!img || !img.complete || img.naturalWidth === 0) return null;
+    const scale = targetSize / Math.max(img.naturalWidth, img.naturalHeight);
+    const dw = Math.max(8, Math.round(img.naturalWidth * scale));
+    const dh = Math.max(8, Math.round(img.naturalHeight * scale));
+    const off = document.createElement("canvas");
+    off.width = dw;
+    off.height = dh;
+    const g = off.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    g.drawImage(img, 0, 0, dw, dh);
+    cache[cacheKey] = off;
+    return off;
+  }
+
+  function drawCraftpixProp(ctx, packName, idx, x, y, targetSize = 48) {
+    const pack = cpPacks[packName];
+    if (!pack || !pack.imgs.length) return false;
+    const i = Math.abs(idx | 0) % pack.imgs.length;
+    const img = pack.imgs[i];
+    const cached = getCraftpixCached(`cp_${packName}_${i}_${targetSize}`, img, targetSize);
+    if (!cached) return false;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    if (!pack.hasShadow && window.RenderFX) {
+      window.RenderFX.drawSoftShadow(ctx, x, y + 4, Math.round(cached.width * 0.34), Math.round(cached.width * 0.12), 0.34, 3, 2);
+    }
+    ctx.drawImage(cached, Math.round(x - cached.width / 2), Math.round(y - cached.height + 6));
+    ctx.restore();
+    return true;
+  }
+
+  function drawTownInterior(ctx, kind, w, h, timeSec = 0) {
+    const key = `interior_${kind}_${w}x${h}`;
+    if (!cache[key]) {
+      const off = document.createElement("canvas");
+      off.width = w;
+      off.height = h;
+      const g = off.getContext("2d");
+      g.imageSmoothingEnabled = false;
+
+      // Room walls & floor
+      g.fillStyle = "#18141c";
+      g.fillRect(0, 0, w, h);
+      const isForge = kind === "forge";
+      const floorTile = isForge ? "#332c2b" : "#5c3d28";
+      const floorAlt = isForge ? "#2a2424" : "#503421";
+      const T = 32;
+      for (let py = 48; py < h - 24; py += T) {
+        for (let px = 28; px < w - 28; px += T) {
+          const alt = ((px / T + py / T) | 0) % 2 === 0;
+          g.fillStyle = alt ? floorTile : floorAlt;
+          g.fillRect(px, py, T, T);
+          g.fillStyle = "rgba(0,0,0,0.14)";
+          g.fillRect(px, py + T - 1, T, 1);
+          g.fillRect(px + T - 1, py, 1, T);
+        }
+      }
+      // Top & side interior walls
+      g.fillStyle = isForge ? "#3f383a" : "#4a3326";
+      g.fillRect(24, 16, w - 48, 36);
+      g.fillStyle = isForge ? "#574e52" : "#6b4c38";
+      g.fillRect(24, 16, w - 48, 8);
+      g.strokeStyle = "#0f172a";
+      g.lineWidth = 3;
+      g.strokeRect(24, 16, w - 48, h - 36);
+
+      // Decorative rug in center
+      g.fillStyle = isForge ? "rgba(180, 83, 9, 0.25)" : "rgba(147, 51, 234, 0.25)";
+      g.fillRect(Math.round(w / 2 - 76), Math.round(h / 2 - 22), 152, 74);
+      g.strokeStyle = isForge ? "#d97706" : "#a855f7";
+      g.lineWidth = 2;
+      g.strokeRect(Math.round(w / 2 - 76), Math.round(h / 2 - 22), 152, 74);
+
+      // Exit door mat at bottom center
+      g.fillStyle = "#92400e";
+      g.fillRect(Math.round(w / 2 - 34), h - 34, 68, 18);
+      g.fillStyle = "#fbbf24";
+      g.fillRect(Math.round(w / 2 - 30), h - 31, 60, 12);
+
+      cache[key] = off;
+    }
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(cache[key], 0, 0);
+
+    if (kind === "forge") {
+      // Furnace + animated Tiny Swords fire + Anvil + Tools + Ore
+      drawCampfire(ctx, 118, 86, timeSec);
+      drawTinySwordsFire(ctx, 118, 80, timeSec, 0);
+      drawTinySwordsFire(ctx, w - 118, 80, timeSec + 0.8, 1);
+      drawAnvil(ctx, Math.round(w / 2), 124, true);
+      drawTinySwordsProp(ctx, "Tool_01", 174, 126, 26);
+      drawTinySwordsProp(ctx, "Tool_02", w - 174, 126, 26);
+      drawTinySwordsProp(ctx, "Gold Stone 2", 78, 194, 34);
+      drawTinySwordsProp(ctx, "Gold Stone 4", w - 78, 194, 34);
+    } else {
+      // Market Hall: Alchemist counter (left) & Merchant counter (right)
+      drawStall(ctx, 130, 106, "Poções [B]", "#b91c1c");
+      drawStall(ctx, w - 130, 106, "Mercador [V]", "#1d4ed8");
+      drawTinySwordsProp(ctx, "Gold_Resource", w - 72, 186, 32);
+      drawTinySwordsProp(ctx, "Gold Stone 1", 72, 186, 32);
+    }
+
+    drawTorch(ctx, 56, 34, timeSec);
+    drawTorch(ctx, w - 56, 34, timeSec);
+    ctx.restore();
+  }
+
   window.TileMap = {
     TILE,
     hash,
     isTinySwordsReady,
+    drawCraftpixProp,
+    drawTownInterior,
     getTinySwordsGrassTile,
     getTinySwordsPathTile,
     drawTinySwordsTree,
