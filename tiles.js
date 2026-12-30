@@ -1570,69 +1570,123 @@
   }
 
   function drawStairs(ctx, x, y, isUp = false, cleared = true, timeSec = 0) {
-    const cx = Math.round(x);
-    const cy = Math.round(y);
-    const w = 44;
-    const h = 42;
-    const x0 = cx - w / 2;
-    const y0 = cy - h / 2;
+    const cacheKey = `stairs_stone_v2_${isUp ? "up" : "dn"}_${cleared ? "1" : "0"}`;
+    const bw = 54;
+    const bh = 54;
+    if (!cache[cacheKey]) {
+      const off = document.createElement("canvas");
+      off.width = bw;
+      off.height = bh;
+      const g = off.getContext("2d");
+      g.imageSmoothingEnabled = false;
+      const ox = 5;
+      const oy = 5;
+      const w = 44;
+      const h = 42;
+
+      // Dark stone mortar base
+      g.fillStyle = "#161314";
+      g.fillRect(ox - 4, oy - 4, w + 8, h + 7);
+
+      // Rough stone blocks on top lintel and side walls (with mortar gaps & highlights)
+      const drawStoneBlock = (bx, by, wBlk, hBlk, baseCol, hiCol, shCol) => {
+        g.fillStyle = "#161314";
+        g.fillRect(bx, by, wBlk, hBlk);
+        g.fillStyle = baseCol;
+        g.fillRect(bx + 1, by + 1, wBlk - 2, hBlk - 2);
+        g.fillStyle = hiCol;
+        g.fillRect(bx + 1, by + 1, wBlk - 3, 1);
+        g.fillRect(bx + 1, by + 1, 1, hBlk - 3);
+        g.fillStyle = shCol;
+        g.fillRect(bx + 2, by + hBlk - 2, wBlk - 3, 1);
+      };
+
+      // Top lintel (4 uneven medieval stone blocks)
+      const lintelWidths = [12, 13, 12, 13];
+      let lx = ox - 3;
+      for (let i = 0; i < lintelWidths.length; i++) {
+        drawStoneBlock(lx, oy - 3, lintelWidths[i], 7, i % 2 === 0 ? "#5c534d" : "#4e4641", "#857a72", "#322c29");
+        lx += lintelWidths[i];
+      }
+      // Side stone cheeks (5 stacked irregular blocks per side)
+      for (let row = 0; row < 5; row++) {
+        const sy = oy + 4 + row * 8;
+        const sh = row === 4 ? 7 : 8;
+        drawStoneBlock(ox - 3, sy, 6, sh, row % 2 === 0 ? "#4e4641" : "#423b37", "#6f655e", "#26211f");
+        drawStoneBlock(ox + w - 3, sy, 6, sh, row % 2 === 1 ? "#4e4641" : "#423b37", "#6f655e", "#26211f");
+      }
+
+      if (isUp) {
+        // Ascending stone stairs: warm/sky top landing, weathered stone treads widening toward viewer
+        g.fillStyle = "#2b4252";
+        g.fillRect(ox + 3, oy + 4, w - 6, 8);
+        const upStone = ["#7a8a96", "#6b635b", "#5c534d", "#4c4540", "#3a3430"];
+        const upHi    = ["#a8bac7", "#8a8076", "#786e66", "#635a54", "#4e4641"];
+        for (let s = 0; s < 5; s++) {
+          const sy = oy + 5 + s * 7;
+          const inset = (4 - s) * 1;
+          const sx = ox + 3 + inset;
+          const sw = w - 6 - inset * 2;
+          g.fillStyle = "#161314";
+          g.fillRect(sx, sy + 5, sw, 2);
+          g.fillStyle = upStone[s];
+          g.fillRect(sx, sy, sw, 5);
+          g.fillStyle = upHi[s];
+          g.fillRect(sx + 1, sy, sw - 2, 1);
+          // Stone block seam + chipped speckles
+          const seamX = sx + Math.round(sw * (s % 2 === 0 ? 0.38 : 0.62));
+          g.fillStyle = "#231f1e";
+          g.fillRect(seamX, sy + 1, 1, 4);
+          g.fillRect(sx + 4 + (s * 5) % Math.max(4, sw - 8), sy + 2, 2, 1);
+        }
+      } else {
+        // Descending 3D stone stairs: dark subterranean pit + 5 rough-hewn stone treads
+        g.fillStyle = "#0b090b";
+        g.fillRect(ox + 3, oy + 4, w - 6, 13);
+        const dnStone = ["#2f2a28", "#3d3633", "#4d4540", "#5f554f", "#73675f"];
+        const dnHi    = ["#463f3b", "#574e49", "#6b6059", "#82766e", "#998b82"];
+        for (let s = 0; s < 5; s++) {
+          const sy = oy + 10 + s * 6;
+          const inset = Math.round((4 - s) * 1.4);
+          const sx = ox + 3 + inset;
+          const sw = w - 6 - inset * 2;
+          // Deep riser shadow
+          g.fillStyle = "#110e0f";
+          g.fillRect(sx, sy + 4, sw, 2);
+          // Rough stone tread
+          g.fillStyle = dnStone[s];
+          g.fillRect(sx, sy, sw, 4);
+          // Chipped front edge highlight
+          g.fillStyle = dnHi[s];
+          g.fillRect(sx + 1, sy, sw - 3, 1);
+          // Block joint & weathered stone pits
+          const seamX = sx + Math.round(sw * (s % 2 === 0 ? 0.44 : 0.58));
+          g.fillStyle = "#1c1817";
+          g.fillRect(seamX, sy, 1, 4);
+          g.fillRect(sx + 3 + (s * 7) % Math.max(4, sw - 7), sy + 2, 2, 1);
+          if (cleared && s >= 2) {
+            // Subtle dungeon moss flecks on lower steps
+            g.fillStyle = "#3f6212";
+            g.fillRect(sx + 2, sy + 1, 2, 1);
+            g.fillRect(sx + sw - 5, sy + 2, 2, 1);
+          }
+        }
+      }
+      cache[cacheKey] = off;
+    }
+
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-
-    // Stone wall frame & 3D depth recess
-    ctx.fillStyle = "#1e293b";
-    ctx.fillRect(x0 - 4, y0 - 4, w + 8, h + 6);
-    ctx.fillStyle = "#475569";
-    ctx.fillRect(x0 - 3, y0 - 3, w + 6, 6); // Top stone lintel
-    ctx.fillStyle = "#334155";
-    ctx.fillRect(x0 - 3, y0 + 3, 5, h - 2); // Left stone cheek
-    ctx.fillRect(x0 + w - 2, y0 + 3, 5, h - 2); // Right stone cheek
-
-    if (isUp) {
-      // Ascending 3D stairs: bright warm/cyan upper landing, steps widening toward viewer
-      ctx.fillStyle = "#0ea5e9";
-      ctx.globalAlpha = 0.22 + 0.08 * Math.sin(timeSec * 3.2);
-      ctx.fillRect(x0 + 2, y0 + 3, w - 4, 10);
-      ctx.globalAlpha = 1;
-      const upCols = ["#7dd3fc", "#64748b", "#475569", "#334155", "#1e293b"];
-      for (let s = 0; s < 5; s++) {
-        const sy = y0 + 4 + s * 7;
-        const inset = (4 - s) * 1;
-        ctx.fillStyle = upCols[s];
-        ctx.fillRect(x0 + 2 + inset, sy, w - 4 - inset * 2, 6);
-        ctx.fillStyle = "rgba(255,255,255,0.16)";
-        ctx.fillRect(x0 + 2 + inset, sy, w - 4 - inset * 2, 2);
-      }
-    } else {
-      // Descending 3D stairs: steps recede upward into dark subterranean pit
-      ctx.fillStyle = "#090d16";
-      ctx.fillRect(x0 + 2, y0 + 3, w - 4, 14);
-      const downCols = ["#1e293b", "#334155", "#475569", "#64748b", "#94a3b8"];
-      for (let s = 0; s < 5; s++) {
-        const sy = y0 + 10 + s * 6;
-        const inset = (4 - s) * 1.5;
-        const sx = Math.round(x0 + 2 + inset);
-        const sw = Math.round(w - 4 - inset * 2);
-        // Step riser shadow
-        ctx.fillStyle = "#0f172a";
-        ctx.fillRect(sx, sy + 4, sw, 2);
-        // Step tread
-        ctx.fillStyle = downCols[s];
-        ctx.fillRect(sx, sy, sw, 4);
-        // Front lip highlight
-        ctx.fillStyle = cleared ? "rgba(167, 243, 208, 0.35)" : "rgba(255, 255, 255, 0.14)";
-        ctx.fillRect(sx, sy, sw, 1);
-      }
-      if (cleared) {
-        const pulse = 0.45 + 0.25 * Math.sin(timeSec * 4);
-        ctx.strokeStyle = `rgba(52, 211, 153, ${pulse})`;
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(x0 - 3, y0 - 3, w + 6, h + 5);
-        // Upward entry chevron at bottom threshold
-        ctx.fillStyle = "#34d399";
-        ctx.fillRect(cx - 1, y0 + h + 4, 2, 4);
-        ctx.fillRect(cx - 3, y0 + h + 5, 6, 2);
-      }
+    ctx.drawImage(cache[cacheKey], Math.round(x - bw / 2), Math.round(y - bh / 2));
+    if (!isUp && cleared) {
+      // Subtle pulsing stone-rune upward arrow at bottom threshold
+      const pulse = 0.55 + 0.35 * Math.sin(timeSec * 4);
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = "#4ade80";
+      const cx = Math.round(x);
+      const by = Math.round(y + 23);
+      ctx.fillRect(cx - 1, by, 2, 4);
+      ctx.fillRect(cx - 3, by + 1, 6, 2);
     }
     ctx.restore();
   }
