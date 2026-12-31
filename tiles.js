@@ -951,7 +951,7 @@
         grad.addColorStop(1, "rgba(251, 191, 36, 0)");
         ctx.fillStyle = grad;
         ctx.beginPath(); ctx.arc(x, y - 6, 24, 0, Math.PI * 2); ctx.fill();
-        ctx.drawImage(cImg, 0, 0, 16, 16, Math.round(x - 14), Math.round(y - 16), 28, 28);
+        drawV2Frame(ctx, cImg, 0, x - 14, y - 16, 28, 28);
       }
     } else if (kind === "skull") {
       if (envImgs.v2Tileset.complete && envImgs.v2Tileset.naturalWidth > 0) {
@@ -1527,20 +1527,14 @@
     const arr = opened ? envImgs.v2ChestsOpen : envImgs.v2Chests;
     const fIdx = opened ? 3 : Math.floor(timeSec * 5) % 4;
     const chImg = arr[fIdx];
-    if (chImg && chImg.complete && chImg.naturalWidth > 0) {
-      ctx.drawImage(chImg, 0, 0, 16, 16, Math.round(x - 16), Math.round(y - 16), 32, 32);
-    }
+    drawV2Frame(ctx, chImg, 0, x - 16, y - 16, 32, 32);
     ctx.restore();
   }
 
   function drawTrap(ctx, x, y, active) {
     const idx = active ? 0 : 2;
     const pk = envImgs.v2Peaks[idx];
-    if (!pk || !pk.complete || pk.naturalWidth === 0) return;
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(pk, 0, 0, 16, 16, Math.round(x - 14), Math.round(y - 14), 28, 28);
-    ctx.restore();
+    drawV2Frame(ctx, pk, 0, x - 14, y - 14, 28, 28);
   }
 
   function drawStairs(ctx, x, y, isUp = false, cleared = true, timeSec = 0) {
@@ -1667,11 +1661,7 @@
 
   function drawKey(ctx, x, y, timeSec = 0) {
     const kImg = envImgs.v2Keys[Math.floor(timeSec * 6) % 4];
-    if (!kImg || !kImg.complete || kImg.naturalWidth === 0) return;
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(kImg, 0, 0, 16, 16, Math.round(x - 12), Math.round(y - 12), 24, 24);
-    ctx.restore();
+    drawV2Frame(ctx, kImg, 0, x - 12, y - 12, 24, 24);
   }
 
   // Helper for crisp pixel-art crystals / glowing pools used in themed dungeon biomes

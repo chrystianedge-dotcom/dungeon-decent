@@ -622,12 +622,12 @@
       const frame = Math.floor(p * meta.count);
       const col = frame % meta.cols;
       const row = Math.floor(frame / meta.cols);
-      const s = scale * 0.68;
+      const s = scale * 0.78;
       const dw = meta.fw * s;
       const dh = meta.fh * s;
       ctx.save();
       ctx.imageSmoothingEnabled = false;
-      ctx.globalAlpha = 0.38;
+      ctx.globalAlpha = 0.72;
       ctx.translate(Math.round(x), Math.round(y));
       if (flipX) ctx.scale(-1, 1);
       ctx.drawImage(

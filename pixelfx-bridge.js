@@ -60,7 +60,7 @@ const REGISTRY = {
 const SCALE = 0.5; // 2x chunky pixel art buffer matching dynamic VIEW_W x VIEW_H
 let W = 400;
 let H = 270;
-const MAX_ACTIVE = 12;
+const MAX_ACTIVE = 5;
 
 let frame = createFrame(W, H, 0, 0);
 const offCanvas = document.createElement("canvas");
@@ -418,7 +418,7 @@ function draw(ctx, viewW = 800, viewH = 540) {
   offCtx.putImageData(imgData, 0, 0);
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  ctx.globalAlpha = 0.88;
+  ctx.globalAlpha = 0.62;
   ctx.drawImage(offCanvas, 0, 0, viewW, viewH);
   ctx.restore();
 }

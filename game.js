@@ -883,30 +883,36 @@
     const isMajor = /CRÍTICO|NÍVEL|NV |BOSS|ÚNICO|FORJADO|TESOURO|MÍMICO|DIA |COMBO/i.test(str);
     // Shift upward & spread horizontally away from the center of combat so sprites stay crisp and visible
     const worldW = Math.max(ROOM_W, getWorldBounds().w);
-    const spreadX = (Math.random() - 0.5) * (isMajor ? 22 : 34);
-    let spawnX = Math.max(24, Math.min(worldW - 24, x + spreadX));
-    let spawnY = y - (isMajor ? 18 : 13);
-    // Anti-stacking nudge so rapid hits / crits never pile on top of each other
-    for (let i = state.floatingTexts.length - 1; i >= Math.max(0, state.floatingTexts.length - 6); i--) {
-      const prev = state.floatingTexts[i];
-      if (Math.abs(prev.x - spawnX) < 34 && Math.abs(prev.y - spawnY) < 12) {
-        spawnY -= 11;
-        spawnX = Math.max(24, Math.min(worldW - 24, spawnX + (spawnX >= x ? 8 : -8)));
+    const spreadX = (Math.random() - 0.5) * (isMajor ? 28 : 38);
+    let spawnX = Math.max(28, Math.min(worldW - 28, x + spreadX));
+    let spawnY = y - (isMajor ? 20 : 14);
+    // Anti-stacking nudge so rapid hits / AOE crits never pile on top of each other
+    for (let pass = 0; pass < 4; pass++) {
+      let collided = false;
+      for (let i = state.floatingTexts.length - 1; i >= Math.max(0, state.floatingTexts.length - 8); i--) {
+        const prev = state.floatingTexts[i];
+        if (Math.abs(prev.x - spawnX) < 46 && Math.abs(prev.y - spawnY) < 16) {
+          spawnY -= 15;
+          spawnX = Math.max(28, Math.min(worldW - 28, spawnX + (pass % 2 === 0 ? 16 : -16)));
+          collided = true;
+          break;
+        }
       }
+      if (!collided) break;
     }
     spawnY = Math.max(14, spawnY);
-    if (state.floatingTexts.length >= 14) {
+    while (state.floatingTexts.length >= 9) {
       state.floatingTexts.shift();
     }
-    const maxLife = isMajor ? 0.78 : 0.64;
+    const maxLife = isMajor ? 0.72 : 0.58;
     state.floatingTexts.push({
       x: spawnX,
       y: spawnY,
-      vx: spreadX * 0.42,
-      vy: isMajor ? -34 : -30,
+      vx: spreadX * 0.45,
+      vy: isMajor ? -38 : -32,
       text: str,
       color: color || "#f8fafc",
-      size: isMajor ? 12.5 : 10.5,
+      size: isMajor ? 12 : 10.5,
       life: maxLife,
       maxLife
     });
@@ -997,8 +1003,13 @@
     return Math.round(baseDmg * dmgMult);
   }
 
+  const _lastPixelFxAt = Object.create(null);
   function spawnPixelFx(name, x, y, opts) {
     if (!window.PixelFX) return;
+    const now = performance.now();
+    const minGap = (name === "crit-hit" || name === "fire-ring" || name === "lightning-strike") ? 200 : 100;
+    if (_lastPixelFxAt[name] && (now - _lastPixelFxAt[name]) < minGap) return;
+    _lastPixelFxAt[name] = now;
     const { w: worldW, h: worldH } = getWorldBounds();
     const { ox: offsetX, oy: offsetY } = getRoomOffsets(worldW, worldH);
     const sx = offsetX + x;
@@ -1537,11 +1548,11 @@
     m.hurtTimer = 0.14;
     m.hurtMax = 0.14;
     m.hurtDir = m.x >= state.player.x ? 1 : -1;
-    // Compact hit-spark for melee/arrows and mini arcane pop for magic!
+    // Compact hit-spark for impacts so combat stays crisp and readable
     if (isCrit) {
-      spawnPixelFx("crit-hit", m.x, m.y - 8, { fade: 0.56, light: 0.48 });
+      spawnPixelFx("hit-spark", m.x, m.y - 8, { fade: 0.36, light: 0.24 });
     } else {
-      spawnPixelFx("hit-spark", m.x, m.y - 8, { fade: 0.44, light: 0.36 });
+      spawnPixelFx("hit-spark", m.x, m.y - 8, { fade: 0.30, light: 0.18 });
     }
     if (!_isGemProc) {
       spawnDustPuff(m.x, m.y + 9, isCrit ? 4 : 2, m.hurtDir * 16, -9, isCrit ? 1.05 : 0.85);
@@ -1629,13 +1640,13 @@
       if (hasGemCombo(gemFx, "weapon:magma_geyser") && Math.random() < 0.20) {
         m.stunTimer = Math.max(m.stunTimer || 0, 0.75);
         pushMonster(m, p.x, p.y, 22);
-        spawnPixelFx("crit-hit", m.x, m.y - 4);
+        spawnPixelFx("hit-spark", m.x, m.y - 4, { fade: 0.36, light: 0.25 });
         addFloatText(m.x, m.y - 48, "GÊISER!", "#38bdf8");
       }
       if ((hasGemCombo(gemFx, "weapon:storm_lightning") && Math.random() < 0.25 || hasGemCombo(gemFx, "weapon:pure_hurricane") && Math.random() < 0.30) && room) {
         const boltDmg = Math.max(3, Math.round(finalDmg * 0.45));
         addFloatText(m.x, m.y - 52, "RAIO!", "#e2e8f0");
-        spawnPixelFx("crit-hit", m.x, m.y - 10);
+        spawnPixelFx("lightning-strike", m.x, m.y - 10, { fade: 0.42, light: 0.32 });
         for (const m2 of room.monsters) {
           if (!m2.dead && m2 !== m && Math.hypot(m2.x - m.x, m2.y - m.y) <= 95) {
             damageMonster(m2, boltDmg, skillKey, 0, true);
@@ -2646,6 +2657,9 @@
     for (const q of state.quests.items) {
       if (q.type === type && !q.claimed && q.progress < q.target) {
         q.progress = Math.min(q.target, q.progress + amount);
+        if (q.progress >= q.target && !q.claimed) {
+          claimQuest(q.id);
+        }
       }
     }
   }
@@ -4264,10 +4278,10 @@
         const r = Math.min(ef.radius || 0, 120);
         if (r > 0) {
           ctx.save();
-          ctx.globalAlpha = Math.max(0, (1 - prog) * 0.5);
-          ctx.strokeStyle = "rgba(56, 189, 248, 0.34)";
-          ctx.fillStyle = "rgba(56, 189, 248, 0.025)";
-          ctx.lineWidth = 1.2;
+          ctx.globalAlpha = Math.max(0, (1 - prog) * 0.75);
+          ctx.strokeStyle = ef.color || "rgba(56, 189, 248, 0.75)";
+          ctx.fillStyle = "rgba(56, 189, 248, 0.07)";
+          ctx.lineWidth = 1.8;
           ctx.beginPath();
           ctx.arc(ef.x, ef.y, r * (0.45 + prog * 0.55), 0, Math.PI * 2);
           ctx.fill();
@@ -4692,15 +4706,16 @@
       const interiorNpc = state.townInterior === "forge"
         ? { sprite: "npc5", scale: 1.35, x: Math.round(w / 2 - 42), y: 132, name: "Ferreiro [R]" }
         : state.townInterior === "alchemist"
-          ? { sprite: "npc2", scale: 1.35, x: Math.round(w / 2), y: 88, name: "Alquimista [B]", stall: ["Alquimista [B]", "#7c3aed"] }
+          ? { sprite: "npc2", scale: 1.35, x: Math.round(w / 2), y: 112, name: "Alquimista [B]", stall: ["Alquimista [B]", "#7c3aed"] }
           : state.townInterior === "stylist"
-            ? { sprite: "npc7", scale: 1.35, x: Math.round(w / 2), y: 88, name: "Alfaiate [K]", stall: ["Alfaiate [K]", "#ec4899"] }
-            : { sprite: "npc3", scale: 1.35, x: Math.round(w / 2), y: 88, name: "Mercador [V]", stall: ["Mercador [V]", "#1d4ed8"] };
+            ? { sprite: "npc7", scale: 1.35, x: Math.round(w / 2), y: 112, name: "Alfaiate [K]", stall: ["Alfaiate [K]", "#ec4899"] }
+            : { sprite: "npc3", scale: 1.35, x: Math.round(w / 2), y: 112, name: "Mercador [V]", stall: ["Mercador [V]", "#1d4ed8"] };
+      if (interiorNpc.stall && window.TileMap.drawStall) {
+        window.TileMap.drawStall(ctx, Math.round(w / 2), 96, interiorNpc.stall[0], interiorNpc.stall[1]);
+      }
       if (window.RenderFX) window.RenderFX.drawSoftShadow(ctx, interiorNpc.x, interiorNpc.y + 10, 13, 4.5, 0.40, 3, 2);
       window.GameAssets.drawSprite(ctx, interiorNpc.sprite, "idle", simTime, interiorNpc.x, interiorNpc.y, interiorNpc.scale, interiorNpc.x > state.player.x, null);
-      if (interiorNpc.stall && window.TileMap.drawStall) {
-        window.TileMap.drawStall(ctx, Math.round(w / 2), 102, interiorNpc.stall[0], interiorNpc.stall[1]);
-      } else {
+      if (!interiorNpc.stall) {
         drawCrispMapLabel(interiorNpc.name, interiorNpc.x, interiorNpc.y + 24, "#fde68a", "bold 12px 'Segoe UI', Tahoma, monospace");
       }
       return;
@@ -4736,9 +4751,6 @@
     window.TileMap.drawTinySwordsStump(ctx, 552, 424, 0);
     window.TileMap.drawTinySwordsTreeCluster(ctx, 818, 404, 1, simTime);
     window.TileMap.drawTinySwordsStump(ctx, 794, 426, 2);
-    window.TileMap.drawTinySwordsSheep(ctx, 578, 406, simTime, false, true);
-    window.TileMap.drawTinySwordsSheep(ctx, 772, 408, simTime + 1.4, true, false);
-    window.TileMap.drawTinySwordsSheep(ctx, 542, 434, simTime + 0.7, false, true);
     window.TileMap.drawTinySwordsTreeCluster(ctx, 512, 650, 2, simTime);
     window.TileMap.drawTinySwordsStump(ctx, 558, 662, 1);
     window.TileMap.drawTinySwordsTreeCluster(ctx, 764, 738, 0, simTime);
@@ -4891,6 +4903,9 @@
     window.TileMap.drawTinySwordsSheep(ctx, 342, 816, simTime + 1.5, false, false);
     window.TileMap.drawTinySwordsSheep(ctx, 424, 796, simTime + 2.1, true, true);
     window.TileMap.drawTinySwordsSheep(ctx, 284, 826, simTime + 0.4, false, true);
+    window.TileMap.drawTinySwordsSheep(ctx, 268, 768, simTime + 1.1, false, true);
+    window.TileMap.drawTinySwordsSheep(ctx, 362, 782, simTime + 1.9, true, false);
+    window.TileMap.drawTinySwordsSheep(ctx, 414, 832, simTime + 0.6, false, true);
     window.TileMap.drawTinySwordsTreeCluster(ctx, 120, 860, 2, simTime);
     window.TileMap.drawTinySwordsBushCluster(ctx, 468, 820, 2, simTime);
 

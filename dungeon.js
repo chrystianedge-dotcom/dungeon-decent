@@ -798,6 +798,37 @@
         const insetT = r.doors && r.doors.n ? 0 : ((rSeed >> 2) % 2 === 0 ? 14 : 0);
         const insetB = r.doors && r.doors.s ? 0 : ((rSeed >> 3) % 2 === 0 ? 14 : 0);
         carveRect(r.wx + 32 + insetL, r.wy + 38 + insetT, ROOM_W - 64 - insetL - insetR, ROOM_H - 70 - insetT - insetB);
+
+        // Varied internal pillars / corner niches while keeping central corridor cross & spawns clear
+        const rCx = r.wx + ROOM_W / 2;
+        const rCy = r.wy + ROOM_H / 2;
+        const pillarMode = rSeed % 5;
+        const pillarSpots = pillarMode === 1
+          ? [[rCx - 116, rCy - 72], [rCx + 116, rCy + 72]]
+          : pillarMode === 2
+            ? [[rCx + 116, rCy - 72], [rCx - 116, rCy + 72]]
+            : pillarMode === 3
+              ? [[rCx - 116, rCy - 72], [rCx + 116, rCy - 72]]
+              : pillarMode === 4
+                ? [[rCx - 116, rCy + 72], [rCx + 116, rCy + 72]]
+                : [];
+        for (const [px, py] of pillarSpots) {
+          const pgx = Math.floor(px / TILE_G);
+          const pgy = Math.floor(py / TILE_G);
+          if (pgx <= 1 || pgx >= cols - 2 || pgy <= 1 || pgy >= rows - 2) continue;
+          if (!tileGrid[pgy] || tileGrid[pgy][pgx] !== 1) continue;
+          const tCx = pgx * TILE_G + TILE_G / 2;
+          const tCy = pgy * TILE_G + TILE_G / 2;
+          // Protect central cross for Idle AI waypoints
+          if (Math.abs(tCx - rCx) < 52 || Math.abs(tCy - rCy) < 52) continue;
+          const blockedEntity =
+            r.monsters.some((m) => Math.hypot(m.x - tCx, m.y - tCy) < 46) ||
+            r.traps.some((t) => Math.hypot(t.x - tCx, t.y - tCy) < 40) ||
+            (r.chest && Math.hypot(r.chest.x - tCx, r.chest.y - tCy) < 46) ||
+            (r.stairs && Math.hypot(r.stairs.x - tCx, r.stairs.y - tCy) < 54) ||
+            (r.stairsUp && Math.hypot(r.stairsUp.x - tCx, r.stairsUp.y - tCy) < 54);
+          if (!blockedEntity) tileGrid[pgy][pgx] = 0;
+        }
       } else {
         carveRect(r.wx + 32, r.wy + 38, ROOM_W - 64, ROOM_H - 70);
       }
