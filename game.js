@@ -109,17 +109,28 @@
 
   // Retro Web Audio SFX (synthesized, zero external audio files)
   let audioCtx = null;
+  let sfxGain = null;
   let muted = false;
+  let sfxVolume = 1.0;
+  try {
+    const savedSfxVol = parseFloat(localStorage.getItem("rucoy_descent_sfx_vol"));
+    if (!Number.isNaN(savedSfxVol)) sfxVolume = Math.max(0, Math.min(1, savedSfxVol));
+  } catch (_) {}
   function playSfx(type) {
-    if (muted) return;
+    if (muted || sfxVolume <= 0.001) return;
     try {
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       if (audioCtx.state === "suspended") audioCtx.resume();
+      if (!sfxGain) {
+        sfxGain = audioCtx.createGain();
+        sfxGain.connect(audioCtx.destination);
+      }
+      sfxGain.gain.value = sfxVolume;
       const now = audioCtx.currentTime;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.connect(gain);
-      gain.connect(audioCtx.destination);
+      gain.connect(sfxGain);
       if (type === "hit") {
         osc.type = "square";
         osc.frequency.setValueAtTime(220, now);
@@ -6217,6 +6228,17 @@
       muted = !muted;
       if (window.GameMusic) window.GameMusic.setSfxMuted(muted);
       return muted;
+    },
+    setSfxVolume(v01) {
+      const nv = Math.max(0, Math.min(1, Number(v01)));
+      if (Number.isNaN(nv)) return sfxVolume;
+      sfxVolume = nv;
+      try { localStorage.setItem("rucoy_descent_sfx_vol", String(sfxVolume)); } catch (_) {}
+      if (sfxGain) sfxGain.gain.value = sfxVolume;
+      return sfxVolume;
+    },
+    getSfxVolume() {
+      return sfxVolume;
     },
     getSellPrice(item) {
       const mult = item.rarity === "unique" ? 14 : item.rarity === "epic" ? 11 : item.rarity === "rare" ? 8 : item.rarity === "uncommon" ? 5 : 3;

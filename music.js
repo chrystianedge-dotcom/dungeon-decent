@@ -247,6 +247,7 @@
   let timerId = null;
   let sfxMuted = false;
   let musicMuted = false;
+  let musicVolume = 0.34;
   let bgmAudio = null;
   let bgmSrc = "";
   let bgmFailed = new Set();
@@ -255,6 +256,8 @@
 
   try {
     musicMuted = localStorage.getItem("rucoy_descent_music_muted") === "1";
+    const savedVol = parseFloat(localStorage.getItem("rucoy_descent_music_vol"));
+    if (!Number.isNaN(savedVol)) musicVolume = Math.max(0, Math.min(1, savedVol));
   } catch (_) {}
 
   function ensureContext() {
@@ -361,11 +364,11 @@
   function updateMasterGain() {
     if (bgmAudio) {
       bgmAudio.muted = !!(sfxMuted || musicMuted);
-      bgmAudio.volume = 0.34;
+      bgmAudio.volume = musicVolume;
     }
     if (!ctx || !masterGain) return;
     const usingFile = !!(currentTrackKey && AUDIO_FILES[currentTrackKey] && !bgmFailed.has(AUDIO_FILES[currentTrackKey].src));
-    const target = (sfxMuted || musicMuted || usingFile) ? 0 : 0.75;
+    const target = (sfxMuted || musicMuted || usingFile) ? 0 : Math.min(1, musicVolume * 2.2);
     const now = ctx.currentTime;
     masterGain.gain.cancelScheduledValues(now);
     masterGain.gain.setTargetAtTime(target, now, 0.08);
@@ -420,7 +423,7 @@
       });
     }
     bgmAudio.muted = !!(sfxMuted || musicMuted);
-    bgmAudio.volume = 0.34;
+    bgmAudio.volume = musicVolume;
     if (bgmSrc !== info.src) {
       try { bgmAudio.pause(); } catch (_) {}
       bgmSrc = info.src;
@@ -478,6 +481,17 @@
     },
     isMusicMuted() {
       return musicMuted;
+    },
+    setMusicVolume(v01) {
+      const nv = Math.max(0, Math.min(1, Number(v01)));
+      if (Number.isNaN(nv)) return musicVolume;
+      musicVolume = nv;
+      try { localStorage.setItem("rucoy_descent_music_vol", String(musicVolume)); } catch (_) {}
+      updateMasterGain();
+      return musicVolume;
+    },
+    getMusicVolume() {
+      return musicVolume;
     },
     getTrackName() {
       if (currentTrackKey && AUDIO_FILES[currentTrackKey]) return AUDIO_FILES[currentTrackKey].label;
