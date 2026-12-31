@@ -3986,7 +3986,7 @@
     const isMoving = curMoveSpd > 14;
     const walkBob = isMoving && p.dashTimer <= 0 ? Math.abs(Math.sin(simTime * 14)) * 1.4 : 0;
 
-    if (window.RenderFX && !state.townInterior) {
+    if (window.RenderFX) {
       window.RenderFX.drawSoftShadow(ctx, p.x, p.y + 9, p.dashTimer > 0 ? 15 : (13 - walkBob * 0.4), 5, 0.42, 3, 2);
     } else {
       ctx.save();
@@ -4066,7 +4066,7 @@
     };
     for (const pr of state.projectiles) {
       const mPal = pr.from === "monster" ? (elProjPalette[pr.element] || elProjPalette.air) : null;
-      if (window.RenderFX && !state.townInterior) {
+      if (window.RenderFX) {
         const blurCol = mPal ? mPal.blur
           : pr.kind === "arrow" ? "rgba(254, 240, 138, 0.45)"
           : "rgba(96, 165, 250, 0.52)";
@@ -4984,7 +4984,7 @@
     let nearestDist = 78;
     for (const npc of state.npcs) {
       if (npc.id === "n_potion" || npc.id === "n_sell" || npc.id === "n_smith") continue;
-      if (window.RenderFX && !state.townInterior) {
+      if (window.RenderFX) {
         window.RenderFX.drawSoftShadow(ctx, npc.x, npc.y + 10, 13, 4.5, 0.40, 3, 2);
       }
       window.GameAssets.drawSprite(ctx, npc.sprite, "idle", simTime, npc.x, npc.y, npc.scale, npc.x > state.player.x, null);
@@ -5188,10 +5188,6 @@
     // Visual v2: sober dungeon ground wash for crisp entity readability
     octx.fillStyle = "rgba(8, 10, 16, 0.14)";
     octx.fillRect(0, 0, off.width, off.height);
-
-    // Visual v2: sober terrain wash so hero, monsters & loot pop cleanly
-    octx.fillStyle = "rgba(10, 14, 22, 0.14)";
-    octx.fillRect(0, 0, w, h);
 
     if (tsReady && window.GameAssets && window.GameAssets.isReady && window.GameAssets.isReady()) {
       _dungeonFloorCache.key = key;
@@ -5421,7 +5417,7 @@
             ctx.restore();
           }
         }
-          if (window.RenderFX && !state.townInterior) {
+          if (window.RenderFX) {
             window.RenderFX.drawSoftShadow(ctx, m.x, m.y + 12, m.isBoss ? 24 : 15, m.isBoss ? 8.5 : 5.5, 0.44, 4, 2);
           } else {
             ctx.fillStyle = "rgba(0,0,0,0.42)";
