@@ -248,6 +248,8 @@
   let bgmAudio = null;
   let bgmSrc = "";
   let bgmFailed = new Set();
+  let bgmNeedsPlay = false;
+  let bgmLastError = null;
 
   try {
     musicMuted = localStorage.getItem("rucoy_descent_music_muted") === "1";
@@ -367,12 +369,35 @@
     masterGain.gain.setTargetAtTime(target, now, 0.08);
   }
 
+  function tryPlayBgm() {
+    if (!bgmAudio || sfxMuted || musicMuted || !bgmSrc) return;
+    try {
+      const pr = bgmAudio.play();
+      if (pr && typeof pr.then === "function") {
+        pr.then(() => {
+          bgmNeedsPlay = false;
+          bgmLastError = null;
+        }).catch((err) => {
+          bgmNeedsPlay = true;
+          bgmLastError = err && err.message ? err.message : String(err || "play_blocked");
+        });
+      } else {
+        bgmNeedsPlay = false;
+        bgmLastError = null;
+      }
+    } catch (err) {
+      bgmNeedsPlay = true;
+      bgmLastError = err && err.message ? err.message : String(err || "play_error");
+    }
+  }
+
   function syncAudioElement() {
     const info = currentTrackKey ? AUDIO_FILES[currentTrackKey] : null;
     if (!info || bgmFailed.has(info.src)) {
       if (bgmAudio) {
         try { bgmAudio.pause(); } catch (_) {}
       }
+      bgmNeedsPlay = false;
       restartLoop();
       updateMasterGain();
       return;
@@ -386,6 +411,7 @@
       bgmAudio.loop = true;
       bgmAudio.preload = "auto";
       bgmAudio.addEventListener("error", () => {
+        bgmLastError = `audio_error:${bgmSrc}`;
         if (bgmSrc) bgmFailed.add(bgmSrc);
         restartLoop();
         updateMasterGain();
@@ -394,22 +420,34 @@
     bgmAudio.muted = !!(sfxMuted || musicMuted);
     bgmAudio.volume = 0.34;
     if (bgmSrc !== info.src) {
+      try { bgmAudio.pause(); } catch (_) {}
       bgmSrc = info.src;
       bgmAudio.src = info.src;
-      bgmAudio.currentTime = 0;
+      try { bgmAudio.load(); } catch (_) {}
+      bgmNeedsPlay = true;
     }
-    if (!sfxMuted && !musicMuted && bgmAudio.paused) {
-      bgmAudio.play().catch(() => {});
+    if (!sfxMuted && !musicMuted && (bgmAudio.paused || bgmNeedsPlay)) {
+      tryPlayBgm();
     }
     updateMasterGain();
+  }
+
+  const retryPlayOnGesture = () => {
+    if (bgmNeedsPlay && !sfxMuted && !musicMuted) {
+      tryPlayBgm();
+    }
+  };
+  if (typeof window !== "undefined") {
+    window.addEventListener("pointerdown", retryPlayOnGesture, { passive: true });
+    window.addEventListener("keydown", retryPlayOnGesture, { passive: true });
   }
 
   window.GameMusic = {
     unlock() {
       ensureContext();
       syncAudioElement();
-      if (bgmAudio && !sfxMuted && !musicMuted && bgmSrc && bgmAudio.paused) {
-        bgmAudio.play().catch(() => {});
+      if (bgmAudio && !sfxMuted && !musicMuted && bgmSrc && (bgmAudio.paused || bgmNeedsPlay)) {
+        tryPlayBgm();
       }
     },
     setEnvironment(envKey) {
@@ -422,8 +460,8 @@
     setSfxMuted(flag) {
       sfxMuted = !!flag;
       updateMasterGain();
-      if (!sfxMuted && !musicMuted && bgmAudio && bgmSrc && bgmAudio.paused) {
-        bgmAudio.play().catch(() => {});
+      if (!sfxMuted && !musicMuted && bgmAudio && bgmSrc && (bgmAudio.paused || bgmNeedsPlay)) {
+        tryPlayBgm();
       }
     },
     toggleMusic() {
@@ -442,6 +480,17 @@
     getTrackName() {
       if (currentTrackKey && AUDIO_FILES[currentTrackKey]) return AUDIO_FILES[currentTrackKey].label;
       return currentTrackKey && TRACKS[currentTrackKey] ? TRACKS[currentTrackKey].name : "";
+    },
+    getDebugState() {
+      return {
+        env: currentTrackKey,
+        track: this.getTrackName(),
+        src: bgmSrc || null,
+        muted: !!(sfxMuted || musicMuted),
+        paused: bgmAudio ? bgmAudio.paused : true,
+        needsPlay: bgmNeedsPlay,
+        error: bgmLastError
+      };
     }
   };
 })();
