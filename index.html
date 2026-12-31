@@ -1135,6 +1135,10 @@
               <div class="panel">
                 <h3>Itens Equipados</h3>
                 <div class="equip-grid" id="equipGrid"></div>
+                <div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.22);">
+                  <div style="font-size:11px;font-weight:700;color:#cbd5e1;margin-bottom:5px;">Presets de Build</div>
+                  <div id="buildPresetsBar" style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;"></div>
+                </div>
               </div>
             </div>
             <div class="book-page">
@@ -2289,6 +2293,25 @@
         </div>`;
 
         setHtmlIfChanged("equip", document.getElementById("equipGrid"), leftCol + centerCol + rightCol);
+        const presetBar = document.getElementById("buildPresetsBar");
+        if (presetBar && window.game.getBuildPresets) {
+          const presets = window.game.getBuildPresets();
+          const slotDefs = [
+            { k: "farm", label: "Farm" },
+            { k: "boss", label: "Boss" },
+            { k: "cls", label: "Classe" }
+          ];
+          const pHtml = slotDefs.map(({ k, label }) => {
+            const p = presets[k];
+            const clsTag = p && p.cls ? (p.cls === "warrior" ? "G" : p.cls === "archer" ? "A" : "M") : "";
+            const loadBtn = p
+              ? `<button onclick="window.game.loadBuildPreset('${k}')" style="flex:1;padding:3px 4px;font-size:10.5px;background:#1e3a8a;border-color:#60a5fa;" title="Equipar preset ${label}">${label} (${clsTag})</button>`
+              : `<button disabled style="flex:1;padding:3px 4px;font-size:10.5px;opacity:0.45;" title="Nenhum preset salvo">${label}</button>`;
+            const saveBtn = `<button onclick="window.game.saveBuildPreset('${k}')" style="padding:3px 5px;font-size:10.5px;background:#065f46;border-color:#34d399;" title="Salvar equipamento atual em ${label}">💾</button>`;
+            return `<div style="display:flex;gap:2px;">${loadBtn}${saveBtn}</div>`;
+          }).join("");
+          setHtmlIfChanged("presets", presetBar, pHtml);
+        }
         }
 
         if (openDrawerId === "drawerStatus") {

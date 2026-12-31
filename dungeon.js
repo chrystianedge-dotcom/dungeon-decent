@@ -507,8 +507,8 @@
       demon: {
         name: isBoss ? (level % 10 === 0 ? "Guardião Abissal (Boss Único)" : "Demon Lord (Boss)") : "Demon",
         sprite: "demon",
-        hp: isBoss ? (level % 10 === 0 ? 870 : 290) : 145,
-        dmg: isBoss ? (level % 10 === 0 ? 18 : 21) : 22,
+        hp: isBoss ? (level % 10 === 0 ? 760 : 290) : 145,
+        dmg: isBoss ? (level % 10 === 0 ? 17 : 21) : 22,
         speed: isBoss ? (level % 10 === 0 ? 80 : 86) : 88,
         range: isBoss ? (level % 10 === 0 ? 98 : 68) : 52,
         atkCd: isBoss ? (level % 10 === 0 ? 2.1 : 1.85) : 1.08,

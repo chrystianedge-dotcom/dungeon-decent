@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const SOCKET_COST = 1000;
+  const SOCKET_COST = 850;
   const COMMON_EMBED_CHANCE = 0.00005; // 0,005%
 
   const ELEMENTS = {
@@ -467,7 +467,7 @@
     }
 
     for (const el of ELEMENT_LIST) {
-      elemRes[el] = Math.min(0.65, +(elemRes[el] || 0).toFixed(3));
+      elemRes[el] = Math.min(0.55, +(elemRes[el] || 0).toFixed(3));
     }
 
     return { combos, comboIds, scopedIds, looseGems, looseByGroup, elemRes, weaponElement };

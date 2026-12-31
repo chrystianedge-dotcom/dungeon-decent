@@ -402,7 +402,8 @@
         equipped: state.player.equipped,
         inventory: state.inventory,
         quests: state.quests,
-        appearance: state.appearance
+        appearance: state.appearance,
+        buildPresets: state.buildPresets
       };
       localStorage.setItem("rucoy_descent_save_v1", JSON.stringify(payload));
     } catch (_) {}
@@ -441,6 +442,12 @@
         dashTrail: validTrails.includes(ap.dashTrail) ? ap.dashTrail : "default",
         auraStyle: validAuras.includes(ap.auraStyle) ? ap.auraStyle : "none",
         unlockedIds: Array.isArray(ap.unlockedIds) ? ap.unlockedIds.filter((x) => typeof x === "string") : []
+      };
+      const bp = (p.buildPresets && typeof p.buildPresets === "object") ? p.buildPresets : {};
+      state.buildPresets = {
+        farm: (bp.farm && typeof bp.farm === "object") ? bp.farm : null,
+        boss: (bp.boss && typeof bp.boss === "object") ? bp.boss : null,
+        cls: (bp.cls && typeof bp.cls === "object") ? bp.cls : null
       };
       if (typeof p.gold === "number") state.gold = p.gold;
       if (p.gems && typeof p.gems === "object") {
@@ -723,12 +730,12 @@
       + (hasGemCombo(gemFx, "accessory:forge_scalding_wind") ? 0.10 : 0);
 
     return {
-      critChance: Math.min(0.75, (sk.distance.lv - 1) * 0.008 + (al.luck || 0) * 0.005 + getEnchantBonus("crit") + gemCrit),
-      missChance: Math.min(0.68, (sk.distance.lv - 1) * 0.007 + (b.evasion > 0 ? 0.30 : 0) + gemMiss),
-      manaSaveChance: Math.min(0.55, (sk.magic.lv - 1) * 0.012 + (al.wis || 0) * 0.006 + gemManaSave),
-      cdrPct: Math.min(0.65, (sk.magic.lv - 1) * 0.012 + (al.wis || 0) * 0.005 + gemCdr),
-      doubleHitChance: Math.min(0.60, (sk.melee.lv - 1) * 0.010 + (b.fury > 0 ? 0.35 : 0) + gemDouble),
-      blockChance: Math.min(0.75, (sk.melee.lv - 1) * 0.009 + (b.shieldStance > 0 ? 0.40 : 0) + gemBlock)
+      critChance: Math.min(0.70, (sk.distance.lv - 1) * 0.008 + (al.luck || 0) * 0.005 + getEnchantBonus("crit") + gemCrit),
+      missChance: Math.min(0.55, (sk.distance.lv - 1) * 0.007 + (b.evasion > 0 ? 0.30 : 0) + gemMiss),
+      manaSaveChance: Math.min(0.50, (sk.magic.lv - 1) * 0.012 + (al.wis || 0) * 0.006 + gemManaSave),
+      cdrPct: Math.min(0.50, (sk.magic.lv - 1) * 0.012 + (al.wis || 0) * 0.005 + gemCdr),
+      doubleHitChance: Math.min(0.55, (sk.melee.lv - 1) * 0.010 + (b.fury > 0 ? 0.35 : 0) + gemDouble),
+      blockChance: Math.min(0.60, (sk.melee.lv - 1) * 0.009 + (b.shieldStance > 0 ? 0.40 : 0) + gemBlock)
     };
   }
 
@@ -1797,6 +1804,15 @@
         for (const r of state.dungeon.rooms.values()) {
           if (r.type === "chest") r.lockedByBoss = false;
         }
+        if (!state.idleMode) {
+          const mScale = m.isMilestoneBoss ? 1.5 : 1.0;
+          const bonusGold = Math.round((25 + state.dungeon.level * 6) * mScale);
+          const bonusXp = Math.round((22 + state.dungeon.level * 5) * mScale);
+          state.gold += bonusGold;
+          gainBaseXp(bonusXp);
+          advanceQuestProgress("collect", bonusGold);
+          addFloatText(m.x, m.y - 88, `BÔNUS MANUAL: +${bonusGold}g · +${bonusXp} XP!`, "#34d399");
+        }
         addFloatText(m.x, m.y - 46, "BOSS DERROTADO! SALA DO BAÚ LIBERADA!", "#f59e0b");
         state.lastNotice = "Boss derrotado! Entre na Sala do Baú (amarela no minimapa).";
         playSfx("levelup");
@@ -2785,9 +2801,9 @@
     // 1. Base Defense + Elemental Resistance (50% of monster damage is elemental!)
     const elSetDef = getElementalSetCounts();
     let reduced = Math.max(1, rawAtk - Math.round(getPlayerDefense() * (elSetDef.counts.earth >= 2 ? 1.25 : 1.0)));
-    let elRes = Math.min(0.75, ((gemFxDef.elemRes && gemFxDef.elemRes[el]) || 0) + ((elSetDef.nativeRes && elSetDef.nativeRes[el]) || 0));
+    let elRes = Math.min(0.60, ((gemFxDef.elemRes && gemFxDef.elemRes[el]) || 0) + ((elSetDef.nativeRes && elSetDef.nativeRes[el]) || 0));
     if (el === "earth" && cycleDef.phase === "day" && (playerHasElement(gemFxDef, "earth") || elSetDef.counts.earth > 0)) {
-      elRes = Math.min(0.75, elRes + 0.08);
+      elRes = Math.min(0.60, elRes + 0.08);
     }
     if (elRes > 0) {
       reduced = Math.max(1, Math.round(reduced * (1 - elRes * 0.65)));
@@ -2808,6 +2824,7 @@
     } else if (isBossHit && hasGemCombo(gemFxDef, "armor:vapor_plasma_edge")) {
       defMult *= 0.80;
     }
+    defMult = Math.max(0.35, defMult);
     reduced = Math.max(1, Math.round(reduced * defMult));
 
     // 3. Block roll
@@ -6239,6 +6256,47 @@
     },
     getSfxVolume() {
       return sfxVolume;
+    },
+    getBuildPresets() {
+      return state.buildPresets || { farm: null, boss: null, cls: null };
+    },
+    saveBuildPreset(slotKey) {
+      if (!["farm", "boss", "cls"].includes(slotKey)) return false;
+      if (!state.buildPresets) state.buildPresets = { farm: null, boss: null, cls: null };
+      const eqIds = {};
+      for (const [k, it] of Object.entries(state.player.equipped || {})) {
+        if (it && it.id) eqIds[k] = it.id;
+      }
+      state.buildPresets[slotKey] = { cls: state.player.cls, eqIds };
+      saveProgress();
+      const labels = { farm: "Farm", boss: "Boss", cls: "Classe" };
+      addFloatText(state.player.x, state.player.y - 34, `Preset ${labels[slotKey]} salvo!`, "#34d399");
+      playSfx("coin");
+      return true;
+    },
+    loadBuildPreset(slotKey) {
+      const pr = state.buildPresets && state.buildPresets[slotKey];
+      if (!pr || typeof pr !== "object") return false;
+      if (pr.cls && ["warrior", "archer", "mage"].includes(pr.cls)) {
+        state.player.cls = pr.cls;
+      }
+      const eqIds = pr.eqIds && typeof pr.eqIds === "object" ? pr.eqIds : {};
+      for (const [slot, itemId] of Object.entries(eqIds)) {
+        const cur = state.player.equipped[slot];
+        if (cur && cur.id === itemId) continue;
+        const idx = state.inventory.findIndex((it) => it && it.id === itemId);
+        if (idx >= 0) {
+          const picked = state.inventory.splice(idx, 1)[0];
+          if (cur) state.inventory.push(cur);
+          state.player.equipped[slot] = picked;
+        }
+      }
+      recalcPlayerStats();
+      saveProgress();
+      const labels = { farm: "Farm", boss: "Boss", cls: "Classe" };
+      addFloatText(state.player.x, state.player.y - 34, `Preset ${labels[slotKey]} equipado!`, "#38bdf8");
+      playSfx("levelup");
+      return true;
     },
     getSellPrice(item) {
       const mult = item.rarity === "unique" ? 14 : item.rarity === "epic" ? 11 : item.rarity === "rare" ? 8 : item.rarity === "uncommon" ? 5 : 3;
