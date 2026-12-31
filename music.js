@@ -225,6 +225,8 @@
     market: { src: "assets/music/town.mp3", label: "RPG Village (Cidade)" },
     forge: { src: "assets/music/town.mp3", label: "RPG Village (Cidade)" },
     boss: { src: "assets/music/boss.mp3", label: "Unrecord (Boss)" },
+    chest: { src: "assets/music/biome_arcane.mp3", label: "Magic & Round Glasses (Tesouro)" },
+    dungeon: { src: "assets/music/biome_crypt.mp3", label: "Whispering Shadows (Masmorra)" },
     biome_crypt: { src: "assets/music/biome_crypt.mp3", label: "Whispering Shadows (Cripta)" },
     biome_forest: { src: "assets/music/biome_forest.mp3", label: "Forest Of A Thousand Masks (Bosque)" },
     biome_flooded: { src: "assets/music/biome_flooded.mp3", label: "By the River (Submersas)" },
