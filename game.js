@@ -6458,15 +6458,16 @@
     if (state.scene !== "play") return;
     let env = "plaza";
     if (state.area === "town") {
-      env = state.townRoom || "plaza";
+      env = "town";
     } else if (state.dungeon) {
       const room = state.dungeon.rooms.get(state.dungeon.currentKey);
       if (room && room.type === "boss" && !state.dungeon.bossDefeated) {
         env = "boss";
-      } else if (room && (room.type === "chest" || (room.type === "boss" && state.dungeon.bossDefeated))) {
+      } else if (room && room.type === "chest") {
         env = "chest";
       } else {
-        env = "dungeon";
+        const bId = state.dungeon.biome && state.dungeon.biome.id ? state.dungeon.biome.id : "crypt";
+        env = `biome_${bId}`;
       }
     }
     window.GameMusic.setEnvironment(env);

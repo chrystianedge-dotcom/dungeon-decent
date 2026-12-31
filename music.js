@@ -218,6 +218,25 @@
     }
   };
 
+  const AUDIO_FILES = {
+    town: { src: "assets/music/town.mp3", label: "RPG Village (Cidade)" },
+    plaza: { src: "assets/music/town.mp3", label: "RPG Village (Cidade)" },
+    train: { src: "assets/music/town.mp3", label: "RPG Village (Cidade)" },
+    market: { src: "assets/music/town.mp3", label: "RPG Village (Cidade)" },
+    forge: { src: "assets/music/town.mp3", label: "RPG Village (Cidade)" },
+    boss: { src: "assets/music/boss.mp3", label: "Unrecord (Boss)" },
+    biome_crypt: { src: "assets/music/biome_crypt.mp3", label: "Whispering Shadows (Cripta)" },
+    biome_forest: { src: "assets/music/biome_forest.mp3", label: "Forest Of A Thousand Masks (Bosque)" },
+    biome_flooded: { src: "assets/music/biome_flooded.mp3", label: "By the River (Submersas)" },
+    biome_magma: { src: "assets/music/biome_magma.mp3", label: "Boss Death Metal (Magma)" },
+    biome_frost: { src: "assets/music/biome_frost.mp3", label: "Ice Lands (Glacial)" },
+    biome_ruins: { src: "assets/music/biome_ruins.mp3", label: "Desert (Ruínas)" },
+    biome_swamp: { src: "assets/music/biome_swamp.mp3", label: "The Young Priest (Pântano)" },
+    biome_arcane: { src: "assets/music/biome_arcane.mp3", label: "Magic & Round Glasses (Arcano)" },
+    biome_ash: { src: "assets/music/biome_ash.mp3", label: "Shadows (Cinzas)" },
+    biome_citadel: { src: "assets/music/biome_citadel.mp3", label: "Union of the Damned (Cidadela)" }
+  };
+
   let ctx = null;
   let masterGain = null;
   let filterNode = null;
@@ -226,6 +245,9 @@
   let timerId = null;
   let sfxMuted = false;
   let musicMuted = false;
+  let bgmAudio = null;
+  let bgmSrc = "";
+  let bgmFailed = new Set();
 
   try {
     musicMuted = localStorage.getItem("rucoy_descent_music_muted") === "1";
@@ -333,53 +355,92 @@
   }
 
   function updateMasterGain() {
+    if (bgmAudio) {
+      bgmAudio.muted = !!(sfxMuted || musicMuted);
+      bgmAudio.volume = 0.34;
+    }
     if (!ctx || !masterGain) return;
-    const target = (sfxMuted || musicMuted) ? 0 : 0.75;
+    const usingFile = !!(currentTrackKey && AUDIO_FILES[currentTrackKey] && !bgmFailed.has(AUDIO_FILES[currentTrackKey].src));
+    const target = (sfxMuted || musicMuted || usingFile) ? 0 : 0.75;
     const now = ctx.currentTime;
     masterGain.gain.cancelScheduledValues(now);
     masterGain.gain.setTargetAtTime(target, now, 0.08);
   }
 
+  function syncAudioElement() {
+    const info = currentTrackKey ? AUDIO_FILES[currentTrackKey] : null;
+    if (!info || bgmFailed.has(info.src)) {
+      if (bgmAudio) {
+        try { bgmAudio.pause(); } catch (_) {}
+      }
+      restartLoop();
+      updateMasterGain();
+      return;
+    }
+    if (timerId) {
+      clearInterval(timerId);
+      timerId = null;
+    }
+    if (!bgmAudio) {
+      bgmAudio = new Audio();
+      bgmAudio.loop = true;
+      bgmAudio.preload = "auto";
+      bgmAudio.addEventListener("error", () => {
+        if (bgmSrc) bgmFailed.add(bgmSrc);
+        restartLoop();
+        updateMasterGain();
+      });
+    }
+    bgmAudio.muted = !!(sfxMuted || musicMuted);
+    bgmAudio.volume = 0.34;
+    if (bgmSrc !== info.src) {
+      bgmSrc = info.src;
+      bgmAudio.src = info.src;
+      bgmAudio.currentTime = 0;
+    }
+    if (!sfxMuted && !musicMuted && bgmAudio.paused) {
+      bgmAudio.play().catch(() => {});
+    }
+    updateMasterGain();
+  }
+
   window.GameMusic = {
     unlock() {
       ensureContext();
-      updateMasterGain();
-      if (currentTrackKey && !timerId) restartLoop();
+      syncAudioElement();
+      if (bgmAudio && !sfxMuted && !musicMuted && bgmSrc && bgmAudio.paused) {
+        bgmAudio.play().catch(() => {});
+      }
     },
     setEnvironment(envKey) {
-      const key = TRACKS[envKey] ? envKey : "plaza";
+      const key = (AUDIO_FILES[envKey] || TRACKS[envKey]) ? envKey : "plaza";
       if (key === currentTrackKey) return;
       currentTrackKey = key;
       stepIdx = 0;
-
-      // Smooth crossfade dip when changing environments
-      if (ctx && masterGain && !sfxMuted && !musicMuted) {
-        const now = ctx.currentTime;
-        masterGain.gain.cancelScheduledValues(now);
-        masterGain.gain.setTargetAtTime(0.05, now, 0.08);
-        setTimeout(() => {
-          restartLoop();
-          updateMasterGain();
-        }, 160);
-      } else {
-        restartLoop();
-      }
+      syncAudioElement();
     },
     setSfxMuted(flag) {
       sfxMuted = !!flag;
       updateMasterGain();
+      if (!sfxMuted && !musicMuted && bgmAudio && bgmSrc && bgmAudio.paused) {
+        bgmAudio.play().catch(() => {});
+      }
     },
     toggleMusic() {
       musicMuted = !musicMuted;
       try { localStorage.setItem("rucoy_descent_music_muted", musicMuted ? "1" : "0"); } catch (_) {}
       ensureContext();
       updateMasterGain();
+      if (!musicMuted && !sfxMuted) {
+        syncAudioElement();
+      }
       return musicMuted;
     },
     isMusicMuted() {
       return musicMuted;
     },
     getTrackName() {
+      if (currentTrackKey && AUDIO_FILES[currentTrackKey]) return AUDIO_FILES[currentTrackKey].label;
       return currentTrackKey && TRACKS[currentTrackKey] ? TRACKS[currentTrackKey].name : "";
     }
   };
