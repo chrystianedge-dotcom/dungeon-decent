@@ -4264,18 +4264,14 @@
         const r = Math.min(ef.radius || 0, 120);
         if (r > 0) {
           ctx.save();
-          ctx.globalAlpha = Math.max(0, (1 - prog) * 0.75);
-          ctx.strokeStyle = "rgba(56, 189, 248, 0.48)";
-          ctx.fillStyle = "rgba(56, 189, 248, 0.06)";
-          ctx.lineWidth = 1.4;
+          ctx.globalAlpha = Math.max(0, (1 - prog) * 0.5);
+          ctx.strokeStyle = "rgba(56, 189, 248, 0.34)";
+          ctx.fillStyle = "rgba(56, 189, 248, 0.025)";
+          ctx.lineWidth = 1.2;
           ctx.beginPath();
           ctx.arc(ef.x, ef.y, r * (0.45 + prog * 0.55), 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
-          if (window.TileMap && window.TileMap.drawTinySwordsFx) {
-            ctx.globalAlpha = Math.max(0, (1 - prog) * 0.55);
-            window.TileMap.drawTinySwordsFx(ctx, "exp1", ef.x, ef.y, prog, Math.min(r * 1.1, 68));
-          }
           ctx.restore();
         }
       }
@@ -4804,9 +4800,10 @@
       if (window.RenderFX) window.RenderFX.drawSoftShadow(ctx, m.x, m.y + 11, 15, 5.5, 0.42, 3, 2);
       if (m.windupTimer > 0 && m.kind === "melee") {
         ctx.save();
-        ctx.fillStyle = "rgba(249, 115, 22, 0.24)";
-        ctx.strokeStyle = "rgba(251, 146, 60, 0.75)";
-        ctx.lineWidth = 1.5;
+        ctx.fillStyle = "rgba(249, 115, 22, 0.07)";
+        ctx.strokeStyle = "rgba(251, 146, 60, 0.52)";
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 3]);
         ctx.beginPath();
         ctx.moveTo(m.x, m.y);
         ctx.arc(m.x, m.y, m.coneRange, m.coneAngle - m.coneHalfAngle, m.coneAngle + m.coneHalfAngle);
@@ -5293,10 +5290,10 @@
 
     // 4. Monsters across the floor (culled to camera viewport)
     const elConeColors = {
-      fire: { stroke: "rgba(249, 115, 22, 0.90)", base: "rgba(249, 115, 22, 0.13)", prog: "rgba(251, 146, 60, 0.30)", hex: "#f97316" },
-      water: { stroke: "rgba(56, 189, 248, 0.90)", base: "rgba(56, 189, 248, 0.13)", prog: "rgba(56, 189, 248, 0.28)", hex: "#38bdf8" },
-      earth: { stroke: "rgba(163, 230, 53, 0.88)", base: "rgba(163, 230, 53, 0.12)", prog: "rgba(163, 230, 53, 0.26)", hex: "#a3e635" },
-      air: { stroke: "rgba(216, 180, 254, 0.90)", base: "rgba(192, 132, 252, 0.13)", prog: "rgba(216, 180, 254, 0.28)", hex: "#e2e8f0" }
+      fire: { stroke: "rgba(249, 115, 22, 0.55)", base: "rgba(249, 115, 22, 0.04)", prog: "rgba(251, 146, 60, 0.10)", hex: "#f97316" },
+      water: { stroke: "rgba(56, 189, 248, 0.55)", base: "rgba(56, 189, 248, 0.04)", prog: "rgba(56, 189, 248, 0.10)", hex: "#38bdf8" },
+      earth: { stroke: "rgba(163, 230, 53, 0.52)", base: "rgba(163, 230, 53, 0.035)", prog: "rgba(163, 230, 53, 0.09)", hex: "#a3e635" },
+      air: { stroke: "rgba(216, 180, 254, 0.55)", base: "rgba(192, 132, 252, 0.04)", prog: "rgba(216, 180, 254, 0.10)", hex: "#e2e8f0" }
     };
     for (const m of getAllFloorMonsters(d)) {
       if (m.x < camera.x - 140 || m.x > camera.x + VIEW_W + 140 || m.y < camera.y - 140 || m.y > camera.y + VIEW_H + 140) continue;
@@ -5312,11 +5309,13 @@
             ctx.save();
             ctx.fillStyle = mEl.base;
             ctx.strokeStyle = mEl.stroke;
-            ctx.lineWidth = 2;
+            ctx.lineWidth = 1.2;
+            ctx.setLineDash([4, 3]);
             ctx.beginPath();
             ctx.arc(cx, cy, rad, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
+            ctx.setLineDash([]);
             ctx.fillStyle = mEl.prog;
             ctx.beginPath();
             ctx.arc(cx, cy, rad * prog, 0, Math.PI * 2);
@@ -5325,25 +5324,26 @@
           } else if (m.atkPattern === "omni_burst") {
             ctx.save();
             ctx.strokeStyle = mEl.stroke;
-            ctx.lineWidth = 1.6;
+            ctx.lineWidth = 1.2;
             const baseRot = ((m._elIdx || 0) % 2) * (Math.PI / 8);
             for (let k = 0; k < 8; k++) {
               const a = baseRot + k * (Math.PI / 4);
               ctx.beginPath();
               ctx.moveTo(m.x, m.y);
-              ctx.lineTo(m.x + Math.cos(a) * (46 * prog), m.y + Math.sin(a) * (46 * prog));
+              ctx.lineTo(m.x + Math.cos(a) * (42 * prog), m.y + Math.sin(a) * (42 * prog));
               ctx.stroke();
             }
             ctx.restore();
           } else {
             const coneAng = typeof m.atkAngle === "number" ? m.atkAngle : 0;
             const coneHalf = m.coneHalfAngle || (m.isMilestoneBoss ? 0.72 : m.isBoss ? 0.58 : 0.50);
-            const coneR = m.atkPattern === "ranged" ? (m.range || 165) : (m.isMilestoneBoss ? 118 : m.range + 12);
+            const coneR = m.atkPattern === "ranged" ? Math.min(m.range || 165, 72) : (m.isMilestoneBoss ? 118 : m.range + 12);
 
             ctx.save();
             ctx.fillStyle = mEl.base;
             ctx.strokeStyle = mEl.stroke;
-            ctx.lineWidth = 1.8;
+            ctx.lineWidth = 1.2;
+            ctx.setLineDash([4, 3]);
             ctx.beginPath();
             ctx.moveTo(m.x, m.y);
             ctx.arc(m.x, m.y, coneR, coneAng - coneHalf, coneAng + coneHalf);
@@ -5351,6 +5351,7 @@
             ctx.fill();
             ctx.stroke();
 
+            ctx.setLineDash([]);
             ctx.fillStyle = mEl.prog;
             ctx.beginPath();
             ctx.moveTo(m.x, m.y);
