@@ -882,15 +882,16 @@
     const str = String(text || "");
     const isMajor = /CRÍTICO|NÍVEL|NV |BOSS|ÚNICO|FORJADO|TESOURO|MÍMICO|DIA |COMBO/i.test(str);
     // Shift upward & spread horizontally away from the center of combat so sprites stay crisp and visible
+    const worldW = Math.max(ROOM_W, getWorldBounds().w);
     const spreadX = (Math.random() - 0.5) * (isMajor ? 22 : 34);
-    let spawnX = Math.max(24, Math.min(ROOM_W - 24, x + spreadX));
+    let spawnX = Math.max(24, Math.min(worldW - 24, x + spreadX));
     let spawnY = y - (isMajor ? 18 : 13);
     // Anti-stacking nudge so rapid hits / crits never pile on top of each other
     for (let i = state.floatingTexts.length - 1; i >= Math.max(0, state.floatingTexts.length - 6); i--) {
       const prev = state.floatingTexts[i];
       if (Math.abs(prev.x - spawnX) < 34 && Math.abs(prev.y - spawnY) < 12) {
         spawnY -= 11;
-        spawnX = Math.max(24, Math.min(ROOM_W - 24, spawnX + (spawnX >= x ? 8 : -8)));
+        spawnX = Math.max(24, Math.min(worldW - 24, spawnX + (spawnX >= x ? 8 : -8)));
       }
     }
     spawnY = Math.max(14, spawnY);
@@ -4126,6 +4127,20 @@
         ctx.lineWidth = 3;
         ctx.beginPath(); ctx.ellipse(ef.x, ef.y + 4, r, r * 0.55, 0, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
+      } else if (ef.type === "ground_slam") {
+        const prog = 1 - (ef.life / (ef.maxLife || 0.45));
+        const r = (ef.radius || 75) * (0.35 + prog * 0.65);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - prog);
+        ctx.strokeStyle = ef.color || "#fb923c";
+        ctx.lineWidth = 3.5 * (1 - prog * 0.5);
+        ctx.beginPath(); ctx.ellipse(ef.x, ef.y + 4, r, r * 0.48, 0, 0, Math.PI * 2); ctx.stroke();
+        for (let k = 0; k < 6; k++) {
+          const ka = (k / 6) * Math.PI * 2;
+          ctx.fillStyle = "#fde047";
+          ctx.fillRect(Math.round(ef.x + Math.cos(ka) * r * 0.85) - 1, Math.round(ef.y + 4 + Math.sin(ka) * r * 0.42) - 1, 3, 3);
+        }
+        ctx.restore();
       } else if (ef.type === "pierce_beam") {
         const prog = 1 - (ef.life / (ef.maxLife || 0.32));
         ctx.save();
@@ -5649,13 +5664,11 @@
         const hx = p.x + Math.cos(angle) * 28, hy = p.y + Math.sin(angle) * 28;
         state.effects.push({ type: "slash_smear", angle, parity: 0, radius: 42, x: p.x, y: p.y - 6, life: 0.24, maxLife: 0.24 });
         state.effects.push({ type: "slash", vfx: "melee_heavy-cleave", scale: 1.2, x: hx, y: hy, flipX: p.flipX, life: 0.35, maxLife: 0.35 });
-        spawnPixelFx("heavy-cleave", hx, hy);
         hitInArea(hx, hy, 75, 1.5, 0, 0);
       } else if (idx === 1) {
         p.anim = "attack2"; playSfx("hit");
         const spinMult = hasClassPassive("war_berserker_helm") ? 1.92 : 1.6;
         state.effects.push({ type: "spin_ring", x: p.x, y: p.y - 6, radius: 95, color: "#facc15", life: 0.42, maxLife: 0.42 });
-        spawnPixelFx("double-slash", p.x, p.y - 6);
         addFloatText(p.x, p.y - 34, "SPIN ATTACK!", "#facc15");
         hitInArea(p.x, p.y, 95, spinMult, 0, 0);
       } else if (idx === 2) {
@@ -5663,21 +5676,19 @@
         p.x += Math.cos(angle) * 42; p.y += Math.sin(angle) * 42;
         const bashStun = hasClassPassive("war_mountain_shield") ? 1.5 : 0.9;
         const bx = p.x + Math.cos(angle) * 20, by = p.y + Math.sin(angle) * 20;
+        state.effects.push({ type: "ground_slam", x: bx, y: by, radius: 80, color: "#fb923c", life: 0.42, maxLife: 0.42 });
         state.effects.push({ type: "aoe", vfx: "melee_shield-bash", scale: 1.35, x: bx, y: by, flipX: p.flipX, radius: 80, life: 0.36, maxLife: 0.36 });
-        spawnPixelFx("ground-slam", bx, by);
         addFloatText(p.x, p.y - 34, "INVESTIDA!", "#fb923c");
         hitInArea(p.x, p.y, 80, 1.4, bashStun, 0);
       } else if (idx === 3) {
         p.anim = "block"; playSfx("levelup");
         p.buffs.shieldStance = 5.0;
         state.effects.push({ type: "aoe", vfx: "holy_shield-bubble", scale: 1.05, x: p.x, y: p.y + 8, radius: 50, life: 0.5, maxLife: 0.5 });
-        spawnPixelFx("shield-block", p.x, p.y - 4);
         addFloatText(p.x, p.y - 34, "POSTURA DE ESCUDO!", "#60a5fa");
       } else {
         p.anim = "attack2"; playSfx("levelup");
         p.buffs.fury = hasClassPassive("war_berserker_helm") ? 8.0 : 6.0;
-        state.effects.push({ type: "fury_aura", x: p.x, y: p.y - 6, radius: 58, color: "#ef4444", life: 0.55, maxLife: 0.55 });
-        spawnPixelFx("fire-ring", p.x, p.y);
+        state.effects.push({ type: "fury_aura", x: p.x, y: p.y + 2, radius: 62, color: "#ef4444", life: 0.60, maxLife: 0.60 });
         addFloatText(p.x, p.y - 34, "FÚRIA DE GUERRA!", "#ef4444");
       }
     } else if (cls === "archer") {
@@ -5685,7 +5696,6 @@
         p.anim = "attack1"; playSfx("shoot");
         const tiroCrit = hasClassPassive("arc_shadow_hood") ? 0.40 : 0.25;
         state.effects.push({ type: "bow_snap", angle, x: p.x + Math.cos(angle) * 18, y: p.y - 8 + Math.sin(angle) * 18, life: 0.18, maxLife: 0.18 });
-        spawnPixelFx("hit-spark", p.x + Math.cos(angle) * 20, p.y - 8 + Math.sin(angle) * 20);
         state.projectiles.push({ from: "player", isSkill: true, kind: "arrow", skill: "distance", x: p.x, y: p.y - 6, vx: Math.cos(angle) * 500, vy: Math.sin(angle) * 500, angle, dmg: Math.round(dmg * 1.35), extraCrit: tiroCrit, radius: 10, life: 1.1 });
       } else if (idx === 1) {
         p.anim = "attack1"; playSfx("shoot");
@@ -5699,13 +5709,11 @@
       } else if (idx === 2) {
         p.anim = "attack1"; playSfx("shoot");
         state.effects.push({ type: "pierce_beam", x: p.x, y: p.y - 8, tx, ty, color: "#22d3ee", life: 0.32, maxLife: 0.32 });
-        spawnPixelFx("lightning-strike", tx, ty);
         addFloatText(p.x, p.y - 34, "FLECHA PERFURANTE!", "#22d3ee");
         hitInArea(tx, ty, 85, 1.45, 0, 0.1);
       } else if (idx === 3) {
         playSfx("shoot");
         state.effects.push({ type: "fury_aura", x: p.x, y: p.y, radius: 38, color: "#38bdf8", life: 0.34, maxLife: 0.34 });
-        spawnPixelFx("poof", p.x, p.y);
         p.x -= Math.cos(angle) * 52; p.y -= Math.sin(angle) * 52;
         p.buffs.evasion = 4.0;
         addFloatText(p.x, p.y - 34, "SALTO EVASIVO!", "#38bdf8");
@@ -5726,14 +5734,12 @@
         const hasHat = hasClassPassive("mag_archmage_hat");
         const blastRad = hasHat ? 135 : 115;
         state.effects.push({ type: "aoe", vfx: "explosions_arcane-burst", scale: hasHat ? 1.75 : 1.6, x: p.x, y: p.y, radius: blastRad, life: 0.42, maxLife: 0.42 });
-        spawnPixelFx("arcane-orb", p.x, p.y);
         addFloatText(p.x, p.y - 34, "ENERGY BLAST!", "#38bdf8");
         hitInArea(p.x, p.y, blastRad, hasHat ? 2.1 : 1.75, 0, 0);
       } else if (idx === 2) {
         p.anim = "attack2"; playSfx("shoot");
         const hasRing = hasClassPassive("mag_astral_ring");
         state.effects.push({ type: "aoe", vfx: "ice_frost-nova", scale: 1.35, x: p.x, y: p.y, radius: 110, life: 0.45, maxLife: 0.45 });
-        spawnPixelFx("frost-nova", p.x, p.y);
         addFloatText(p.x, p.y - 34, "PRISÃO GÉLIDA!", "#67e8f9");
         hitInArea(p.x, p.y, 110, 1.15, hasRing ? 2.4 : 1.6, 0, hasRing ? () => {
           p.mp = Math.min(p.maxMp, p.mp + 3);
@@ -5751,8 +5757,7 @@
         addFloatText(p.x, p.y - 34, `ESCUDO MANA +${heal} HP`, "#a855f7");
       } else {
         p.anim = "attack2"; playSfx("unique");
-        spawnPixelFx("fire-ring", tx, ty);
-        spawnPixelFx("ground-slam", tx, ty);
+        state.effects.push({ type: "ground_slam", x: tx, y: ty, radius: 115, color: "#ef4444", life: 0.52, maxLife: 0.52 });
         const hasHat = hasClassPassive("mag_archmage_hat");
         const metRad = hasHat ? 140 : 120;
         state.effects.push({ type: "aoe", vfx: "fire_meteor-strike", scale: hasHat ? 1.75 : 1.6, x: tx, y: ty, radius: metRad, life: 0.55, maxLife: 0.55 });
