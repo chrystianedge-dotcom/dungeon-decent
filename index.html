@@ -2165,6 +2165,8 @@
             nearAction = { label: "🧪 Loja de Poções (B)", fn: "window.game.openPotionShop()" };
           } else if (st.townInterior === "merchant" && Math.hypot(p.x - 240, p.y - 142) < 92) {
             nearAction = { label: "💰 Vender Itens (V)", fn: "window.game.openShop()" };
+          } else if (st.townInterior === "stylist" && Math.hypot(p.x - 240, p.y - 142) < 92) {
+            nearAction = { label: "🧵 Alfaiate / Estilista (K)", fn: "window.game.openStylistShop()" };
           } else if (st.townInterior === "forge" && Math.hypot(p.x - 240, p.y - 118) < 105) {
             nearAction = { label: "⚒ Ferreiro (Reparo · Gemas · Forja)", fn: "window.game.openBlacksmith()" };
           } else if (!st.townInterior) {
@@ -2555,6 +2557,70 @@
               </div>
               <button onclick="window.game.state.modal=null">Fechar Alquimista</button>
             `);
+            }
+          } else if (st.modal.type === "stylist") {
+            const tab = window._stylistTab || "color";
+            const pose = window._stylistPose || "idle";
+            window._stylistTab = tab;
+            window._stylistPose = pose;
+            const ap = st.appearance || { activeColor: "auto", dashTrail: "default", auraStyle: "none", unlockedIds: [] };
+            const catalog = (window.game.COSMETIC_CATALOG || []).filter((c) => c.category === tab && window.game.isCosmeticAvailable(c));
+            const rows = catalog.map((c) => {
+              const unlocked = c.priceGold <= 0 || (ap.unlockedIds || []).includes(c.id);
+              const equipped = (c.category === "color" && ap.activeColor === c.value) ||
+                (c.category === "dash" && ap.dashTrail === c.value) ||
+                (c.category === "aura" && ap.auraStyle === c.value);
+              const btnLabel = equipped ? "Equipado" : unlocked ? "Equipar" : `Comprar (${c.priceGold}g)`;
+              const btnStyle = equipped
+                ? "background:#065f46;border-color:#34d399;color:#d1fae5;"
+                : unlocked
+                  ? "background:#1e40af;border-color:#60a5fa;color:#fff;"
+                  : (st.gold >= c.priceGold ? "background:#b45309;border-color:#f59e0b;color:#fff;" : "background:#334155;border-color:#475569;color:#94a3b8;");
+              return `<div style="display:flex;align-items:center;justify-content:space-between;background:#0f172a;padding:6px 10px;border-radius:6px;border:1px solid #334155;">
+                <span style="font-size:13px;color:#f8fafc;font-weight:600;">${c.name}</span>
+                <button onclick="window.game.buyOrEquipCosmetic('${c.id}')" style="padding:4px 10px;font-size:12px;${btnStyle}" ${equipped ? "disabled" : ""}>${btnLabel}</button>
+              </div>`;
+            }).join("");
+            setHtmlIfChanged("modal", modalContent, `
+              <h2 style="margin-top:0;color:#f9a8d4;font-size:18px;">Alfaiate · Personalização</h2>
+              <div style="font-size:13px;color:#e8cfa0;margin-bottom:8px;">Ouro: <b style="color:#fbbf24;">${st.gold}g</b></div>
+              <div style="display:flex;gap:12px;align-items:flex-start;justify-content:center;flex-wrap:wrap;margin-bottom:10px;">
+                <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+                  <canvas id="stylistPreviewCanvas" width="128" height="128" style="image-rendering:pixelated;background:#0f172a;border:1px solid #475569;border-radius:8px;"></canvas>
+                  <div style="display:flex;gap:4px;">
+                    <button onclick="window._stylistPose='idle'" class="${pose === 'idle' ? 'active' : ''}" style="padding:3px 7px;font-size:11px;">Idle</button>
+                    <button onclick="window._stylistPose='walk'" class="${pose === 'walk' ? 'active' : ''}" style="padding:3px 7px;font-size:11px;">Run</button>
+                    <button onclick="window._stylistPose='attack1'" class="${pose === 'attack1' ? 'active' : ''}" style="padding:3px 7px;font-size:11px;">Attack</button>
+                  </div>
+                </div>
+                <div style="flex:1;min-width:220px;">
+                  <div style="display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap;">
+                    <button onclick="window._stylistTab='color'" class="${tab === 'color' ? 'active' : ''}" style="padding:4px 8px;font-size:11px;">Cor do Herói</button>
+                    <button onclick="window._stylistTab='dash'" class="${tab === 'dash' ? 'active' : ''}" style="padding:4px 8px;font-size:11px;">Trilha Dash</button>
+                    <button onclick="window._stylistTab='aura'" class="${tab === 'aura' ? 'active' : ''}" style="padding:4px 8px;font-size:11px;">Aura</button>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:5px;max-height:190px;overflow:auto;">${rows}</div>
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;justify-content:center;">
+                <button onclick="window.game.buyOrEquipCosmetic('color_auto')" style="background:#312e81;border-color:#818cf8;">Auto (Gemas)</button>
+                <button onclick="window.game.state.modal=null">Fechar Alfaiate</button>
+              </div>
+            `);
+            const pv = document.getElementById("stylistPreviewCanvas");
+            if (pv && window.GameAssets && window.GameAssets.drawNativeHero) {
+              const pctx = pv.getContext("2d");
+              pctx.imageSmoothingEnabled = false;
+              pctx.clearRect(0, 0, 128, 128);
+              const tSec = performance.now() / 1000;
+              if (ap.auraStyle && ap.auraStyle !== "none") {
+                const auraCols = { subtle_gold: "rgba(250,204,21,0.35)", arcane: "rgba(168,85,247,0.36)", shadow: "rgba(30,41,59,0.6)" };
+                pctx.fillStyle = auraCols[ap.auraStyle] || "rgba(250,204,21,0.3)";
+                pctx.beginPath(); pctx.ellipse(64, 92, 26, 10, 0, 0, Math.PI * 2); pctx.fill();
+              }
+              const gemFxPv = window.game.getActiveGemEffects ? window.game.getActiveGemEffects() : null;
+              const ovCol = (ap.activeColor && ap.activeColor !== "auto") ? ap.activeColor : null;
+              window.GameAssets.drawNativeHero(pctx, p.cls, pose, tSec, 64, 82, 1.85, false, null, 0, p.equipped, gemFxPv, ovCol);
             }
           } else if (st.modal.type === "shop") {
             const rows = st.inventory.map((it, idx) => {

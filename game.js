@@ -265,7 +265,13 @@
     milestoneBossKills: 0,
     lastUniqueSlot: null,
     quests: { cycleDay: 1, items: [], completedTotal: 0 },
-    modal: null // null | 'levelSelect' | 'deathReport' | 'victoryReport' | 'quests'
+    appearance: {
+      activeColor: "auto",
+      dashTrail: "default",
+      auraStyle: "none",
+      unlockedIds: []
+    },
+    modal: null // null | 'levelSelect' | 'deathReport' | 'victoryReport' | 'quests' | 'stylist'
   };
 
   function smoothStep01(t) {
@@ -384,7 +390,8 @@
         skills: state.player.skills,
         equipped: state.player.equipped,
         inventory: state.inventory,
-        quests: state.quests
+        quests: state.quests,
+        appearance: state.appearance
       };
       localStorage.setItem("rucoy_descent_save_v1", JSON.stringify(payload));
     } catch (_) {}
@@ -414,6 +421,16 @@
           completedTotal: Math.max(0, Math.floor(p.quests.completedTotal || 0))
         };
       }
+      const validColors = ["auto", "blue", "red", "yellow", "purple", "black"];
+      const validTrails = ["default", "ember", "frost", "void", "gold"];
+      const validAuras = ["none", "subtle_gold", "arcane", "shadow"];
+      const ap = (p.appearance && typeof p.appearance === "object") ? p.appearance : {};
+      state.appearance = {
+        activeColor: validColors.includes(ap.activeColor) ? ap.activeColor : "auto",
+        dashTrail: validTrails.includes(ap.dashTrail) ? ap.dashTrail : "default",
+        auraStyle: validAuras.includes(ap.auraStyle) ? ap.auraStyle : "none",
+        unlockedIds: Array.isArray(ap.unlockedIds) ? ap.unlockedIds.filter((x) => typeof x === "string") : []
+      };
       if (typeof p.gold === "number") state.gold = p.gold;
       if (p.gems && typeof p.gems === "object") {
         state.gems = {
@@ -3154,13 +3171,14 @@
         cleansePlayerDebuffs();
       }
       if (state.townInterior) {
-        state.townRoom = state.townInterior === "forge" ? "forge" : "market";
+        state.townRoom = state.townInterior === "forge" ? "forge" : (state.townInterior === "stylist" ? "plaza" : "market");
         if ((state.doorCooldown || 0) <= 0 && Math.abs(p.x - 240) < 34 && p.y >= 278) {
           const was = state.townInterior;
           state.townInterior = null;
           state.doorCooldown = 1.0;
           if (was === "forge") { p.x = 1200; p.y = 448; }
           else if (was === "alchemist") { p.x = 605; p.y = 178; }
+          else if (was === "stylist") { p.x = 494; p.y = 668; }
           else { p.x = 835; p.y = 178; }
           updateCamera(0, true);
         }
@@ -3294,6 +3312,13 @@
         }
         if (Math.hypot(p.x - 835, p.y - 134) < 26) {
           state.townInterior = "merchant";
+          state.doorCooldown = 1.0;
+          p.x = 240; p.y = 250;
+          updateCamera(0, true);
+          return;
+        }
+        if (Math.hypot(p.x - 494, p.y - 628) < 26) {
+          state.townInterior = "stylist";
           state.doorCooldown = 1.0;
           p.x = 240; p.y = 250;
           updateCamera(0, true);
@@ -3862,6 +3887,8 @@
     const p = state.player;
     const heroEntity = p.cls === "archer" ? "hero_archer" : p.cls === "mage" ? "hero_mage" : "hero_warrior";
     const blurScale = (state.idleMode && state.idleSpeed > 1) ? 0 : 1.0;
+    const ap = state.appearance || { activeColor: "auto", dashTrail: "default", auraStyle: "none", unlockedIds: [] };
+    const overrideCol = (ap.activeColor && ap.activeColor !== "auto") ? ap.activeColor : null;
 
     // Subtle grounded footprints on floor before characters
     if (window.RenderFX && window.RenderFX.drawFootprints && p.footprints && p.footprints.length > 0) {
@@ -3889,13 +3916,21 @@
     // Selective Dash & Heavy-Attack afterimage trail (automatically suppressed in Idle 2x/3x and Low quality)
     if (p.dashTrail && p.dashTrail.length > 0 && !(state.idleMode && state.idleSpeed > 1) && (!window.RenderFX || window.RenderFX.gfxQuality !== "low")) {
       const gemFxDash = getActiveGemEffects ? getActiveGemEffects() : null;
+      const trailColors = { ember: "#fb923c", frost: "#38bdf8", void: "#a855f7", gold: "#facc15" };
+      const trailTint = trailColors[ap.dashTrail] || null;
       for (const tr of p.dashTrail) {
         ctx.save();
-        ctx.globalAlpha = Math.max(0, (tr.life / tr.maxLife) * 0.34);
+        ctx.globalAlpha = Math.max(0, (tr.life / tr.maxLife) * 0.36);
+        if (trailTint) {
+          ctx.fillStyle = trailTint;
+          ctx.beginPath();
+          ctx.ellipse(Math.round(tr.x), Math.round(tr.y + 4), 11, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
         if (useProcHero) {
           window.ProceduralArt.drawHero(ctx, p.cls, tr.anim || "walk", simTime, tr.x, tr.y, 1.15, tr.flipX, null, 0, p.equipped);
         } else if (window.GameAssets.drawNativeHero) {
-          window.GameAssets.drawNativeHero(ctx, p.cls, tr.anim || "walk", simTime, tr.x, tr.y, 1.15, tr.flipX, null, 0, p.equipped, gemFxDash);
+          window.GameAssets.drawNativeHero(ctx, p.cls, tr.anim || "walk", simTime, tr.x, tr.y, 1.15, tr.flipX, null, 0, p.equipped, gemFxDash, overrideCol);
         } else {
           window.GameAssets.drawSprite(ctx, heroEntity, tr.anim || "walk", simTime, tr.x, tr.y, 1.15, tr.flipX, null, 0);
         }
@@ -3923,12 +3958,26 @@
     const pShakeX = p.hurtTimer > 0 ? Math.sin(simTime * 55) * 2.2 : 0;
     const pTilt = p.hurtTimer > 0 ? Math.sin(simTime * 42) * 0.11 : 0;
     const pAnimClock = (p.anim === "attack1" || p.anim === "attack2") && typeof p.animClock === "number" ? p.animClock : simTime;
+    if (ap.auraStyle && ap.auraStyle !== "none" && (!window.RenderFX || window.RenderFX.gfxQuality !== "low")) {
+      const auraCols = { subtle_gold: "rgba(250, 204, 21, 0.32)", arcane: "rgba(168, 85, 247, 0.34)", shadow: "rgba(30, 41, 59, 0.55)" };
+      const ringCols = { subtle_gold: "#fde047", arcane: "#c084fc", shadow: "#64748b" };
+      const pulse = 1 + Math.sin(simTime * 4.5) * 0.08;
+      ctx.save();
+      ctx.fillStyle = auraCols[ap.auraStyle] || "rgba(250, 204, 21, 0.28)";
+      ctx.strokeStyle = ringCols[ap.auraStyle] || "#fde047";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(Math.round(p.x), Math.round(p.y + 8), 18 * pulse, 7 * pulse, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
     if (useProcHero) {
       window.ProceduralArt.drawHero(ctx, p.cls, p.anim, pAnimClock, p.x + pShakeX, p.y - walkBob, 1.15, p.flipX, pFlash, pTilt, p.equipped);
     } else {
       const gemFxHero = getActiveGemEffects ? getActiveGemEffects() : null;
       if (window.GameAssets.drawNativeHero) {
-        window.GameAssets.drawNativeHero(ctx, p.cls, p.anim, pAnimClock, p.x + pShakeX, p.y - walkBob, 1.15, p.flipX, pFlash, pTilt, p.equipped, gemFxHero);
+        window.GameAssets.drawNativeHero(ctx, p.cls, p.anim, pAnimClock, p.x + pShakeX, p.y - walkBob, 1.15, p.flipX, pFlash, pTilt, p.equipped, gemFxHero, overrideCol);
       } else {
         window.GameAssets.drawSprite(ctx, heroEntity, p.anim, pAnimClock, p.x + pShakeX, p.y - walkBob, 1.15, p.flipX, pFlash, pTilt);
       }
@@ -4626,14 +4675,16 @@
   function renderTown(w, h) {
     if (state.townInterior) {
       window.TileMap.drawTownInterior(ctx, state.townInterior, w, h, simTime);
-      const roomTitle = state.townInterior === "forge" ? "INTERIOR DA FORJA" : state.townInterior === "alchemist" ? "LOJA DO ALQUIMISTA" : "LOJA DO MERCADOR";
+      const roomTitle = state.townInterior === "forge" ? "INTERIOR DA FORJA" : state.townInterior === "alchemist" ? "LOJA DO ALQUIMISTA" : state.townInterior === "stylist" ? "ALFAIATE / ESTILISTA" : "LOJA DO MERCADOR";
       drawCrispMapLabel(roomTitle, w / 2, 34, "#fef08a", "bold 14px 'Segoe UI', Tahoma, monospace");
       drawCrispMapLabel("SAÍDA ↓", w / 2, h - 18, "#fde68a", "bold 12px 'Segoe UI', Tahoma, monospace");
       const interiorNpc = state.townInterior === "forge"
         ? { sprite: "npc5", scale: 1.35, x: w / 2, y: 98, name: "Ferreiro [R]" }
         : state.townInterior === "alchemist"
           ? { sprite: "npc2", scale: 1.35, x: w / 2, y: 142, name: "Alquimista [B]" }
-          : { sprite: "npc3", scale: 1.35, x: w / 2, y: 142, name: "Mercador [V]" };
+          : state.townInterior === "stylist"
+            ? { sprite: "npc7", scale: 1.35, x: w / 2, y: 142, name: "Estilista [K]" }
+            : { sprite: "npc3", scale: 1.35, x: w / 2, y: 142, name: "Mercador [V]" };
       if (window.RenderFX) window.RenderFX.drawSoftShadow(ctx, interiorNpc.x, interiorNpc.y + 10, 13, 4.5, 0.40, 3, 2);
       window.GameAssets.drawSprite(ctx, interiorNpc.sprite, "idle", simTime, interiorNpc.x, interiorNpc.y, interiorNpc.scale, interiorNpc.x > state.player.x, null);
       drawCrispMapLabel(interiorNpc.name, interiorNpc.x, interiorNpc.y + 22, "#fde68a", "bold 12px 'Segoe UI', Tahoma, monospace");
@@ -4649,11 +4700,11 @@
 
     // ===== ZONE 1: CENTRAL PLAZA + MEDIEVAL RIVER & BRIDGES =====
     window.TileMap.drawTownRiver(ctx, 866, 0, 84, h, simTime);
-    window.TileMap.drawWoodBridge(ctx, 856, 192, 104, 58, true, false, simTime);
-    window.TileMap.drawWoodBridge(ctx, 856, 474, 104, 78, true, false, simTime);
-    window.TileMap.drawWoodBridge(ctx, 856, 752, 104, 64, true, false, simTime);
-    window.TileMap.drawReeds(ctx, 856, 390, false);
-    window.TileMap.drawReeds(ctx, 956, 630, true);
+    window.TileMap.drawWoodBridge(ctx, 856, 194, 104, 52, true, false, simTime);
+    window.TileMap.drawWoodBridge(ctx, 856, 462, 104, 96, true, false, simTime);
+    window.TileMap.drawWoodBridge(ctx, 856, 754, 104, 52, true, false, simTime);
+    window.TileMap.drawReeds(ctx, 852, 390, false);
+    window.TileMap.drawReeds(ctx, 960, 630, true);
     window.TileMap.drawFence(ctx, 476, 676, 4);
     window.TileMap.drawFence(ctx, 690, 710, 3);
 
@@ -4662,21 +4713,22 @@
     window.TileMap.drawTinySwordsBuilding(ctx, "Tower", 644, 358, 44, "blue");
     window.TileMap.drawTinySwordsBuilding(ctx, "Tower", 796, 358, 44, "blue");
     window.TileMap.drawTinySwordsBuilding(ctx, "House1", 494, 616, 58, "blue");
+    drawCrispMapLabel("ALFAIATE · ENTRAR ↑", 494, 632, "#f9a8d4", "bold 10.5px 'Segoe UI', Tahoma, monospace");
     window.TileMap.drawTorch(ctx, 668, 352, simTime);
     window.TileMap.drawTorch(ctx, 772, 352, simTime);
 
     window.TileMap.drawTinySwordsTreeCluster(ctx, 504, 408, 0, simTime);
     window.TileMap.drawTinySwordsStump(ctx, 552, 424, 0);
-    window.TileMap.drawTinySwordsTreeCluster(ctx, 932, 408, 1, simTime);
-    window.TileMap.drawTinySwordsStump(ctx, 884, 426, 2);
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 818, 404, 1, simTime);
+    window.TileMap.drawTinySwordsStump(ctx, 794, 426, 2);
     window.TileMap.drawTinySwordsSheep(ctx, 578, 406, simTime, false, true);
-    window.TileMap.drawTinySwordsSheep(ctx, 862, 408, simTime + 1.4, true, false);
+    window.TileMap.drawTinySwordsSheep(ctx, 772, 408, simTime + 1.4, true, false);
     window.TileMap.drawTinySwordsSheep(ctx, 542, 434, simTime + 0.7, false, true);
     window.TileMap.drawTinySwordsTreeCluster(ctx, 512, 650, 2, simTime);
     window.TileMap.drawTinySwordsStump(ctx, 558, 662, 1);
     window.TileMap.drawTinySwordsTreeCluster(ctx, 764, 738, 0, simTime);
     window.TileMap.drawTinySwordsBushCluster(ctx, 796, 620, 1, simTime);
-    window.TileMap.drawTinySwordsRock(ctx, 982, 548, 2);
+    window.TileMap.drawTinySwordsRock(ctx, 986, 566, 2);
 
     pArt.drawNoticeBoard(ctx, 566, 566);
     if (state.quests && Array.isArray(state.quests.items) && state.quests.items.some((q) => !q.claimed && q.progress >= q.target)) {
@@ -4693,10 +4745,10 @@
     pArt.drawIronLampPost(ctx, 780, 588, simTime, lampGlowStrength);
 
     window.TileMap.drawTinySwordsBushCluster(ctx, 548, 454, 0, simTime);
-    window.TileMap.drawTinySwordsBushCluster(ctx, 884, 452, 1, simTime);
+    window.TileMap.drawTinySwordsBushCluster(ctx, 814, 452, 1, simTime);
     window.TileMap.drawTinySwordsBushCluster(ctx, 680, 686, 2, simTime);
     window.TileMap.drawTinySwordsRock(ctx, 580, 446, 0);
-    window.TileMap.drawTinySwordsRock(ctx, 862, 446, 1);
+    window.TileMap.drawTinySwordsRock(ctx, 792, 446, 1);
 
     // Direction signs on open avenues
     drawCrispMapLabel("← Treino", 460, 510, "#fef3c7", "bold 13px 'Segoe UI', Tahoma, monospace");
@@ -4761,17 +4813,17 @@
     window.TileMap.drawTinySwordsBuilding(ctx, "House2", 605, 118, 74, "purple");
     window.TileMap.drawTinySwordsBuilding(ctx, "House3", 835, 118, 74, "yellow");
     window.TileMap.drawTinySwordsBuilding(ctx, "House1", 494, 152, 58, "blue");
-    window.TileMap.drawTinySwordsBuilding(ctx, "House1", 946, 152, 58, "yellow");
-    window.TileMap.drawTinySwordsProp(ctx, "Gold_Resource", 892, 134, 34);
+    window.TileMap.drawTinySwordsBuilding(ctx, "House1", 996, 152, 58, "yellow");
+    window.TileMap.drawTinySwordsProp(ctx, "Gold_Resource", 850, 134, 34);
     window.TileMap.drawTinySwordsProp(ctx, "Gold Stone 1", 548, 134, 34);
-    window.TileMap.drawTinySwordsProp(ctx, "Gold Stone 4", 904, 212, 32);
+    window.TileMap.drawTinySwordsProp(ctx, "Gold Stone 4", 850, 212, 32);
     window.TileMap.drawTinySwordsProp(ctx, "Wood Resource", 720, 116, 30);
     window.TileMap.drawTinySwordsTreeCluster(ctx, 496, 86, 0, simTime);
-    window.TileMap.drawTinySwordsTreeCluster(ctx, 944, 86, 1, simTime);
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 996, 86, 1, simTime);
     window.TileMap.drawTinySwordsTreeCluster(ctx, 496, 286, 1, simTime);
-    window.TileMap.drawTinySwordsTreeCluster(ctx, 944, 286, 0, simTime);
+    window.TileMap.drawTinySwordsTreeCluster(ctx, 996, 286, 0, simTime);
     window.TileMap.drawTinySwordsBushCluster(ctx, 546, 168, 0, simTime);
-    window.TileMap.drawTinySwordsBushCluster(ctx, 894, 168, 1, simTime);
+    window.TileMap.drawTinySwordsBushCluster(ctx, 850, 168, 1, simTime);
     window.TileMap.drawTinySwordsRock(ctx, 574, 276, 2);
     window.TileMap.drawTinySwordsRock(ctx, 866, 276, 3);
     pArt.drawIronLampPost(ctx, 674, 288, simTime, lampGlowStrength);
@@ -5476,6 +5528,9 @@
     if (e.code === "KeyB" && state.area === "town") {
       state.modal = { type: "potionShop" };
     }
+    if (e.code === "KeyK" && state.area === "town") {
+      state.modal = { type: "stylist" };
+    }
     if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
       triggerDash();
     }
@@ -5744,7 +5799,62 @@
   }
 
   // Expose window.game hooks for testability & UI
+  const COSMETIC_CATALOG = [
+    { id: "color_auto", category: "color", value: "auto", name: "Auto (Gemas)", priceGold: 0, unlockQuestId: null },
+    { id: "color_blue", category: "color", value: "blue", name: "Azul Real", priceGold: 120, unlockQuestId: null },
+    { id: "color_red", category: "color", value: "red", name: "Carmesim", priceGold: 120, unlockQuestId: null },
+    { id: "color_yellow", category: "color", value: "yellow", name: "Dourado Solar", priceGold: 150, unlockQuestId: null },
+    { id: "color_purple", category: "color", value: "purple", name: "Violeta Arcano", priceGold: 180, unlockQuestId: null },
+    { id: "color_black", category: "color", value: "black", name: "Obsidiana", priceGold: 200, unlockQuestId: null },
+    { id: "dash_default", category: "dash", value: "default", name: "Padrão (Classe)", priceGold: 0, unlockQuestId: null },
+    { id: "dash_ember", category: "dash", value: "ember", name: "Brasas", priceGold: 160, unlockQuestId: null },
+    { id: "dash_frost", category: "dash", value: "frost", name: "Geada", priceGold: 160, unlockQuestId: null },
+    { id: "dash_void", category: "dash", value: "void", name: "Vazio", priceGold: 220, unlockQuestId: null },
+    { id: "dash_gold", category: "dash", value: "gold", name: "Rastro Real", priceGold: 280, unlockQuestId: null },
+    { id: "aura_none", category: "aura", value: "none", name: "Sem Aura", priceGold: 0, unlockQuestId: null },
+    { id: "aura_subtle_gold", category: "aura", value: "subtle_gold", name: "Aura Dourada", priceGold: 250, unlockQuestId: null },
+    { id: "aura_arcane", category: "aura", value: "arcane", name: "Aura Arcana", priceGold: 300, unlockQuestId: null },
+    { id: "aura_shadow", category: "aura", value: "shadow", name: "Aura Sombria", priceGold: 350, unlockQuestId: null }
+  ];
+
+  function isCosmeticAvailable(item) {
+    if (!item) return false;
+    return item.unlockQuestId === null;
+  }
+
+  function buyOrEquipCosmetic(id) {
+    const item = COSMETIC_CATALOG.find((c) => c.id === id);
+    if (!item || !isCosmeticAvailable(item)) return false;
+    const ap = state.appearance || (state.appearance = { activeColor: "auto", dashTrail: "default", auraStyle: "none", unlockedIds: [] });
+    const unlocked = item.priceGold <= 0 || ap.unlockedIds.includes(item.id);
+    if (!unlocked) {
+      if (state.gold < item.priceGold) {
+        addFloatText(state.player.x, state.player.y - 30, `Precisa de ${item.priceGold} Ouro!`, "#f87171");
+        return false;
+      }
+      state.gold -= item.priceGold;
+      ap.unlockedIds.push(item.id);
+      playSfx("coin");
+      addFloatText(state.player.x, state.player.y - 32, `Desbloqueado: ${item.name}!`, "#fde047");
+    } else {
+      playSfx("hit");
+    }
+    if (item.category === "color") ap.activeColor = item.value;
+    else if (item.category === "dash") ap.dashTrail = item.value;
+    else if (item.category === "aura") ap.auraStyle = item.value;
+    saveProgress();
+    return true;
+  }
+
+  function openStylistShop() {
+    state.modal = { type: "stylist" };
+  }
+
   window.game = {
+    COSMETIC_CATALOG,
+    isCosmeticAvailable,
+    buyOrEquipCosmetic,
+    openStylistShop,
     get scene() { return state.scene; },
     set scene(v) { state.scene = v; },
     state,

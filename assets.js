@@ -218,6 +218,11 @@
       size: 192,
       builtInWeapons: true,
       anims: { idle: { src: `${TS}units/blue/Pawn/Pawn_Idle Wood.png`, frames: 8, fps: 8, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.703 } }
+    },
+    npc7: {
+      size: 192,
+      builtInWeapons: true,
+      anims: { idle: { src: `${TS}units/yellow/Pawn/Pawn_Idle.png`, frames: 8, fps: 8, w: 192, h: 192, row: 0, scaleAdj: 0.40, pivotRatio: 0.703 } }
     }
   };
   manifest.hero_warrior = manifest.hero_warrior_black;
@@ -438,8 +443,8 @@
       return !!(loaded.entities[entityKey] && loaded.entities[entityKey].builtInWeapons);
     },
     resolveHeroColor,
-    drawNativeHero(ctx, cls, animKey, timeSec, x, y, scale, flipX, tint, tiltRad = 0, gear = null, gemFx = null) {
-      const color = resolveHeroColor(gear, cls, gemFx);
+    drawNativeHero(ctx, cls, animKey, timeSec, x, y, scale, flipX, tint, tiltRad = 0, gear = null, gemFx = null, overrideColor = null) {
+      const color = (overrideColor && overrideColor !== "auto") ? overrideColor : resolveHeroColor(gear, cls, gemFx);
       const entityKey = `hero_${cls}_${color}`;
       const ent = loaded.entities[entityKey] || loaded.entities[`hero_${cls}`];
       if (!ent) return;

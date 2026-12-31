@@ -2500,6 +2500,17 @@
       drawCraftpixProp(ctx, "forestObjects", 2, w - 80, 246, 28);
       drawCraftpixProp(ctx, "bushes", 3, 134, 248, 30);
       drawCraftpixProp(ctx, "bushes", 5, w - 134, 248, 30);
+    } else if (kind === "stylist") {
+      // Tailor / Stylist Boutique: Mannequins + Flower Bushes + Gold/Violet Crystals + Stylist Counter
+      drawStall(ctx, Math.round(w / 2), 98, "Alfaiate [K]", "#ec4899");
+      if (cpInteriorImgs.mannequin.complete && cpInteriorImgs.mannequin.naturalWidth > 0) {
+        ctx.drawImage(cpInteriorImgs.mannequin, 0, 0, 48, 48, 68, 76, 44, 44);
+        ctx.drawImage(cpInteriorImgs.mannequin, 0, 0, 48, 48, w - 112, 76, 44, 44);
+      }
+      drawCraftpixProp(ctx, "bushes", 5, 76, 186, 32);
+      drawCraftpixProp(ctx, "bushes", 6, w - 76, 186, 32);
+      drawCraftpixProp(ctx, "crystals", 3, 82, 248, 30);
+      drawCraftpixProp(ctx, "crystals", 0, w - 82, 248, 30);
     } else {
       // Merchant Shop: Counter + CraftPix Guild Mannequin + Supply Crates/Barrels + Gold + Chests
       drawStall(ctx, Math.round(w / 2), 98, "Mercador [V]", "#1d4ed8");
