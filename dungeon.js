@@ -791,7 +791,16 @@
       if (r.chest) { r.chest.x += r.wx; r.chest.y += r.wy; }
       if (r.stairs) { r.stairs.x += r.wx; r.stairs.y += r.wy; }
       if (r.stairsUp) { r.stairsUp.x += r.wx; r.stairsUp.y += r.wy; }
-      carveRect(r.wx + 32, r.wy + 38, ROOM_W - 64, ROOM_H - 70);
+      if (r.type === "combat") {
+        const rSeed = Math.abs(r.gx * 73 + r.gy * 137 + (floorObj.seed || 1));
+        const insetL = r.doors && r.doors.w ? 0 : (rSeed % 2 === 0 ? 18 : 0);
+        const insetR = r.doors && r.doors.e ? 0 : ((rSeed >> 1) % 2 === 0 ? 18 : 0);
+        const insetT = r.doors && r.doors.n ? 0 : ((rSeed >> 2) % 2 === 0 ? 14 : 0);
+        const insetB = r.doors && r.doors.s ? 0 : ((rSeed >> 3) % 2 === 0 ? 14 : 0);
+        carveRect(r.wx + 32 + insetL, r.wy + 38 + insetT, ROOM_W - 64 - insetL - insetR, ROOM_H - 70 - insetT - insetB);
+      } else {
+        carveRect(r.wx + 32, r.wy + 38, ROOM_W - 64, ROOM_H - 70);
+      }
     }
 
     const corridors = [];

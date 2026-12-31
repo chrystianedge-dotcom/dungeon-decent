@@ -4679,15 +4679,19 @@
       drawCrispMapLabel(roomTitle, w / 2, 34, "#fef08a", "bold 14px 'Segoe UI', Tahoma, monospace");
       drawCrispMapLabel("SAÍDA ↓", w / 2, h - 18, "#fde68a", "bold 12px 'Segoe UI', Tahoma, monospace");
       const interiorNpc = state.townInterior === "forge"
-        ? { sprite: "npc5", scale: 1.35, x: w / 2, y: 98, name: "Ferreiro [R]" }
+        ? { sprite: "npc5", scale: 1.35, x: Math.round(w / 2 - 42), y: 132, name: "Ferreiro [R]" }
         : state.townInterior === "alchemist"
-          ? { sprite: "npc2", scale: 1.35, x: w / 2, y: 142, name: "Alquimista [B]" }
+          ? { sprite: "npc2", scale: 1.35, x: Math.round(w / 2), y: 88, name: "Alquimista [B]", stall: ["Alquimista [B]", "#7c3aed"] }
           : state.townInterior === "stylist"
-            ? { sprite: "npc7", scale: 1.35, x: w / 2, y: 142, name: "Estilista [K]" }
-            : { sprite: "npc3", scale: 1.35, x: w / 2, y: 142, name: "Mercador [V]" };
+            ? { sprite: "npc7", scale: 1.35, x: Math.round(w / 2), y: 88, name: "Alfaiate [K]", stall: ["Alfaiate [K]", "#ec4899"] }
+            : { sprite: "npc3", scale: 1.35, x: Math.round(w / 2), y: 88, name: "Mercador [V]", stall: ["Mercador [V]", "#1d4ed8"] };
       if (window.RenderFX) window.RenderFX.drawSoftShadow(ctx, interiorNpc.x, interiorNpc.y + 10, 13, 4.5, 0.40, 3, 2);
       window.GameAssets.drawSprite(ctx, interiorNpc.sprite, "idle", simTime, interiorNpc.x, interiorNpc.y, interiorNpc.scale, interiorNpc.x > state.player.x, null);
-      drawCrispMapLabel(interiorNpc.name, interiorNpc.x, interiorNpc.y + 22, "#fde68a", "bold 12px 'Segoe UI', Tahoma, monospace");
+      if (interiorNpc.stall && window.TileMap.drawStall) {
+        window.TileMap.drawStall(ctx, Math.round(w / 2), 102, interiorNpc.stall[0], interiorNpc.stall[1]);
+      } else {
+        drawCrispMapLabel(interiorNpc.name, interiorNpc.x, interiorNpc.y + 24, "#fde68a", "bold 12px 'Segoe UI', Tahoma, monospace");
+      }
       return;
     }
 
@@ -4885,7 +4889,7 @@
     window.TileMap.drawTinySwordsBuilding(ctx, "House2", 1260, 760, 64, "yellow");
     window.TileMap.drawTinySwordsBuilding(ctx, "Tower", 1340, 820, 44, "blue");
     const outerGroves = [
-      [540, 860, 0], [920, 860, 1], [1030, 860, 2], [1200, 870, 0]
+      [540, 860, 0], [996, 860, 1], [1050, 860, 2], [1200, 870, 0]
     ];
     for (const [gx, gy, gv] of outerGroves) {
       window.TileMap.drawTinySwordsTreeCluster(ctx, gx, gy, gv, simTime);
@@ -4897,12 +4901,12 @@
     // CraftPix Town Enrichment (trees, bushes, rocks, forest-objects, ruins)
     if (window.TileMap.drawCraftpixProp) {
       const cpTownProps = [
-        ["trees", 0, 86, 260, 74], ["trees", 8, 1356, 260, 74],
-        ["trees", 6, 446, 740, 72], ["trees", 9, 980, 748, 72],
-        ["bushes", 3, 472, 472, 32], ["bushes", 5, 968, 472, 32],
-        ["bushes", 6, 676, 742, 32], ["bushes", 8, 1026, 704, 32],
-        ["forestObjects", 0, 466, 702, 26], ["forestObjects", 2, 1036, 476, 26],
-        ["rocks", 0, 804, 706, 28], ["rocks", 1, 1018, 692, 28],
+        ["trees", 0, 86, 260, 88], ["trees", 8, 1356, 260, 88],
+        ["trees", 6, 446, 740, 84], ["trees", 9, 1004, 748, 84],
+        ["bushes", 3, 472, 472, 34], ["bushes", 5, 982, 472, 34],
+        ["bushes", 6, 676, 742, 34], ["bushes", 8, 1026, 704, 34],
+        ["forestObjects", 0, 466, 702, 28], ["forestObjects", 2, 1036, 476, 28],
+        ["rocks", 0, 804, 706, 30], ["rocks", 1, 1018, 692, 30],
         ["ruins", 0, 148, 860, 44], ["ruins", 4, 1280, 860, 44]
       ];
       for (const [pk, idx, pxPos, pyPos, sz] of cpTownProps) {
@@ -5066,18 +5070,26 @@
           const theme = findRoomThemeAt(px + T * 0.5, py + T * 0.5);
           octx.drawImage(window.TileMap.getDungeonFloorTile(v, theme, bId), px, py);
         } else if (grid) {
-          const up = gy > 0 && grid[gy - 1][gx] === 1;
-          const down = gy < rows - 1 && grid[gy + 1][gx] === 1;
-          const left = gx > 0 && grid[gy][gx - 1] === 1;
-          const right = gx < cols - 1 && grid[gy][gx + 1] === 1;
-          const diag = (gy > 0 && gx > 0 && grid[gy - 1][gx - 1] === 1) ||
-            (gy > 0 && gx < cols - 1 && grid[gy - 1][gx + 1] === 1) ||
-            (gy < rows - 1 && gx > 0 && grid[gy + 1][gx - 1] === 1) ||
-            (gy < rows - 1 && gx < cols - 1 && grid[gy + 1][gx + 1] === 1);
-          if (down) {
-            octx.drawImage(window.TileMap.getDungeonWallTile("front", "normal", v, bId), px, py);
-          } else if (up || left || right || diag) {
-            const pos = up ? "b" : left ? "r" : right ? "l" : "t";
+          const n = gy > 0 && grid[gy - 1][gx] === 1;
+          const s = gy < rows - 1 && grid[gy + 1][gx] === 1;
+          const w = gx > 0 && grid[gy][gx - 1] === 1;
+          const e = gx < cols - 1 && grid[gy][gx + 1] === 1;
+          const nw = gy > 0 && gx > 0 && grid[gy - 1][gx - 1] === 1;
+          const ne = gy > 0 && gx < cols - 1 && grid[gy - 1][gx + 1] === 1;
+          const sw = gy < rows - 1 && gx > 0 && grid[gy + 1][gx - 1] === 1;
+          const se = gy < rows - 1 && gx < cols - 1 && grid[gy + 1][gx + 1] === 1;
+          let pos = null;
+          if (s) pos = "front";
+          else if (n && w) pos = "br";
+          else if (n && e) pos = "bl";
+          else if (n) pos = "b";
+          else if (w) pos = "r";
+          else if (e) pos = "l";
+          else if (se) pos = "tl";
+          else if (sw) pos = "tr";
+          else if (ne) pos = "bl";
+          else if (nw) pos = "br";
+          if (pos) {
             octx.drawImage(window.TileMap.getDungeonWallTile(pos, "normal", v, bId), px, py);
           }
         }
@@ -5143,12 +5155,19 @@
       ctx.save();
       ctx.translate(room.wx, room.wy);
 
-      if (window.TileMap.hash(roomSeed, 1) > 0.3) window.TileMap.drawDungeonProp(ctx, "cobweb", T + 2, T * 2 + 2, simTime);
-      if (window.TileMap.hash(roomSeed, 2) > 0.35) window.TileMap.drawDungeonProp(ctx, "skull", 84, rh - 56, simTime);
-      if (window.TileMap.hash(roomSeed, 3) > 0.3) window.TileMap.drawDungeonProp(ctx, "bones", rw - 84, rh - 56, simTime);
-      if (window.TileMap.hash(roomSeed, 4) > 0.3) window.TileMap.drawDungeonProp(ctx, "rubble", rw - 76, 92, simTime);
-      window.TileMap.drawDungeonProp(ctx, "shackle", rw / 2 - 105, 42, simTime);
-      window.TileMap.drawDungeonProp(ctx, "shackle", rw / 2 + 105, 42, simTime);
+      const clearCorridorProp = (px, py) => {
+        if (room.doors && room.doors.n && Math.abs(px - rw / 2) < 58 && py < 62) return false;
+        if (room.doors && room.doors.s && Math.abs(px - rw / 2) < 58 && py > rh - 62) return false;
+        if (room.doors && room.doors.w && px < 62 && Math.abs(py - rh / 2) < 56) return false;
+        if (room.doors && room.doors.e && px > rw - 62 && Math.abs(py - rh / 2) < 56) return false;
+        return true;
+      };
+      if (window.TileMap.hash(roomSeed, 1) > 0.3 && clearCorridorProp(T + 2, T * 2 + 2)) window.TileMap.drawDungeonProp(ctx, "cobweb", T + 2, T * 2 + 2, simTime);
+      if (window.TileMap.hash(roomSeed, 2) > 0.35 && clearCorridorProp(84, rh - 56)) window.TileMap.drawDungeonProp(ctx, "skull", 84, rh - 56, simTime);
+      if (window.TileMap.hash(roomSeed, 3) > 0.3 && clearCorridorProp(rw - 84, rh - 56)) window.TileMap.drawDungeonProp(ctx, "bones", rw - 84, rh - 56, simTime);
+      if (window.TileMap.hash(roomSeed, 4) > 0.3 && clearCorridorProp(rw - 76, 92)) window.TileMap.drawDungeonProp(ctx, "rubble", rw - 76, 92, simTime);
+      if (clearCorridorProp(rw / 2 - 105, 42)) window.TileMap.drawDungeonProp(ctx, "shackle", rw / 2 - 105, 42, simTime);
+      if (clearCorridorProp(rw / 2 + 105, 42)) window.TileMap.drawDungeonProp(ctx, "shackle", rw / 2 + 105, 42, simTime);
       if (room.type === "boss" || room.type === "chest" || room.type === "treasure") {
         window.TileMap.drawDungeonProp(ctx, "candle", rw / 2 - 70, 74, simTime);
         window.TileMap.drawDungeonProp(ctx, "candle", rw / 2 + 70, 74, simTime);
