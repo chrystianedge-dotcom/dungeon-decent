@@ -485,27 +485,28 @@
     } catch (_) {}
   }
 
+  const SK_CP = "assets/craftpix/skill-icons/PNG/";
   const CLASS_SKILLS = {
     warrior: [
-      { name: "Corte Pesado", key: "Z", mp: 0, cd: 1.8, col: 16, row: 0, icon: "assets/skills_v2/w_z.png", desc: "Golpe forte 1.5x dano" },
-      { name: "Spin Attack", key: "X", mp: 20, cd: 4.0, col: 34, row: 0, icon: "assets/skills_v2/w_x.png", desc: "Giro 360° 1.6x dano" },
-      { name: "Investida", key: "C", mp: 12, cd: 5.0, col: 21, row: 7, icon: "assets/skills_v2/w_c.png", desc: "Avança e atordoa" },
-      { name: "Postura Escudo", key: "F", mp: 15, cd: 8.0, col: 17, row: 5, icon: "assets/skills_v2/w_f.png", desc: "+40% Bloqueio por 5s" },
-      { name: "Fúria de Guerra", key: "G", mp: 25, cd: 12.0, col: 18, row: 2, icon: "assets/skills_v2/w_g.png", desc: "+35% Ataque Duplo por 6s" }
+      { name: "Corte Pesado", key: "Z", mp: 0, cd: 1.8, col: 16, row: 0, icon: `${SK_CP}5.png`, desc: "Golpe forte 1.5x dano" },
+      { name: "Spin Attack", key: "X", mp: 20, cd: 4.0, col: 34, row: 0, icon: `${SK_CP}23.png`, desc: "Giro 360° 1.6x dano" },
+      { name: "Investida", key: "C", mp: 12, cd: 5.0, col: 21, row: 7, icon: `${SK_CP}38.png`, desc: "Avança e atordoa" },
+      { name: "Postura Escudo", key: "F", mp: 15, cd: 8.0, col: 17, row: 5, icon: `${SK_CP}19.png`, desc: "+40% Bloqueio por 5s" },
+      { name: "Fúria de Guerra", key: "G", mp: 25, cd: 12.0, col: 18, row: 2, icon: `${SK_CP}47.png`, desc: "+35% Ataque Duplo por 6s" }
     ],
     archer: [
-      { name: "Tiro Preciso", key: "Z", mp: 0, cd: 1.8, col: 2, row: 4, icon: "assets/skills_v2/a_z.png", desc: "Flecha rápida +25% Crítico" },
-      { name: "Multi-Shot", key: "X", mp: 20, cd: 4.0, col: 10, row: 4, icon: "assets/skills_v2/a_x.png", desc: "Dispara 3 flechas em leque" },
-      { name: "Perfurante", key: "C", mp: 15, cd: 5.0, col: 13, row: 4, icon: "assets/skills_v2/a_c.png", desc: "Atravessa todos na linha" },
-      { name: "Salto Evasivo", key: "F", mp: 12, cd: 6.0, col: 12, row: 7, icon: "assets/skills_v2/a_f.png", desc: "+30% Miss (Esquiva) por 4s" },
-      { name: "Chuva Flechas", key: "G", mp: 28, cd: 10.0, col: 17, row: 4, icon: "assets/skills_v2/a_g.png", desc: "Chuva em área 1.8x dano" }
+      { name: "Tiro Preciso", key: "Z", mp: 0, cd: 1.8, col: 2, row: 4, icon: `${SK_CP}27.png`, desc: "Flecha rápida +25% Crítico" },
+      { name: "Multi-Shot", key: "X", mp: 20, cd: 4.0, col: 10, row: 4, icon: `${SK_CP}26.png`, desc: "Dispara 3 flechas em leque" },
+      { name: "Perfurante", key: "C", mp: 15, cd: 5.0, col: 13, row: 4, icon: `${SK_CP}24.png`, desc: "Atravessa todos na linha" },
+      { name: "Salto Evasivo", key: "F", mp: 12, cd: 6.0, col: 12, row: 7, icon: `${SK_CP}44.png`, desc: "+30% Miss (Esquiva) por 4s" },
+      { name: "Chuva Flechas", key: "G", mp: 28, cd: 10.0, col: 17, row: 4, icon: `${SK_CP}37.png`, desc: "Chuva em área 1.8x dano" }
     ],
     mage: [
-      { name: "Seta Arcana", key: "Z", mp: 0, cd: 1.8, col: 16, row: 24, icon: "assets/skills_v2/m_z.png", desc: "Projétil arcano rápido" },
-      { name: "Energy Blast", key: "X", mp: 20, cd: 4.0, col: 24, row: 15, icon: "assets/skills_v2/m_x.png", desc: "Explosão arcana 1.75x" },
-      { name: "Prisão Gélida", key: "C", mp: 16, cd: 6.0, col: 25, row: 16, icon: "assets/skills_v2/m_c.png", desc: "Congela monstros ao redor" },
-      { name: "Escudo de Mana", key: "F", mp: 15, cd: 9.0, col: 2, row: 25, icon: "assets/skills_v2/m_f.png", desc: "Cura 22% HP com Mana" },
-      { name: "Meteoro", key: "G", mp: 30, cd: 11.0, col: 20, row: 14, icon: "assets/skills_v2/m_g.png", desc: "Impacto massivo 2.4x dano" }
+      { name: "Seta Arcana", key: "Z", mp: 0, cd: 1.8, col: 16, row: 24, icon: `${SK_CP}11.png`, desc: "Projétil arcano rápido" },
+      { name: "Energy Blast", key: "X", mp: 20, cd: 4.0, col: 24, row: 15, icon: `${SK_CP}8.png`, desc: "Explosão arcana 1.75x" },
+      { name: "Prisão Gélida", key: "C", mp: 16, cd: 6.0, col: 25, row: 16, icon: `${SK_CP}34.png`, desc: "Congela monstros ao redor" },
+      { name: "Escudo de Mana", key: "F", mp: 15, cd: 9.0, col: 2, row: 25, icon: `${SK_CP}4.png`, desc: "Cura 22% HP com Mana" },
+      { name: "Meteoro", key: "G", mp: 30, cd: 11.0, col: 20, row: 14, icon: `${SK_CP}20.png`, desc: "Impacto massivo 2.4x dano" }
     ]
   };
 
@@ -4054,6 +4055,56 @@
         ctx.lineWidth = 3.2 * (1 - prog * 0.5);
         ctx.beginPath(); ctx.arc(ef.x, ef.y, r + 1, a0 + 0.12, a1 - 0.08); ctx.stroke();
         ctx.restore();
+      } else if (ef.type === "spin_ring") {
+        const prog = 1 - (ef.life / (ef.maxLife || 0.42));
+        const r = (ef.radius || 95) * (0.45 + prog * 0.55);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - prog);
+        ctx.strokeStyle = ef.color || "#facc15";
+        ctx.lineWidth = 4 * (1 - prog * 0.5);
+        const rot = prog * Math.PI * 3.5;
+        ctx.beginPath(); ctx.arc(ef.x, ef.y, r, rot, rot + Math.PI * 1.45); ctx.stroke();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(ef.x, ef.y, r * 0.78, rot + Math.PI, rot + Math.PI * 2.2); ctx.stroke();
+        ctx.restore();
+      } else if (ef.type === "fury_aura") {
+        const prog = 1 - (ef.life / (ef.maxLife || 0.5));
+        const r = (ef.radius || 55) * (0.55 + prog * 0.45);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - prog);
+        ctx.strokeStyle = ef.color || "#ef4444";
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(ef.x, ef.y + 4, r, r * 0.55, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      } else if (ef.type === "pierce_beam") {
+        const prog = 1 - (ef.life / (ef.maxLife || 0.32));
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - prog);
+        ctx.strokeStyle = ef.color || "#22d3ee";
+        ctx.lineWidth = 5 * (1 - prog * 0.6);
+        ctx.beginPath(); ctx.moveTo(ef.x, ef.y); ctx.lineTo(ef.tx, ef.ty); ctx.stroke();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(ef.x, ef.y); ctx.lineTo(ef.tx, ef.ty); ctx.stroke();
+        ctx.restore();
+      } else if (ef.type === "arrow_rain") {
+        const prog = 1 - (ef.life / (ef.maxLife || 0.56));
+        const rad = ef.radius || 105;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - prog * 0.85);
+        ctx.strokeStyle = "rgba(250, 204, 21, 0.55)";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(ef.x, ef.y, rad * 0.85, rad * 0.48, 0, 0, Math.PI * 2); ctx.stroke();
+        for (let k = 0; k < 10; k++) {
+          const ang = (k / 10) * Math.PI * 2 + 0.3;
+          const dist = ((k * 29) % 75) + 12;
+          const ax = Math.round(ef.x + Math.cos(ang) * dist);
+          const ay = Math.round(ef.y + Math.sin(ang) * dist * 0.55 - (1 - prog) * 65);
+          ctx.fillStyle = k % 2 === 0 ? "#fef08a" : "#ffffff";
+          ctx.fillRect(ax, ay, 2, 11);
+        }
+        ctx.restore();
       } else if (ef.type === "bow_snap") {
         // Archer crisp bowstring release flash
         const prog = 1 - (ef.life / (ef.maxLife || 0.13));
@@ -5521,81 +5572,94 @@
     if (cls === "warrior") {
       if (idx === 0) {
         p.anim = "attack1"; playSfx("hit");
-        state.effects.push({ type: "slash", vfx: "melee_heavy-cleave", scale: 1.15, x: p.x + (p.flipX ? -28 : 28), y: p.y, flipX: p.flipX, life: 0.35, maxLife: 0.35 });
-        hitInArea(p.x + (p.flipX ? -28 : 28), p.y, 75, 1.5, 0, 0);
+        const hx = p.x + Math.cos(angle) * 28, hy = p.y + Math.sin(angle) * 28;
+        state.effects.push({ type: "slash_smear", angle, parity: 0, radius: 42, x: p.x, y: p.y - 6, life: 0.24, maxLife: 0.24 });
+        state.effects.push({ type: "slash", vfx: "melee_heavy-cleave", scale: 1.2, x: hx, y: hy, flipX: p.flipX, life: 0.35, maxLife: 0.35 });
+        spawnPixelFx("heavy-cleave", hx, hy);
+        hitInArea(hx, hy, 75, 1.5, 0, 0);
       } else if (idx === 1) {
         p.anim = "attack2"; playSfx("hit");
         const spinMult = hasClassPassive("war_berserker_helm") ? 1.92 : 1.6;
-        state.effects.push({ type: "aoe", vfx: "melee_whirlwind-cyclone-slash", scale: 1.4, x: p.x, y: p.y, radius: 95, life: 0.38, maxLife: 0.38 });
+        state.effects.push({ type: "spin_ring", x: p.x, y: p.y - 6, radius: 95, color: "#facc15", life: 0.42, maxLife: 0.42 });
+        spawnPixelFx("double-slash", p.x, p.y - 6);
         addFloatText(p.x, p.y - 34, "SPIN ATTACK!", "#facc15");
         hitInArea(p.x, p.y, 95, spinMult, 0, 0);
       } else if (idx === 2) {
         p.anim = "attack1"; playSfx("hit");
         p.x += Math.cos(angle) * 42; p.y += Math.sin(angle) * 42;
         const bashStun = hasClassPassive("war_mountain_shield") ? 1.5 : 0.9;
-        state.effects.push({ type: "aoe", vfx: "melee_shield-bash", scale: 1.35, x: p.x + Math.cos(angle) * 20, y: p.y + Math.sin(angle) * 20, flipX: p.flipX, radius: 80, life: 0.36, maxLife: 0.36 });
+        const bx = p.x + Math.cos(angle) * 20, by = p.y + Math.sin(angle) * 20;
+        state.effects.push({ type: "aoe", vfx: "melee_shield-bash", scale: 1.35, x: bx, y: by, flipX: p.flipX, radius: 80, life: 0.36, maxLife: 0.36 });
+        spawnPixelFx("ground-slam", bx, by);
         addFloatText(p.x, p.y - 34, "INVESTIDA!", "#fb923c");
         hitInArea(p.x, p.y, 80, 1.4, bashStun, 0);
       } else if (idx === 3) {
         p.anim = "block"; playSfx("levelup");
         p.buffs.shieldStance = 5.0;
         state.effects.push({ type: "aoe", vfx: "holy_shield-bubble", scale: 1.05, x: p.x, y: p.y + 8, radius: 50, life: 0.5, maxLife: 0.5 });
+        spawnPixelFx("shield-block", p.x, p.y - 4);
         addFloatText(p.x, p.y - 34, "POSTURA DE ESCUDO!", "#60a5fa");
       } else {
         p.anim = "attack2"; playSfx("levelup");
         p.buffs.fury = hasClassPassive("war_berserker_helm") ? 8.0 : 6.0;
-        state.effects.push({ type: "aoe", vfx: "status_berserk", scale: 1.25, x: p.x, y: p.y + 6, radius: 55, life: 0.5, maxLife: 0.5 });
+        state.effects.push({ type: "fury_aura", x: p.x, y: p.y - 6, radius: 58, color: "#ef4444", life: 0.55, maxLife: 0.55 });
+        spawnPixelFx("fire-ring", p.x, p.y);
         addFloatText(p.x, p.y - 34, "FÚRIA DE GUERRA!", "#ef4444");
       }
     } else if (cls === "archer") {
       if (idx === 0) {
         p.anim = "attack1"; playSfx("shoot");
         const tiroCrit = hasClassPassive("arc_shadow_hood") ? 0.40 : 0.25;
-        state.effects.push({ type: "slash", vfx: "projectiles_arrow-impact", scale: 1.1, x: p.x + Math.cos(angle) * 24, y: p.y + Math.sin(angle) * 24, flipX: p.flipX, life: 0.25, maxLife: 0.25 });
+        state.effects.push({ type: "bow_snap", angle, x: p.x + Math.cos(angle) * 18, y: p.y - 8 + Math.sin(angle) * 18, life: 0.18, maxLife: 0.18 });
+        spawnPixelFx("hit-spark", p.x + Math.cos(angle) * 20, p.y - 8 + Math.sin(angle) * 20);
         state.projectiles.push({ from: "player", isSkill: true, kind: "arrow", skill: "distance", x: p.x, y: p.y - 6, vx: Math.cos(angle) * 500, vy: Math.sin(angle) * 500, angle, dmg: Math.round(dmg * 1.35), extraCrit: tiroCrit, radius: 10, life: 1.1 });
       } else if (idx === 1) {
         p.anim = "attack1"; playSfx("shoot");
-        state.effects.push({ type: "slash", vfx: "wind_wind-slash-wave", scale: 1.25, x: p.x + Math.cos(angle) * 26, y: p.y + Math.sin(angle) * 26, flipX: p.flipX, life: 0.34, maxLife: 0.34 });
         addFloatText(p.x, p.y - 34, "MULTI-SHOT!", "#4ade80");
         const spread = hasClassPassive("arc_shadow_hood") ? [-0.32, -0.11, 0.11, 0.32] : [-0.28, 0, 0.28];
         for (const off of spread) {
           const a = angle + off;
+          state.effects.push({ type: "bow_snap", angle: a, x: p.x + Math.cos(a) * 18, y: p.y - 8 + Math.sin(a) * 18, life: 0.16, maxLife: 0.16 });
           state.projectiles.push({ from: "player", isSkill: true, kind: "arrow", skill: "distance", x: p.x, y: p.y - 6, vx: Math.cos(a) * 450, vy: Math.sin(a) * 450, angle: a, dmg: Math.round(dmg * 1.15), radius: 10, life: 1.1 });
         }
       } else if (idx === 2) {
         p.anim = "attack1"; playSfx("shoot");
-        state.effects.push({ type: "aoe", vfx: "wind_sonic-boom", scale: 1.15, x: tx, y: ty, flipX: p.flipX, radius: 85, life: 0.38, maxLife: 0.38 });
+        state.effects.push({ type: "pierce_beam", x: p.x, y: p.y - 8, tx, ty, color: "#22d3ee", life: 0.32, maxLife: 0.32 });
+        spawnPixelFx("lightning-strike", tx, ty);
         addFloatText(p.x, p.y - 34, "FLECHA PERFURANTE!", "#22d3ee");
         hitInArea(tx, ty, 85, 1.45, 0, 0.1);
       } else if (idx === 3) {
         playSfx("shoot");
-        state.effects.push({ type: "aoe", vfx: "movement_dodge-roll-whoosh", scale: 1.1, x: p.x, y: p.y + 6, flipX: p.flipX, radius: 45, life: 0.32, maxLife: 0.32 });
+        state.effects.push({ type: "fury_aura", x: p.x, y: p.y, radius: 38, color: "#38bdf8", life: 0.34, maxLife: 0.34 });
+        spawnPixelFx("poof", p.x, p.y);
         p.x -= Math.cos(angle) * 52; p.y -= Math.sin(angle) * 52;
         p.buffs.evasion = 4.0;
         addFloatText(p.x, p.y - 34, "SALTO EVASIVO!", "#38bdf8");
       } else {
         p.anim = "attack2"; playSfx("shoot");
         const rainMult = hasClassPassive("arc_falcon_gloves") ? 2.25 : 1.8;
-        state.effects.push({ type: "aoe", vfx: "arcane_arcane-rain", scale: 1.35, x: tx, y: ty, radius: 105, life: 0.52, maxLife: 0.52 });
+        state.effects.push({ type: "arrow_rain", x: tx, y: ty, radius: 105, life: 0.56, maxLife: 0.56 });
         addFloatText(tx, ty - 28, "CHUVA DE FLECHAS!", "#facc15");
         hitInArea(tx, ty, 105, rainMult, 0, 0.15);
       }
     } else {
       if (idx === 0) {
         p.anim = "attack2"; playSfx("shoot");
-        state.effects.push({ type: "slash", vfx: "projectiles_arcane-bolt-impact", scale: 1.0, x: p.x + Math.cos(angle) * 22, y: p.y + Math.sin(angle) * 22, life: 0.28, maxLife: 0.28 });
+        state.effects.push({ type: "staff_pulse", x: p.x + Math.cos(angle) * 20, y: p.y - 8 + Math.sin(angle) * 20, life: 0.22, maxLife: 0.22 });
         state.projectiles.push({ from: "player", isSkill: true, kind: "orb", skill: "magic", x: p.x, y: p.y - 8, vx: Math.cos(angle) * 400, vy: Math.sin(angle) * 400, angle, dmg: Math.round(dmg * 1.35), radius: 14, aoe: 45, life: 1.2 });
       } else if (idx === 1) {
         p.anim = "attack2"; playSfx("shoot");
         const hasHat = hasClassPassive("mag_archmage_hat");
         const blastRad = hasHat ? 135 : 115;
         state.effects.push({ type: "aoe", vfx: "explosions_arcane-burst", scale: hasHat ? 1.75 : 1.6, x: p.x, y: p.y, radius: blastRad, life: 0.42, maxLife: 0.42 });
+        spawnPixelFx("arcane-orb", p.x, p.y);
         addFloatText(p.x, p.y - 34, "ENERGY BLAST!", "#38bdf8");
         hitInArea(p.x, p.y, blastRad, hasHat ? 2.1 : 1.75, 0, 0);
       } else if (idx === 2) {
         p.anim = "attack2"; playSfx("shoot");
         const hasRing = hasClassPassive("mag_astral_ring");
         state.effects.push({ type: "aoe", vfx: "ice_frost-nova", scale: 1.35, x: p.x, y: p.y, radius: 110, life: 0.45, maxLife: 0.45 });
+        spawnPixelFx("frost-nova", p.x, p.y);
         addFloatText(p.x, p.y - 34, "PRISÃO GÉLIDA!", "#67e8f9");
         hitInArea(p.x, p.y, 110, 1.15, hasRing ? 2.4 : 1.6, 0, hasRing ? () => {
           p.mp = Math.min(p.maxMp, p.mp + 3);
@@ -5608,10 +5672,13 @@
         const healPct = (hasClassPassive("mag_void_robe") ? 0.32 : 0.22) * healMult;
         const heal = Math.round(p.maxHp * healPct);
         p.hp = Math.min(p.maxHp, p.hp + heal);
+        state.effects.push({ type: "heal_burst", x: p.x, y: p.y, life: 0.55, maxLife: 0.55, color: "#a855f7", secondary: "#f3e8ff" });
         state.effects.push({ type: "aoe", vfx: "arcane_mana-shield", scale: 1.1, x: p.x, y: p.y + 6, radius: 55, life: 0.5, maxLife: 0.5 });
         addFloatText(p.x, p.y - 34, `ESCUDO MANA +${heal} HP`, "#a855f7");
       } else {
         p.anim = "attack2"; playSfx("unique");
+        spawnPixelFx("fire-ring", tx, ty);
+        spawnPixelFx("ground-slam", tx, ty);
         const hasHat = hasClassPassive("mag_archmage_hat");
         const metRad = hasHat ? 140 : 120;
         state.effects.push({ type: "aoe", vfx: "fire_meteor-strike", scale: hasHat ? 1.75 : 1.6, x: tx, y: ty, radius: metRad, life: 0.55, maxLife: 0.55 });

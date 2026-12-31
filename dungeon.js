@@ -176,28 +176,28 @@
       { name: "Cajado do Abismo", col: 20, row: 24, atk: 26, def: 4, rarity: "unique" }
     ],
     armor: [
-      { name: "Peitoral de Couro", sheet: "equip", col: 6, row: 4, atk: 0, def: 3, rarity: "common" },
-      { name: "Cota de Malha", sheet: "equip", col: 4, row: 5, atk: 1, def: 6, rarity: "uncommon" },
-      { name: "Armadura Real", sheet: "equip", col: 10, row: 5, atk: 2, def: 10, rarity: "rare" },
-      { name: "Égide Sangrenta", sheet: "equip", col: 1, row: 7, atk: 5, def: 18, rarity: "unique" }
+      { name: "Peitoral de Couro", sheet: "equip", col: 6, row: 4, iconSrc: "assets/items_pack/item224.png", atk: 0, def: 3, rarity: "common" },
+      { name: "Cota de Malha", sheet: "equip", col: 4, row: 5, iconSrc: "assets/items_pack/item221.png", atk: 1, def: 6, rarity: "uncommon" },
+      { name: "Armadura Real", sheet: "equip", col: 10, row: 5, iconSrc: "assets/items_pack/item220.png", atk: 2, def: 10, rarity: "rare" },
+      { name: "Égide Sangrenta", sheet: "equip", col: 1, row: 7, iconSrc: "assets/items_pack/item234.png", atk: 5, def: 18, rarity: "unique" }
     ],
     helmet: [
-      { name: "Elmo de Ferro", sheet: "equip", col: 0, row: 0, atk: 0, def: 2, rarity: "common" },
-      { name: "Elmo de Aço", sheet: "equip", col: 3, row: 0, atk: 0, def: 4, rarity: "uncommon" },
-      { name: "Elmo do Cavaleiro", sheet: "equip", col: 7, row: 0, atk: 1, def: 7, rarity: "rare" },
-      { name: "Coroa Demoníaca", sheet: "equip", col: 8, row: 1, atk: 4, def: 13, rarity: "unique" }
+      { name: "Elmo de Ferro", sheet: "equip", col: 0, row: 0, iconSrc: "assets/items_pack/item296.png", atk: 0, def: 2, rarity: "common" },
+      { name: "Elmo de Aço", sheet: "equip", col: 3, row: 0, iconSrc: "assets/items_pack/item298.png", atk: 0, def: 4, rarity: "uncommon" },
+      { name: "Elmo do Cavaleiro", sheet: "equip", col: 7, row: 0, iconSrc: "assets/items_pack/item204.png", atk: 1, def: 7, rarity: "rare" },
+      { name: "Coroa Demoníaca", sheet: "equip", col: 8, row: 1, iconSrc: "assets/items_pack/item203.png", atk: 4, def: 13, rarity: "unique" }
     ],
     legs: [
-      { name: "Calças de Couro", col: 2, row: 7, atk: 0, def: 2, rarity: "common" },
-      { name: "Perneiras de Aço", col: 3, row: 7, atk: 0, def: 5, rarity: "uncommon" },
-      { name: "Grevas Reais", col: 4, row: 7, atk: 1, def: 8, rarity: "rare" },
-      { name: "Grevas do Abismo", col: 5, row: 7, atk: 3, def: 14, rarity: "unique" }
+      { name: "Calças de Couro", col: 2, row: 7, iconSrc: "assets/items_pack/item241.png", atk: 0, def: 2, rarity: "common" },
+      { name: "Perneiras de Aço", col: 3, row: 7, iconSrc: "assets/items_pack/item245.png", atk: 0, def: 5, rarity: "uncommon" },
+      { name: "Grevas Reais", col: 4, row: 7, iconSrc: "assets/items_pack/item249.png", atk: 1, def: 8, rarity: "rare" },
+      { name: "Grevas do Abismo", col: 5, row: 7, iconSrc: "assets/items_pack/item243.png", atk: 3, def: 14, rarity: "unique" }
     ],
     boots: [
-      { name: "Botas de Couro", sheet: "equip", col: 8, row: 2, atk: 0, def: 1, spd: 8, rarity: "common" },
-      { name: "Botas Reforçadas", sheet: "equip", col: 9, row: 2, atk: 0, def: 3, spd: 14, rarity: "uncommon" },
-      { name: "Botas Rúnicas", sheet: "equip", col: 11, row: 2, atk: 1, def: 5, spd: 22, rarity: "rare" },
-      { name: "Botas das Sombras", sheet: "equip", col: 2, row: 3, atk: 3, def: 9, spd: 34, rarity: "unique" }
+      { name: "Botas de Couro", sheet: "equip", col: 8, row: 2, iconSrc: "assets/items_pack/item261.png", atk: 0, def: 1, spd: 8, rarity: "common" },
+      { name: "Botas Reforçadas", sheet: "equip", col: 9, row: 2, iconSrc: "assets/items_pack/item267.png", atk: 0, def: 3, spd: 14, rarity: "uncommon" },
+      { name: "Botas Rúnicas", sheet: "equip", col: 11, row: 2, iconSrc: "assets/items_pack/item271.png", atk: 1, def: 5, spd: 22, rarity: "rare" },
+      { name: "Botas das Sombras", sheet: "equip", col: 2, row: 3, iconSrc: "assets/items_pack/item266.png", atk: 3, def: 9, spd: 34, rarity: "unique" }
     ],
     shield: [
       { name: "Escudo de Madeira", col: 16, row: 5, atk: 0, def: 2, rarity: "common" },
@@ -206,10 +206,10 @@
       { name: "Baluarte Único", col: 19, row: 5, atk: 4, def: 16, rarity: "unique" }
     ],
     gloves: [
-      { name: "Luvas de Couro", sheet: "gloves", col: 0, row: 0, atk: 1, def: 1, rarity: "common" },
-      { name: "Manoplas de Ferro", sheet: "gloves", col: 1, row: 0, atk: 2, def: 3, rarity: "uncommon" },
-      { name: "Luvas Rúnicas", sheet: "gloves", col: 2, row: 0, atk: 4, def: 5, rarity: "rare" },
-      { name: "Garras do Abismo", sheet: "gloves", col: 3, row: 0, atk: 8, def: 9, rarity: "unique" }
+      { name: "Luvas de Couro", sheet: "gloves", col: 0, row: 0, iconSrc: "assets/items_pack/item289.png", atk: 1, def: 1, rarity: "common" },
+      { name: "Manoplas de Ferro", sheet: "gloves", col: 1, row: 0, iconSrc: "assets/items_pack/item291.png", atk: 2, def: 3, rarity: "uncommon" },
+      { name: "Luvas Rúnicas", sheet: "gloves", col: 2, row: 0, iconSrc: "assets/items_pack/item292.png", atk: 4, def: 5, rarity: "rare" },
+      { name: "Garras do Abismo", sheet: "gloves", col: 3, row: 0, iconSrc: "assets/items_pack/item293.png", atk: 8, def: 9, rarity: "unique" }
     ],
     ring: [
       { name: "Anel de Bronze", sheet: "equip", col: 4, row: 3, atk: 1, def: 1, rarity: "common" },
@@ -383,10 +383,24 @@
     const element = pickMonsterElement(level, biomeId);
     const isArcherSkel = kind === "skeleton" && !isBoss && level >= 1.3 && Math.random() < 0.5;
 
+    const slimeVariants = [
+      { name: "Slime", sprite: "slime" },
+      { name: "Slime Magmático", sprite: "slime_fire" },
+      { name: "Slime Glacial", sprite: "slime_frost" }
+    ];
+    const slimePick = slimeVariants[Math.floor(Math.random() * slimeVariants.length)];
+    const orcVariants = [
+      { name: "Orc Guerreiro", sprite: "orc" },
+      { name: "Orc Berserker", sprite: "orc_berserker" },
+      { name: "Orc Senhor da Guerra", sprite: "orc_warlord" }
+    ];
+    const orcPick = orcVariants[Math.floor(Math.random() * orcVariants.length)];
+    const useVampire = !isBoss && Math.random() < 0.45;
+
     const defs = {
       slime: {
-        name: "Slime",
-        sprite: "slime",
+        name: slimePick.name,
+        sprite: slimePick.sprite,
         hp: 42,
         dmg: 8,
         speed: 68,
@@ -421,8 +435,8 @@
         inflictStatus: isArcherSkel
       },
       orc: {
-        name: "Orc Guerreiro",
-        sprite: "orc",
+        name: orcPick.name,
+        sprite: orcPick.sprite,
         hp: 86,
         dmg: 15,
         speed: 80,
@@ -438,8 +452,8 @@
         inflictStatus: false
       },
       blood_monster: {
-        name: "Blood Monster",
-        sprite: "blood_monster",
+        name: useVampire ? "Vampiro Sanguinário" : "Blood Monster",
+        sprite: useVampire ? "vampire" : "blood_monster",
         hp: 104,
         dmg: 18,
         speed: 96,

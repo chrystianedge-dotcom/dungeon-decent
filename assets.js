@@ -104,6 +104,61 @@
         death:   { src: "assets/orc/Orc_Death.png",    frames: 4, fps: 9,  w: 100, h: 100, row: 0, scaleAdj: 1.55, pivotRatio: 0.58 }
       }
     },
+    slime_fire: {
+      size: 64,
+      builtInWeapons: true,
+      anims: {
+        idle:   { src: "assets/craftpix/slime-mobs/PNG/Slime2/Without_shadow/Slime2_Idle_without_shadow.png",   frames: 6,  fps: 8,  w: 64, h: 64, row: 3, scaleAdj: 1.15, pivotRatio: 0.72 },
+        walk:   { src: "assets/craftpix/slime-mobs/PNG/Slime2/Without_shadow/Slime2_Walk_without_shadow.png",   frames: 8,  fps: 11, w: 64, h: 64, row: 3, scaleAdj: 1.15, pivotRatio: 0.72 },
+        attack: { src: "assets/craftpix/slime-mobs/PNG/Slime2/Without_shadow/Slime2_Attack_without_shadow.png", frames: 11, fps: 16, w: 64, h: 64, row: 3, scaleAdj: 1.15, pivotRatio: 0.72 },
+        hurt:   { src: "assets/craftpix/slime-mobs/PNG/Slime2/Without_shadow/Slime2_Hurt_without_shadow.png",   frames: 5,  fps: 14, w: 64, h: 64, row: 3, scaleAdj: 1.15, pivotRatio: 0.72 },
+        death:  { src: "assets/craftpix/slime-mobs/PNG/Slime2/Without_shadow/Slime2_Death_without_shadow.png",  frames: 10, fps: 11, w: 64, h: 64, row: 3, scaleAdj: 1.15, pivotRatio: 0.72 }
+      }
+    },
+    slime_frost: {
+      size: 64,
+      builtInWeapons: true,
+      anims: {
+        idle:   { src: "assets/craftpix/slime-mobs/PNG/Slime3/Without_shadow/Slime3_Idle_without_shadow.png",   frames: 6,  fps: 8,  w: 64, h: 64, row: 3, scaleAdj: 1.15, pivotRatio: 0.72 },
+        walk:   { src: "assets/craftpix/slime-mobs/PNG/Slime3/Without_shadow/Slime3_Walk_without_shadow.png",   frames: 8,  fps: 11, w: 64, h: 64, row: 3, scaleAdj: 1.15, pivotRatio: 0.72 },
+        attack: { src: "assets/craftpix/slime-mobs/PNG/Slime3/Without_shadow/Slime3_Attack_without_shadow.png", frames: 9,  fps: 15, w: 64, h: 64, row: 3, scaleAdj: 1.15, pivotRatio: 0.72 },
+        hurt:   { src: "assets/craftpix/slime-mobs/PNG/Slime3/Without_shadow/Slime3_Hurt_without_shadow.png",   frames: 5,  fps: 14, w: 64, h: 64, row: 3, scaleAdj: 1.15, pivotRatio: 0.72 },
+        death:  { src: "assets/craftpix/slime-mobs/PNG/Slime3/Without_shadow/Slime3_Death_without_shadow.png",  frames: 10, fps: 11, w: 64, h: 64, row: 3, scaleAdj: 1.15, pivotRatio: 0.72 }
+      }
+    },
+    orc_berserker: {
+      size: 64,
+      builtInWeapons: true,
+      anims: {
+        idle:   { src: "assets/craftpix/orcs-pack/PNG/Orc2/Without_shadow/orc2_idle_without_shadow.png",   frames: 4, fps: 8,  w: 64, h: 64, row: 3, scaleAdj: 1.10, pivotRatio: 0.72 },
+        walk:   { src: "assets/craftpix/orcs-pack/PNG/Orc2/Without_shadow/orc2_walk_without_shadow.png",   frames: 6, fps: 11, w: 64, h: 64, row: 3, scaleAdj: 1.10, pivotRatio: 0.72 },
+        attack: { src: "assets/craftpix/orcs-pack/PNG/Orc2/Without_shadow/orc2_attack_without_shadow.png", frames: 8, fps: 15, w: 64, h: 64, row: 3, scaleAdj: 1.10, pivotRatio: 0.72 },
+        hurt:   { src: "assets/craftpix/orcs-pack/PNG/Orc2/Without_shadow/orc2_hurt_without_shadow.png",   frames: 6, fps: 14, w: 64, h: 64, row: 3, scaleAdj: 1.10, pivotRatio: 0.72 },
+        death:  { src: "assets/craftpix/orcs-pack/PNG/Orc2/Without_shadow/orc2_death_without_shadow.png",  frames: 8, fps: 10, w: 64, h: 64, row: 3, scaleAdj: 1.10, pivotRatio: 0.72 }
+      }
+    },
+    orc_warlord: {
+      size: 64,
+      builtInWeapons: true,
+      anims: {
+        idle:   { src: "assets/craftpix/orcs-pack/PNG/Orc3/Without_shadow/orc3_idle_without_shadow.png",   frames: 4, fps: 8,  w: 64, h: 64, row: 3, scaleAdj: 1.16, pivotRatio: 0.72 },
+        walk:   { src: "assets/craftpix/orcs-pack/PNG/Orc3/Without_shadow/orc3_walk_without_shadow.png",   frames: 6, fps: 11, w: 64, h: 64, row: 3, scaleAdj: 1.16, pivotRatio: 0.72 },
+        attack: { src: "assets/craftpix/orcs-pack/PNG/Orc3/Without_shadow/orc3_attack_without_shadow.png", frames: 8, fps: 15, w: 64, h: 64, row: 3, scaleAdj: 1.16, pivotRatio: 0.72 },
+        hurt:   { src: "assets/craftpix/orcs-pack/PNG/Orc3/Without_shadow/orc3_hurt_without_shadow.png",   frames: 6, fps: 14, w: 64, h: 64, row: 3, scaleAdj: 1.16, pivotRatio: 0.72 },
+        death:  { src: "assets/craftpix/orcs-pack/PNG/Orc3/Without_shadow/orc3_death_without_shadow.png",  frames: 8, fps: 10, w: 64, h: 64, row: 3, scaleAdj: 1.16, pivotRatio: 0.72 }
+      }
+    },
+    vampire: {
+      size: 64,
+      builtInWeapons: true,
+      anims: {
+        idle:   { src: "assets/craftpix/vampire/PNG/Vampires1/Without_shadow/Vampires1_Idle_without_shadow.png",   frames: 4,  fps: 8,  w: 64, h: 64, row: 3, scaleAdj: 1.12, pivotRatio: 0.72 },
+        walk:   { src: "assets/craftpix/vampire/PNG/Vampires1/Without_shadow/Vampires1_Walk_without_shadow.png",   frames: 6,  fps: 11, w: 64, h: 64, row: 3, scaleAdj: 1.12, pivotRatio: 0.72 },
+        attack: { src: "assets/craftpix/vampire/PNG/Vampires1/Without_shadow/Vampires1_Attack_without_shadow.png", frames: 12, fps: 18, w: 64, h: 64, row: 3, scaleAdj: 1.12, pivotRatio: 0.72 },
+        hurt:   { src: "assets/craftpix/vampire/PNG/Vampires1/Without_shadow/Vampires1_Hurt_without_shadow.png",   frames: 4,  fps: 14, w: 64, h: 64, row: 3, scaleAdj: 1.12, pivotRatio: 0.72 },
+        death:  { src: "assets/craftpix/vampire/PNG/Vampires1/Without_shadow/Vampires1_Death_without_shadow.png",  frames: 11, fps: 11, w: 64, h: 64, row: 3, scaleAdj: 1.12, pivotRatio: 0.72 }
+      }
+    },
     skeleton: makePixelCrawlerUnit(`${PC}Mobs/Skeleton Crew/Skeleton - Rogue`, 64, 64, 6, 1.18, 2),
     skeleton_mage: makePixelCrawlerUnit(`${PC}Mobs/Skeleton Crew/Skeleton - Mage`, 64, 64, 6, 1.18, 2),
 
