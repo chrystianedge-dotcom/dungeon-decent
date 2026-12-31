@@ -5,6 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Dungeon Decent — Pixel Roguelite & Idle RPG</title>
   <style>
+    :root {
+      --ui-bg: rgba(15, 11, 16, 0.90);
+      --ui-panel: rgba(24, 20, 28, 0.92);
+      --ui-border: rgba(110, 85, 57, 0.85);
+      --ui-gold: #fde047;
+      --ui-text: #f3ead8;
+      --ui-muted: #cbd5e1;
+      --rar-common: #94a3b8;
+      --rar-uncommon: #4ade80;
+      --rar-rare: #60a5fa;
+      --rar-epic: #c084fc;
+      --rar-unique: #f59e0b;
+      --font-ui: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
     * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
     html, body {
       margin: 0;
@@ -13,8 +27,8 @@
       height: 100vh;
       height: 100dvh;
       background: #09070a;
-      color: #f3ead8;
-      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      color: var(--ui-text);
+      font-family: var(--font-ui);
       display: flex;
       justify-content: center;
       align-items: center;
@@ -227,7 +241,10 @@
     .mini-dur-bar { height: 100%; }
 
     body.tactical-hud-off .tactical-card,
-    body.tactical-hud-off .hud-tactical-top {
+    body.tactical-hud-off .hud-tactical-top,
+    body.tactical-side-off #hudElemCard,
+    body.tactical-side-off #hudArmorMiniCard,
+    body.tactical-side-off #hudIdleMiniCard {
       display: none !important;
     }
 
@@ -1393,16 +1410,16 @@
   </div>
 
   <script src="config.js"></script>
-  <script src="renderer-fx.js"></script>
+  <script src="renderer-fx.js?v=20261231e"></script>
   <script src="assets.js"></script>
-  <script src="tiles.js"></script>
+  <script src="tiles.js?v=20261231e"></script>
   <script src="gems.js"></script>
   <script src="crafting.js"></script>
   <script src="dungeon.js"></script>
-  <script src="music.js?v=20261231d"></script>
+  <script src="music.js?v=20261231e"></script>
   <script type="module" src="pixelfx-bridge.js"></script>
   <script src="procedural-art.js"></script>
-  <script src="game.js?v=20261231d"></script>
+  <script src="game.js?v=20261231e"></script>
   <script>
     (function () {
       const titleScreen = document.getElementById("titleScreen");
@@ -1680,17 +1697,20 @@
       const btnTacticalHudEl = document.getElementById("btnTacticalHud");
       if (btnTacticalHudEl) {
         document.body.classList.remove("tactical-hud-off");
-        try { localStorage.removeItem("rucoy_descent_tac_off"); } catch (_) {}
+        let sideOn = false;
+        try { sideOn = localStorage.getItem("rucoy_descent_side_on") === "1"; } catch (_) {}
+        document.body.classList.toggle("tactical-side-off", !sideOn);
         const syncTacBtn = () => {
-          const on = !document.body.classList.contains("tactical-hud-off");
-          btnTacticalHudEl.textContent = on ? "Painéis Táticos HUD: ON" : "Painéis Táticos HUD: OFF";
+          const on = !document.body.classList.contains("tactical-side-off");
+          btnTacticalHudEl.textContent = on ? "Painéis Laterais HUD: ON" : "Painéis Laterais HUD: OFF";
           btnTacticalHudEl.className = on ? "active" : "";
           if (window.game && window.game.markViewportDirty) window.game.markViewportDirty();
         };
         syncTacBtn();
         btnTacticalHudEl.onclick = () => {
-          const nextOff = !document.body.classList.contains("tactical-hud-off");
-          document.body.classList.toggle("tactical-hud-off", nextOff);
+          const nextOff = !document.body.classList.contains("tactical-side-off");
+          document.body.classList.toggle("tactical-side-off", nextOff);
+          try { localStorage.setItem("rucoy_descent_side_on", nextOff ? "0" : "1"); } catch (_) {}
           syncTacBtn();
         };
       }

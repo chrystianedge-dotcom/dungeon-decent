@@ -2479,14 +2479,16 @@
       drawCraftpixProp(ctx, "forestObjects", 2, w - 62, 148, 26);
       drawCraftpixProp(ctx, "bushes", 3, w - 82, 152, 24);
     } else if (kind === "stylist") {
+      drawSideBench(42, 104, 82, 22);
+      drawSideBench(w - 124, 104, 82, 22);
       if (cpInteriorImgs.mannequin.complete && cpInteriorImgs.mannequin.naturalWidth > 0) {
-        ctx.drawImage(cpInteriorImgs.mannequin, 0, 0, 48, 48, 54, 72, 44, 44);
-        ctx.drawImage(cpInteriorImgs.mannequin, 0, 0, 48, 48, w - 98, 72, 44, 44);
+        ctx.drawImage(cpInteriorImgs.mannequin, 0, 0, 48, 48, 54, 68, 44, 44);
+        ctx.drawImage(cpInteriorImgs.mannequin, 0, 0, 48, 48, w - 98, 68, 44, 44);
       }
-      drawCraftpixProp(ctx, "bushes", 5, 58, 152, 28);
-      drawCraftpixProp(ctx, "bushes", 6, w - 58, 152, 28);
-      drawCraftpixProp(ctx, "crystals", 3, 96, 152, 26);
-      drawCraftpixProp(ctx, "crystals", 0, w - 96, 152, 26);
+      drawCraftpixProp(ctx, "bushes", 5, 62, 148, 26);
+      drawCraftpixProp(ctx, "bushes", 6, w - 62, 148, 26);
+      drawCraftpixProp(ctx, "crystals", 3, 98, 148, 24);
+      drawCraftpixProp(ctx, "crystals", 0, w - 98, 148, 24);
     } else {
       // Merchant: Left = weapon/shield racks & mannequins; Right = crates, sacks & gold piles
       drawSideBench(40, 104, 86, 24);
