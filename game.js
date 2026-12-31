@@ -4401,7 +4401,7 @@
         const curRoom = (state.area === "dungeon" && state.dungeon) ? state.dungeon.rooms.get(state.dungeon.currentKey) : null;
         const unopenedChest = curRoom && curRoom.chest && !curRoom.chest.opened ? curRoom.chest : null;
         window.PixelFX.setSceneState({
-          enabled: !window.RenderFX || window.RenderFX.enabled !== false,
+          enabled: (!window.RenderFX || window.RenderFX.enabled !== false) && !state.townInterior,
           area: state.area,
           townRoom: state.townRoom,
           simTime,
@@ -4707,21 +4707,21 @@
     if (state.townInterior) {
       window.TileMap.drawTownInterior(ctx, state.townInterior, w, h, simTime);
       const roomTitle = state.townInterior === "forge" ? "INTERIOR DA FORJA" : state.townInterior === "alchemist" ? "LOJA DO ALQUIMISTA" : state.townInterior === "stylist" ? "ALFAIATE / ESTILISTA" : "LOJA DO MERCADOR";
-      drawCrispMapLabel(roomTitle, w / 2, 34, "#fef08a", "bold 14px 'Segoe UI', Tahoma, monospace");
+      drawCrispMapLabel(roomTitle, w / 2, 32, "#fef08a", "bold 14px 'Segoe UI', Tahoma, monospace");
       drawCrispMapLabel("SAÍDA ↓", w / 2, h - 18, "#fde68a", "bold 12px 'Segoe UI', Tahoma, monospace");
       const interiorNpc = state.townInterior === "forge"
-        ? { sprite: "npc5", scale: 1.35, x: Math.round(w / 2 - 42), y: 132, name: "Ferreiro [R]" }
+        ? { sprite: "npc5", scale: 1.35, x: Math.round(w / 2 - 42), y: 136, name: "Ferreiro [R]" }
         : state.townInterior === "alchemist"
-          ? { sprite: "npc2", scale: 1.35, x: Math.round(w / 2), y: 112, name: "Alquimista [B]", stall: ["Alquimista [B]", "#7c3aed"] }
+          ? { sprite: "npc2", scale: 1.35, x: Math.round(w / 2), y: 110, name: "Alquimista [B]", stall: ["Alquimista [B]", "#7c3aed"] }
           : state.townInterior === "stylist"
-            ? { sprite: "npc7", scale: 1.35, x: Math.round(w / 2), y: 112, name: "Alfaiate [K]", stall: ["Alfaiate [K]", "#ec4899"] }
-            : { sprite: "npc3", scale: 1.35, x: Math.round(w / 2), y: 112, name: "Mercador [V]", stall: ["Mercador [V]", "#1d4ed8"] };
+            ? { sprite: "npc7", scale: 1.35, x: Math.round(w / 2), y: 110, name: "Alfaiate [K]", stall: ["Alfaiate [K]", "#ec4899"] }
+            : { sprite: "npc3", scale: 1.35, x: Math.round(w / 2), y: 110, name: "Mercador [V]", stall: ["Mercador [V]", "#1d4ed8"] };
       if (interiorNpc.stall && window.TileMap.drawStall) {
-        window.TileMap.drawStall(ctx, Math.round(w / 2), 96, interiorNpc.stall[0], interiorNpc.stall[1]);
+        window.TileMap.drawStall(ctx, Math.round(w / 2), 92, interiorNpc.stall[0], interiorNpc.stall[1]);
       }
       if (window.RenderFX) window.RenderFX.drawSoftShadow(ctx, interiorNpc.x, interiorNpc.y + 10, 13, 4.5, 0.40, 3, 2);
       window.GameAssets.drawSprite(ctx, interiorNpc.sprite, "idle", simTime, interiorNpc.x, interiorNpc.y, interiorNpc.scale, interiorNpc.x > state.player.x, null);
-      if (!interiorNpc.stall) {
+      if (!interiorNpc.stall && state.townInterior !== "forge") {
         drawCrispMapLabel(interiorNpc.name, interiorNpc.x, interiorNpc.y + 24, "#fde68a", "bold 12px 'Segoe UI', Tahoma, monospace");
       }
       return;

@@ -2415,56 +2415,96 @@
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(cache[key], 0, 0);
 
+    const drawSideBench = (bx, by, bw, bh) => {
+      ctx.fillStyle = "#3f2615";
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = "#6b4226";
+      ctx.fillRect(bx + 2, by + 2, bw - 4, bh - 6);
+      ctx.fillStyle = "#925e36";
+      ctx.fillRect(bx + 2, by + 2, bw - 4, 2);
+    };
+
     if (kind === "forge") {
-      // CraftPix Glassblowers Animated Forge + Anvil (labelless to avoid overlap) + wall-tucked tools/ore
+      // Warm forge glow + animated furnace + anvil + grouped side tool/ore workbenches
+      const fg = ctx.createRadialGradient(w / 2, 68, 6, w / 2, 68, 72);
+      fg.addColorStop(0, "rgba(251, 146, 60, 0.26)");
+      fg.addColorStop(1, "rgba(251, 146, 60, 0)");
+      ctx.fillStyle = fg;
+      ctx.beginPath(); ctx.arc(w / 2, 68, 72, 0, Math.PI * 2); ctx.fill();
+
       if (cpInteriorImgs.forgeAnim.complete && cpInteriorImgs.forgeAnim.naturalWidth > 0) {
         drawV2Frame(ctx, cpInteriorImgs.forgeAnim, Math.floor(timeSec * 6), Math.round(w / 2 - 36), 34, 72, 72);
       } else {
         drawCampfire(ctx, w / 2, 74, timeSec);
       }
-      drawTinySwordsFire(ctx, 88, 76, timeSec, 0);
-      drawTinySwordsFire(ctx, w - 88, 76, timeSec + 0.8, 1);
-      drawAnvil(ctx, Math.round(w / 2), 138, false);
-      drawTinySwordsProp(ctx, "Tool_01", 62, 124, 26);
-      drawTinySwordsProp(ctx, "Tool_02", w - 62, 124, 26);
-      drawTinySwordsProp(ctx, "Tool_03", 62, 162, 24);
-      drawTinySwordsProp(ctx, "Tool_04", w - 62, 162, 24);
-      drawTinySwordsProp(ctx, "Gold Stone 2", 62, 206, 32);
-      drawTinySwordsProp(ctx, "Gold Stone 4", w - 62, 206, 32);
-      drawCraftpixProp(ctx, "crystals", 6, 58, 258, 32);
-      drawCraftpixProp(ctx, "rocks", 3, w - 58, 258, 30);
+      drawTinySwordsFire(ctx, 96, 72, timeSec, 0);
+      drawTinySwordsFire(ctx, w - 96, 72, timeSec + 0.8, 1);
+      drawAnvil(ctx, Math.round(w / 2 + 12), 140, false);
+
+      // Left & right workbenches with grouped tools & ores
+      drawSideBench(42, 100, 74, 28);
+      drawSideBench(w - 116, 100, 74, 28);
+      drawTinySwordsProp(ctx, "Tool_01", 60, 106, 24);
+      drawTinySwordsProp(ctx, "Tool_03", 92, 106, 24);
+      drawTinySwordsProp(ctx, "Tool_02", w - 92, 106, 24);
+      drawTinySwordsProp(ctx, "Tool_04", w - 60, 106, 24);
+      drawTinySwordsProp(ctx, "Gold Stone 2", 60, 146, 30);
+      drawTinySwordsProp(ctx, "Gold Stone 4", w - 60, 146, 30);
+      drawCrate(ctx, 96, 148);
+      drawCrate(ctx, w - 96, 148);
     } else if (kind === "alchemist") {
+      // Center-back: cauldron with soft arcane glow behind counter
+      const ag = ctx.createRadialGradient(w / 2, 66, 4, w / 2, 66, 52);
+      ag.addColorStop(0, "rgba(168, 85, 247, 0.28)");
+      ag.addColorStop(1, "rgba(168, 85, 247, 0)");
+      ctx.fillStyle = ag;
+      ctx.beginPath(); ctx.arc(w / 2, 66, 52, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#1f2937";
+      ctx.fillRect(Math.round(w / 2 - 14), 58, 28, 18);
+      ctx.fillStyle = "#374151";
+      ctx.fillRect(Math.round(w / 2 - 16), 56, 32, 4);
+      ctx.fillStyle = Math.floor(timeSec * 4) % 2 === 0 ? "#a855f7" : "#34d399";
+      ctx.fillRect(Math.round(w / 2 - 10), 57, 20, 3);
+
+      // Left zone: potion/flask shelves
+      drawSideBench(40, 98, 86, 24);
       if (cpInteriorImgs.flasks.complete && cpInteriorImgs.flasks.naturalWidth > 0) {
         const fIdx = Math.floor(timeSec * 5) % 4;
-        ctx.drawImage(cpInteriorImgs.flasks, fIdx * 36, 0, 36, 48, 52, 66, 36, 48);
-        ctx.drawImage(cpInteriorImgs.flasks, ((fIdx + 2) % 4) * 36, 48, 36, 48, w - 88, 66, 36, 48);
+        ctx.drawImage(cpInteriorImgs.flasks, fIdx * 36, 0, 36, 48, 46, 62, 34, 44);
+        ctx.drawImage(cpInteriorImgs.flasks, ((fIdx + 2) % 4) * 36, 48, 36, 48, 84, 62, 34, 44);
       }
-      drawCraftpixProp(ctx, "crystals", 0, 56, 174, 34);
-      drawCraftpixProp(ctx, "crystals", 3, w - 56, 174, 34);
-      drawCraftpixProp(ctx, "forestObjects", 0, 60, 250, 28);
-      drawCraftpixProp(ctx, "forestObjects", 2, w - 60, 250, 28);
-      drawCraftpixProp(ctx, "bushes", 3, 102, 252, 28);
-      drawCraftpixProp(ctx, "bushes", 5, w - 102, 252, 28);
+      // Right zone: grouped herbs, mushrooms & crystals
+      drawSideBench(w - 126, 98, 86, 24);
+      drawCraftpixProp(ctx, "crystals", 0, w - 102, 106, 28);
+      drawCraftpixProp(ctx, "crystals", 3, w - 64, 106, 28);
+      drawCraftpixProp(ctx, "forestObjects", 0, w - 102, 148, 26);
+      drawCraftpixProp(ctx, "forestObjects", 2, w - 62, 148, 26);
+      drawCraftpixProp(ctx, "bushes", 3, w - 82, 152, 24);
     } else if (kind === "stylist") {
       if (cpInteriorImgs.mannequin.complete && cpInteriorImgs.mannequin.naturalWidth > 0) {
         ctx.drawImage(cpInteriorImgs.mannequin, 0, 0, 48, 48, 54, 72, 44, 44);
         ctx.drawImage(cpInteriorImgs.mannequin, 0, 0, 48, 48, w - 98, 72, 44, 44);
       }
-      drawCraftpixProp(ctx, "bushes", 5, 58, 188, 30);
-      drawCraftpixProp(ctx, "bushes", 6, w - 58, 188, 30);
-      drawCraftpixProp(ctx, "crystals", 3, 62, 252, 30);
-      drawCraftpixProp(ctx, "crystals", 0, w - 62, 252, 30);
+      drawCraftpixProp(ctx, "bushes", 5, 58, 152, 28);
+      drawCraftpixProp(ctx, "bushes", 6, w - 58, 152, 28);
+      drawCraftpixProp(ctx, "crystals", 3, 96, 152, 26);
+      drawCraftpixProp(ctx, "crystals", 0, w - 96, 152, 26);
     } else {
+      // Merchant: Left = weapon/shield racks & mannequins; Right = crates, sacks & gold piles
+      drawSideBench(40, 104, 86, 24);
       if (cpInteriorImgs.mannequin.complete && cpInteriorImgs.mannequin.naturalWidth > 0) {
-        ctx.drawImage(cpInteriorImgs.mannequin, 0, 0, 48, 48, 54, 72, 44, 44);
-        ctx.drawImage(cpInteriorImgs.mannequin, 0, 0, 48, 48, w - 98, 72, 44, 44);
+        ctx.drawImage(cpInteriorImgs.mannequin, 0, 0, 48, 48, 46, 66, 42, 42);
+        ctx.drawImage(cpInteriorImgs.mannequin, 0, 0, 48, 48, 86, 66, 42, 42);
       }
-      drawCrate(ctx, 56, 162);
-      drawCrate(ctx, 56, 196);
-      drawCrate(ctx, w - 56, 162);
-      drawTinySwordsProp(ctx, "Wood Resource", w - 58, 200, 28);
-      drawTinySwordsProp(ctx, "Gold_Resource", w - 62, 250, 32);
-      drawTinySwordsProp(ctx, "Gold Stone 1", 62, 250, 32);
+      drawTinySwordsProp(ctx, "Tool_01", 58, 146, 24);
+      drawTinySwordsProp(ctx, "Tool_02", 92, 146, 24);
+
+      drawSideBench(w - 126, 104, 86, 24);
+      drawCrate(ctx, w - 56, 108);
+      drawCrate(ctx, w - 56, 144);
+      drawTinySwordsProp(ctx, "Gold_Resource", w - 94, 110, 28);
+      drawTinySwordsProp(ctx, "Gold Stone 1", w - 94, 146, 28);
+      drawTinySwordsProp(ctx, "Wood Resource", w - 58, 76, 26);
     }
 
     drawTorch(ctx, 56, 34, timeSec);
