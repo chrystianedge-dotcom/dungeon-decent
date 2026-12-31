@@ -1813,14 +1813,18 @@
   }
 
   const TOWN_SOLIDS = [
-    // Plaza towers & expanded pond (196x128)
+    // Plaza towers
     { x: 622, y: 310, w: 44, h: 48 },
     { x: 774, y: 310, w: 44, h: 48 },
-    { x: 812, y: 556, w: 202, h: 132 },
+    // North-to-South Town River (open at the 3 bridge crossings: y=190..252, y=462..556, y=742..822)
+    { x: 866, y: 0, w: 84, h: 190 },
+    { x: 866, y: 252, w: 84, h: 210 },
+    { x: 866, y: 556, w: 84, h: 186 },
+    { x: 866, y: 822, w: 84, h: 200 },
     // Training buildings (Archery & Barracks)
     { x: 136, y: 332, w: 78, h: 64 },
     { x: 266, y: 332, w: 78, h: 64 },
-    // Market houses
+    // Market houses (Alchemist & Merchant)
     { x: 568, y: 54, w: 74, h: 64 },
     { x: 798, y: 54, w: 74, h: 64 },
     // Forge barracks
@@ -3149,13 +3153,14 @@
         cleansePlayerDebuffs();
       }
       if (state.townInterior) {
-        state.townRoom = state.townInterior;
+        state.townRoom = state.townInterior === "forge" ? "forge" : "market";
         if ((state.doorCooldown || 0) <= 0 && Math.abs(p.x - 240) < 34 && p.y >= 278) {
           const was = state.townInterior;
           state.townInterior = null;
           state.doorCooldown = 1.0;
           if (was === "forge") { p.x = 1200; p.y = 448; }
-          else { p.x = 720; p.y = 178; }
+          else if (was === "alchemist") { p.x = 605; p.y = 178; }
+          else { p.x = 835; p.y = 178; }
           updateCamera(0, true);
         }
         return;
@@ -3270,7 +3275,7 @@
         p.hp = Math.min(p.maxHp, p.hp + 28 * dt);
       }
 
-      // Forge & Market interior doors (enter by walking into doorway when manual)
+      // Forge, Alchemist & Merchant separate interior doors
       if (!state.idleMode && (state.doorCooldown || 0) <= 0) {
         if (Math.hypot(p.x - 1200, p.y - 420) < 26) {
           state.townInterior = "forge";
@@ -3279,8 +3284,15 @@
           updateCamera(0, true);
           return;
         }
-        if (Math.hypot(p.x - 605, p.y - 134) < 26 || Math.hypot(p.x - 835, p.y - 134) < 26) {
-          state.townInterior = "market";
+        if (Math.hypot(p.x - 605, p.y - 134) < 26) {
+          state.townInterior = "alchemist";
+          state.doorCooldown = 1.0;
+          p.x = 240; p.y = 250;
+          updateCamera(0, true);
+          return;
+        }
+        if (Math.hypot(p.x - 835, p.y - 134) < 26) {
+          state.townInterior = "merchant";
           state.doorCooldown = 1.0;
           p.x = 240; p.y = 250;
           updateCamera(0, true);
@@ -4563,19 +4575,17 @@
   function renderTown(w, h) {
     if (state.townInterior) {
       window.TileMap.drawTownInterior(ctx, state.townInterior, w, h, simTime);
-      drawCrispMapLabel(state.townInterior === "forge" ? "INTERIOR DA FORJA" : "SALÃO DO MERCADO", w / 2, 34, "#fef08a", "bold 14px 'Segoe UI', Tahoma, monospace");
+      const roomTitle = state.townInterior === "forge" ? "INTERIOR DA FORJA" : state.townInterior === "alchemist" ? "LOJA DO ALQUIMISTA" : "LOJA DO MERCADOR";
+      drawCrispMapLabel(roomTitle, w / 2, 34, "#fef08a", "bold 14px 'Segoe UI', Tahoma, monospace");
       drawCrispMapLabel("SAÍDA ↓", w / 2, h - 18, "#fde68a", "bold 12px 'Segoe UI', Tahoma, monospace");
-      const interiorNpcs = state.townInterior === "forge"
-        ? [{ sprite: "npc5", scale: 1.35, x: w / 2, y: 92, name: "Ferreiro [R]" }]
-        : [
-            { sprite: "npc2", scale: 1.35, x: 130, y: 144, name: "Alquimista [B]" },
-            { sprite: "npc3", scale: 1.35, x: w - 130, y: 144, name: "Mercador [V]" }
-          ];
-      for (const npc of interiorNpcs) {
-        if (window.RenderFX) window.RenderFX.drawSoftShadow(ctx, npc.x, npc.y + 10, 13, 4.5, 0.40, 3, 2);
-        window.GameAssets.drawSprite(ctx, npc.sprite, "idle", simTime, npc.x, npc.y, npc.scale, npc.x > state.player.x, null);
-        drawCrispMapLabel(npc.name, npc.x, npc.y + 22, "#fde68a", "bold 12px 'Segoe UI', Tahoma, monospace");
-      }
+      const interiorNpc = state.townInterior === "forge"
+        ? { sprite: "npc5", scale: 1.35, x: w / 2, y: 98, name: "Ferreiro [R]" }
+        : state.townInterior === "alchemist"
+          ? { sprite: "npc2", scale: 1.35, x: w / 2, y: 142, name: "Alquimista [B]" }
+          : { sprite: "npc3", scale: 1.35, x: w / 2, y: 142, name: "Mercador [V]" };
+      if (window.RenderFX) window.RenderFX.drawSoftShadow(ctx, interiorNpc.x, interiorNpc.y + 10, 13, 4.5, 0.40, 3, 2);
+      window.GameAssets.drawSprite(ctx, interiorNpc.sprite, "idle", simTime, interiorNpc.x, interiorNpc.y, interiorNpc.scale, interiorNpc.x > state.player.x, null);
+      drawCrispMapLabel(interiorNpc.name, interiorNpc.x, interiorNpc.y + 22, "#fde68a", "bold 12px 'Segoe UI', Tahoma, monospace");
       return;
     }
 
@@ -4586,10 +4596,15 @@
     // 1. Baked Continuous Town Floor (1440x1020)
     ctx.drawImage(getTownFloorCanvas("world", w, h), 0, 0);
 
-    // ===== ZONE 1: CENTRAL PLAZA =====
-    window.TileMap.drawTinySwordsPond(ctx, 816, 560, 196, 128, simTime, true);
-    window.TileMap.drawReeds(ctx, 1004, 682, true);
-    window.TileMap.drawReeds(ctx, 824, 682, false);
+    // ===== ZONE 1: CENTRAL PLAZA + MEDIEVAL RIVER & BRIDGES =====
+    window.TileMap.drawTownRiver(ctx, 866, 0, 84, h, simTime);
+    window.TileMap.drawWoodBridge(ctx, 856, 192, 104, 58, true, false, simTime);
+    window.TileMap.drawWoodBridge(ctx, 856, 474, 104, 78, true, false, simTime);
+    window.TileMap.drawWoodBridge(ctx, 856, 752, 104, 64, true, false, simTime);
+    window.TileMap.drawReeds(ctx, 856, 390, false);
+    window.TileMap.drawReeds(ctx, 956, 630, true);
+    window.TileMap.drawFence(ctx, 476, 676, 4);
+    window.TileMap.drawFence(ctx, 690, 710, 3);
 
     pArt.drawStoneLowWall(ctx, 476, 336, 6, true, true);
     pArt.drawStoneLowWall(ctx, 774, 336, 6, true, true);
@@ -4711,22 +4726,14 @@
     pArt.drawIronLampPost(ctx, 674, 288, simTime, lampGlowStrength);
     pArt.drawIronLampPost(ctx, 766, 288, simTime, lampGlowStrength);
     drawCrispMapLabel("MERCADO DA CIDADE", 720, 48, "#fef08a", "bold 14.5px 'Segoe UI', Tahoma, monospace");
-    window.TileMap.drawStall(ctx, 605, 142, "Poções (B)", "#b91c1c");
-    window.GameAssets.drawItemIcon(ctx, 0, 25, 594, 132, 22);
-    window.TileMap.drawStall(ctx, 835, 142, "Vender Itens (V)", "#1d4ed8");
-    window.GameAssets.drawItemIcon(ctx, 3, 0, 824, 132, 22);
-    drawCrispMapLabel("ENTRAR ↑", 605, 108, "#bbf7d0", "bold 11px 'Segoe UI', Tahoma, monospace");
-    drawCrispMapLabel("ENTRAR ↑", 835, 108, "#bbf7d0", "bold 11px 'Segoe UI', Tahoma, monospace");
+    drawCrispMapLabel("ALQUIMISTA · ENTRAR ↑", 605, 136, "#bbf7d0", "bold 11px 'Segoe UI', Tahoma, monospace");
+    drawCrispMapLabel("MERCADOR · ENTRAR ↑", 835, 136, "#bbf7d0", "bold 11px 'Segoe UI', Tahoma, monospace");
 
     // ===== ZONE 4: EAST FORGE =====
     window.TileMap.drawTinySwordsBuilding(ctx, "Barracks", 1200, 412, 86, "black");
     window.TileMap.drawTinySwordsBuilding(ctx, "Tower", 1320, 416, 46, "black");
     window.TileMap.drawTinySwordsProp(ctx, "Gold Stone 2", 1272, 438, 34);
     window.TileMap.drawTinySwordsProp(ctx, "Gold Stone 4", 1110, 438, 32);
-    window.TileMap.drawTinySwordsProp(ctx, "Tool_01", 1162, 518, 24);
-    window.TileMap.drawTinySwordsProp(ctx, "Tool_02", 1236, 516, 24);
-    window.TileMap.drawTinySwordsProp(ctx, "Tool_03", 1172, 542, 22);
-    window.TileMap.drawTinySwordsProp(ctx, "Tool_04", 1226, 542, 22);
     window.TileMap.drawTinySwordsStump(ctx, 1056, 434, 0);
     window.TileMap.drawTinySwordsTreeCluster(ctx, 1028, 404, 2, simTime);
     window.TileMap.drawTinySwordsTreeCluster(ctx, 1372, 404, 0, simTime);
@@ -4737,12 +4744,9 @@
     window.TileMap.drawTinySwordsBushCluster(ctx, 1342, 636, 2, simTime);
     window.TileMap.drawTinySwordsRock(ctx, 1306, 514, 0);
     window.TileMap.drawTinySwordsRock(ctx, 1062, 618, 2);
-    const nearForge = Math.hypot(state.player.x - 1200, state.player.y - 500) < 92;
     window.TileMap.drawCampfire(ctx, 1122, 518, simTime);
     window.TileMap.drawTinySwordsFire(ctx, 1122, 514, simTime, 0);
-    window.TileMap.drawTinySwordsFire(ctx, 1152, 486, simTime + 0.5, 2);
-    window.TileMap.drawAnvil(ctx, 1200, 515, nearForge);
-    drawCrispMapLabel("ENTRAR ↑", 1200, 412, "#bbf7d0", "bold 11px 'Segoe UI', Tahoma, monospace");
+    drawCrispMapLabel("FORJA · ENTRAR ↑", 1200, 424, "#bbf7d0", "bold 11px 'Segoe UI', Tahoma, monospace");
     drawCrispMapLabel("FORJA DO FERREIRO", 1200, 344, "#fef08a", "bold 14.5px 'Segoe UI', Tahoma, monospace");
 
     // ===== OUTER VILLAGE QUARTERS, COTTAGES & SHEPHERD PASTURE =====
@@ -4803,10 +4807,11 @@
       }
     }
 
-    // Draw all Town NPCs in world space + speech bubble for nearest
+    // Draw outdoor Town NPCs (Alchemist, Merchant and Blacksmith stay inside their shops!)
     let nearestNpc = null;
     let nearestDist = 78;
     for (const npc of state.npcs) {
+      if (npc.id === "n_potion" || npc.id === "n_sell" || npc.id === "n_smith") continue;
       if (window.RenderFX) {
         window.RenderFX.drawSoftShadow(ctx, npc.x, npc.y + 10, 13, 4.5, 0.40, 3, 2);
       }
@@ -5016,6 +5021,13 @@
 
     // 1. Baked Continuous Floor + Walls + Corridors
     ctx.drawImage(getDungeonFloorCanvas(d), 0, 0);
+
+    // 1b. Wooden/Stone Bridges connecting rooms in water/chasm biomes
+    if ((bId === "flooded" || bId === "swamp" || bId === "ruins") && Array.isArray(d.corridors) && window.TileMap.drawWoodBridge) {
+      for (const c of d.corridors) {
+        window.TileMap.drawWoodBridge(ctx, c.x, c.y, c.w, c.h, c.dir === "h", bId === "flooded" || bId === "swamp", simTime);
+      }
+    }
 
     // 2. Visible Rooms Decor, Props, Torches, Traps, Stairs, Chests & Drops
     for (const room of d.rooms.values()) {

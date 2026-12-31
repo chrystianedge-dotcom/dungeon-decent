@@ -2161,20 +2161,18 @@
         const npcBtn = document.getElementById("npcActionBtn");
         let nearAction = null;
         if (st.area === "town" && !st.modal && !openDrawerId) {
-          const npcs = Array.isArray(st.npcs) ? st.npcs : [];
-          const potNpc = npcs.find((n) => n.id === "n_potion") || { x: 605, y: 190 };
-          const sellNpc = npcs.find((n) => n.id === "n_sell") || { x: 835, y: 190 };
-          const smithNpc = npcs.find((n) => n.id === "n_smith") || { x: 1200, y: 440 };
-          if (Math.hypot(p.x - potNpc.x, p.y - potNpc.y) < 82) {
+          if (st.townInterior === "alchemist" && Math.hypot(p.x - 240, p.y - 142) < 92) {
             nearAction = { label: "🧪 Loja de Poções (B)", fn: "window.game.openPotionShop()" };
-          } else if (Math.hypot(p.x - sellNpc.x, p.y - sellNpc.y) < 82) {
+          } else if (st.townInterior === "merchant" && Math.hypot(p.x - 240, p.y - 142) < 92) {
             nearAction = { label: "💰 Vender Itens (V)", fn: "window.game.openShop()" };
-          } else if (Math.hypot(p.x - smithNpc.x, p.y - smithNpc.y) < 96) {
+          } else if (st.townInterior === "forge" && Math.hypot(p.x - 240, p.y - 118) < 105) {
             nearAction = { label: "⚒ Ferreiro (Reparo · Gemas · Forja)", fn: "window.game.openBlacksmith()" };
-          } else if (st.townPortal && Math.hypot(p.x - st.townPortal.x, p.y - st.townPortal.y) < 76) {
-            nearAction = { label: "🌀 Escolher Masmorra", fn: "window.game.state.modal={type:'levelSelect'}" };
-          } else if (st.townNoticeBoard && Math.hypot(p.x - st.townNoticeBoard.x, p.y - st.townNoticeBoard.y) < 76) {
-            nearAction = { label: "📋 Mural de Quests", fn: "window.game.openQuestBoard()" };
+          } else if (!st.townInterior) {
+            if (st.townPortal && Math.hypot(p.x - st.townPortal.x, p.y - st.townPortal.y) < 76) {
+              nearAction = { label: "🌀 Escolher Masmorra", fn: "window.game.state.modal={type:'levelSelect'}" };
+            } else if (st.townNoticeBoard && Math.hypot(p.x - st.townNoticeBoard.x, p.y - st.townNoticeBoard.y) < 76) {
+              nearAction = { label: "📋 Mural de Quests", fn: "window.game.openQuestBoard()" };
+            }
           }
         }
         if (nearAction) {
