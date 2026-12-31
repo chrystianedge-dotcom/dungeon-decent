@@ -179,6 +179,7 @@
     idleFarmGemGoal: 0, // 0 = infinito, >0 = parar ao atingir essa quantidade
     idleSpeed: 1,
     idleAutoLoop: true,
+    idleOnQuest: false,
     maxUnlockedLevel: 1,
     selectedLevel: 1,
     floorCache: {},
@@ -367,6 +368,7 @@
         timeOfDayHours: typeof state.timeOfDayHours === "number" ? +state.timeOfDayHours.toFixed(4) : 8.0,
         idleFarmTarget: state.idleFarmTarget || "",
         idleFarmGemGoal: state.idleFarmGemGoal || 0,
+        idleOnQuest: !!state.idleOnQuest,
         milestoneBossKills: state.milestoneBossKills,
         lastUniqueSlot: state.lastUniqueSlot,
         gold: state.gold,
@@ -402,6 +404,7 @@
       state._lastCyclePhase = getDayCycleInfo().phase;
       if (typeof p.idleFarmTarget === "string") state.idleFarmTarget = p.idleFarmTarget;
       if (typeof p.idleFarmGemGoal === "number") state.idleFarmGemGoal = Math.max(0, Math.floor(p.idleFarmGemGoal));
+      if (typeof p.idleOnQuest === "boolean") state.idleOnQuest = p.idleOnQuest;
       if (typeof p.milestoneBossKills === "number") state.milestoneBossKills = p.milestoneBossKills;
       if (p.lastUniqueSlot) state.lastUniqueSlot = p.lastUniqueSlot;
       if (p.quests && Array.isArray(p.quests.items)) {
@@ -2230,6 +2233,23 @@
           else { p.vx = 0; p.vy = 0; performAttack(atkMob.x, atkMob.y); }
         }
         return;
+      }
+
+      // Idle On Quest: accept daily/biennial quests and claim completed ones at the Plaza Notice Board
+      if (state.idleOnQuest) {
+        ensureQuestsInitialized();
+        const readyQuests = (state.quests && Array.isArray(state.quests.items))
+          ? state.quests.items.filter((q) => !q.claimed && q.progress >= q.target)
+          : [];
+        if (readyQuests.length > 0) {
+          if (!routeTownTo("plaza")) return;
+          const bx = state.townNoticeBoard ? state.townNoticeBoard.x : 566;
+          const by = (state.townNoticeBoard ? state.townNoticeBoard.y : 566) + 18;
+          if (walkTo(bx, by)) {
+            for (const q of readyQuests) claimQuest(q.id);
+          }
+          return;
+        }
       }
 
       // Evaluate Idle Farm / Forge Target filter before checking requirements & entering Portal
@@ -5887,6 +5907,18 @@
         state.idleMode = true;
         state.lastNotice = "Modo Idle Masmorra ATIVADO!";
       }
+    },
+    toggleIdleOnQuest() {
+      state.idleOnQuest = !state.idleOnQuest;
+      if (state.idleOnQuest) {
+        ensureQuestsInitialized();
+        state.idleTask = "dungeon";
+        state.idleMode = true;
+        state.lastNotice = "Modo Idle On Quest ATIVADO! Aceitando e concluindo quests automaticamente.";
+      } else {
+        state.lastNotice = "Modo Idle On Quest DESATIVADO.";
+      }
+      saveProgress();
     },
     setTrainTarget(sk) {
       state.trainTarget = sk;

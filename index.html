@@ -1259,7 +1259,8 @@
               <div class="panel">
                 <h3>Caça & Velocidade</h3>
                 <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
-                  <button id="btnIdleToggle" style="flex:1;min-width:120px;">Masmorra: OFF</button>
+                  <button id="btnIdleToggle" style="flex:1;min-width:110px;">Masmorra: OFF</button>
+                  <button id="btnIdleQuest" style="flex:1;min-width:110px;">On Quest: OFF</button>
                   <button id="spd1" class="active">1x</button>
                   <button id="spd2">2x</button>
                   <button id="spd3">3x</button>
@@ -1561,6 +1562,7 @@
       rMpPot.addEventListener("click", () => window.game.useMpPotion());
 
       document.getElementById("btnIdleToggle").onclick = () => window.game.toggleIdle();
+      document.getElementById("btnIdleQuest").onclick = () => window.game.toggleIdleOnQuest();
       document.getElementById("btnIdleTrain").onclick = () => window.game.toggleIdleTrain();
       document.getElementById("trainSkillSelect").onchange = (e) => window.game.setTrainTarget(e.target.value);
       const farmSel = document.getElementById("idleFarmSelect");
@@ -1784,6 +1786,13 @@
         const isDungeonIdle = st.idleMode && st.idleTask === "dungeon";
         idleBtn.textContent = isDungeonIdle ? "Masmorra: ON" : "Masmorra: OFF";
         idleBtn.className = isDungeonIdle ? "idle-on" : "";
+
+        const questIdleBtn = document.getElementById("btnIdleQuest");
+        if (questIdleBtn) {
+          const isQuestIdle = !!(st.idleMode && st.idleOnQuest);
+          questIdleBtn.textContent = isQuestIdle ? "On Quest: ON" : "On Quest: OFF";
+          questIdleBtn.className = isQuestIdle ? "idle-on" : "";
+        }
 
         const trainBtn = document.getElementById("btnIdleTrain");
         const isTrainIdle = st.idleMode && st.idleTask === "train";
