@@ -4125,11 +4125,11 @@
         ctx.save();
         ctx.globalAlpha = Math.max(0, 1 - prog);
         ctx.strokeStyle = ef.color || "#facc15";
-        ctx.lineWidth = 4 * (1 - prog * 0.5);
+        ctx.lineWidth = 4.5 * (1 - prog * 0.45);
         const rot = prog * Math.PI * 3.5;
         ctx.beginPath(); ctx.arc(ef.x, ef.y, r, rot, rot + Math.PI * 1.45); ctx.stroke();
         ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.4;
         ctx.beginPath(); ctx.arc(ef.x, ef.y, r * 0.78, rot + Math.PI, rot + Math.PI * 2.2); ctx.stroke();
         ctx.restore();
       } else if (ef.type === "fury_aura") {
@@ -4138,8 +4138,11 @@
         ctx.save();
         ctx.globalAlpha = Math.max(0, 1 - prog);
         ctx.strokeStyle = ef.color || "#ef4444";
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 3.5;
         ctx.beginPath(); ctx.ellipse(ef.x, ef.y + 4, r, r * 0.55, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.ellipse(ef.x, ef.y + 4, r * 0.86, r * 0.47, 0, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
       } else if (ef.type === "ground_slam") {
         const prog = 1 - (ef.life / (ef.maxLife || 0.45));
@@ -4147,8 +4150,11 @@
         ctx.save();
         ctx.globalAlpha = Math.max(0, 1 - prog);
         ctx.strokeStyle = ef.color || "#fb923c";
-        ctx.lineWidth = 3.5 * (1 - prog * 0.5);
+        ctx.lineWidth = 4 * (1 - prog * 0.45);
         ctx.beginPath(); ctx.ellipse(ef.x, ef.y + 4, r, r * 0.48, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = "rgba(254, 240, 138, 0.6)";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.ellipse(ef.x, ef.y + 4, r * 0.72, r * 0.34, 0, 0, Math.PI * 2); ctx.stroke();
         for (let k = 0; k < 6; k++) {
           const ka = (k / 6) * Math.PI * 2;
           ctx.fillStyle = "#fde047";
@@ -4160,10 +4166,10 @@
         ctx.save();
         ctx.globalAlpha = Math.max(0, 1 - prog);
         ctx.strokeStyle = ef.color || "#22d3ee";
-        ctx.lineWidth = 5 * (1 - prog * 0.6);
+        ctx.lineWidth = 5.5 * (1 - prog * 0.55);
         ctx.beginPath(); ctx.moveTo(ef.x, ef.y); ctx.lineTo(ef.tx, ef.ty); ctx.stroke();
         ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.4;
         ctx.beginPath(); ctx.moveTo(ef.x, ef.y); ctx.lineTo(ef.tx, ef.ty); ctx.stroke();
         ctx.restore();
       } else if (ef.type === "arrow_rain") {
@@ -4171,8 +4177,8 @@
         const rad = ef.radius || 105;
         ctx.save();
         ctx.globalAlpha = Math.max(0, 1 - prog * 0.85);
-        ctx.strokeStyle = "rgba(250, 204, 21, 0.55)";
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = "rgba(250, 204, 21, 0.68)";
+        ctx.lineWidth = 2.2;
         ctx.beginPath(); ctx.ellipse(ef.x, ef.y, rad * 0.85, rad * 0.48, 0, 0, Math.PI * 2); ctx.stroke();
         for (let k = 0; k < 10; k++) {
           const ang = (k / 10) * Math.PI * 2 + 0.3;
@@ -4853,7 +4859,7 @@
     window.TileMap.drawTinySwordsBushCluster(ctx, 546, 168, 0, simTime);
     window.TileMap.drawTinySwordsBushCluster(ctx, 850, 168, 1, simTime);
     window.TileMap.drawTinySwordsRock(ctx, 574, 276, 2);
-    window.TileMap.drawTinySwordsRock(ctx, 866, 276, 3);
+    window.TileMap.drawTinySwordsRock(ctx, 828, 276, 3);
     pArt.drawIronLampPost(ctx, 674, 288, simTime, lampGlowStrength);
     pArt.drawIronLampPost(ctx, 766, 288, simTime, lampGlowStrength);
     drawCrispMapLabel("MERCADO DA CIDADE", 720, 48, "#fef08a", "bold 14.5px 'Segoe UI', Tahoma, monospace");
@@ -4916,7 +4922,7 @@
     window.TileMap.drawTinySwordsBuilding(ctx, "House2", 1260, 760, 64, "yellow");
     window.TileMap.drawTinySwordsBuilding(ctx, "Tower", 1340, 820, 44, "blue");
     const outerGroves = [
-      [540, 860, 0], [996, 860, 1], [1050, 860, 2], [1200, 870, 0]
+      [540, 860, 0], [1010, 860, 1], [1070, 860, 2], [1200, 870, 0]
     ];
     for (const [gx, gy, gv] of outerGroves) {
       window.TileMap.drawTinySwordsTreeCluster(ctx, gx, gy, gv, simTime);
@@ -5689,7 +5695,18 @@
         hitInArea(p.x, p.y, 95, spinMult, 0, 0);
       } else if (idx === 2) {
         p.anim = "attack1"; playSfx("hit");
-        p.x += Math.cos(angle) * 42; p.y += Math.sin(angle) * 42;
+        const stepDx = (Math.cos(angle) * 42) / 4;
+        const stepDy = (Math.sin(angle) * 42) / 4;
+        for (let s = 0; s < 4; s++) {
+          if (state.townInterior) {
+            p.x = Math.max(24, Math.min(VIEW_W - 24, p.x + stepDx));
+            p.y = Math.max(48, Math.min(VIEW_H - 28, p.y + stepDy));
+          } else if (state.area === "town") {
+            moveWithTownCollision(p, stepDx, stepDy, 12);
+          } else if (state.dungeon) {
+            moveWithDungeonCollision(state.dungeon, p, stepDx, stepDy, 10);
+          }
+        }
         const bashStun = hasClassPassive("war_mountain_shield") ? 1.5 : 0.9;
         const bx = p.x + Math.cos(angle) * 20, by = p.y + Math.sin(angle) * 20;
         state.effects.push({ type: "ground_slam", x: bx, y: by, radius: 80, color: "#fb923c", life: 0.42, maxLife: 0.42 });
