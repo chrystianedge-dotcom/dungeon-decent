@@ -4708,7 +4708,7 @@
       window.TileMap.drawTownInterior(ctx, state.townInterior, w, h, simTime);
       const roomTitle = state.townInterior === "forge" ? "INTERIOR DA FORJA" : state.townInterior === "alchemist" ? "LOJA DO ALQUIMISTA" : state.townInterior === "stylist" ? "ALFAIATE / ESTILISTA" : "LOJA DO MERCADOR";
       drawCrispMapLabel(roomTitle, w / 2, 32, "#fef08a", "bold 14px 'Segoe UI', Tahoma, monospace");
-      drawCrispMapLabel("SAÍDA ↓", w / 2, h - 18, "#fde68a", "bold 12px 'Segoe UI', Tahoma, monospace");
+      drawCrispMapLabel("SAÍDA ↓", w / 2, h - 26, "#fde68a", "bold 12px 'Segoe UI', Tahoma, monospace");
       const interiorNpc = state.townInterior === "forge"
         ? { sprite: "npc5", scale: 1.35, x: Math.round(w / 2 - 42), y: 136, name: "Ferreiro [R]" }
         : state.townInterior === "alchemist"

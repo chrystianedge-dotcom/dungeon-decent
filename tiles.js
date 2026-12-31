@@ -2433,21 +2433,19 @@
       ctx.beginPath(); ctx.arc(w / 2, 68, 72, 0, Math.PI * 2); ctx.fill();
 
       if (cpInteriorImgs.forgeAnim.complete && cpInteriorImgs.forgeAnim.naturalWidth > 0) {
-        drawV2Frame(ctx, cpInteriorImgs.forgeAnim, Math.floor(timeSec * 6), Math.round(w / 2 - 36), 34, 72, 72);
+        drawV2Frame(ctx, cpInteriorImgs.forgeAnim, Math.floor(timeSec * 6), Math.round(w / 2 - 36), 36, 72, 72);
       } else {
         drawCampfire(ctx, w / 2, 74, timeSec);
       }
-      drawTinySwordsFire(ctx, 96, 72, timeSec, 0);
-      drawTinySwordsFire(ctx, w - 96, 72, timeSec + 0.8, 1);
       drawAnvil(ctx, Math.round(w / 2 + 12), 140, false);
 
-      // Left & right workbenches with grouped tools & ores
+      // Left & right workbenches with grouped tools resting on tabletop & ores
       drawSideBench(42, 100, 74, 28);
       drawSideBench(w - 116, 100, 74, 28);
-      drawTinySwordsProp(ctx, "Tool_01", 60, 106, 24);
-      drawTinySwordsProp(ctx, "Tool_03", 92, 106, 24);
-      drawTinySwordsProp(ctx, "Tool_02", w - 92, 106, 24);
-      drawTinySwordsProp(ctx, "Tool_04", w - 60, 106, 24);
+      drawTinySwordsProp(ctx, "Tool_01", 60, 118, 24);
+      drawTinySwordsProp(ctx, "Tool_03", 92, 118, 24);
+      drawTinySwordsProp(ctx, "Tool_02", w - 92, 118, 24);
+      drawTinySwordsProp(ctx, "Tool_04", w - 60, 118, 24);
       drawTinySwordsProp(ctx, "Gold Stone 2", 60, 146, 30);
       drawTinySwordsProp(ctx, "Gold Stone 4", w - 60, 146, 30);
       drawCrate(ctx, 96, 148);
