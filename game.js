@@ -199,6 +199,12 @@
     bossMaterials: window.CraftingSystem ? window.CraftingSystem.createEmptyMaterials() : {},
     potions: 5,
     mpPotions: 5,
+    atkPotions: 0,
+    agiPotions: 0,
+    intPotions: 0,
+    partyCompanions: [],
+    lastAttackTarget: null,
+    lastAttackTime: 0,
     player: {
       x: 720,
       y: 585,
@@ -240,7 +246,7 @@
         necklace: { id: "start_nk", slot: "necklace", weaponClass: null, name: "Amuleto Simples", sheet: "equip", col: 4, row: 1, atk: 0, def: 1, dur: 140, maxDur: 140, rarity: "common" }
       },
       skillCooldowns: { warrior: [0,0,0,0,0], archer: [0,0,0,0,0], mage: [0,0,0,0,0] },
-      buffs: { shieldStance: 0, fury: 0, evasion: 0 }
+      buffs: { shieldStance: 0, fury: 0, evasion: 0, atkPotion: 0, agiPotion: 0, intPotion: 0 }
     },
     inventory: [], // banked items in town
     runLoot: [], // items found in current dungeon run (at risk on death!)
@@ -393,6 +399,9 @@
         bossMaterials: state.bossMaterials,
         potions: state.potions,
         mpPotions: state.mpPotions,
+        atkPotions: state.atkPotions || 0,
+        agiPotions: state.agiPotions || 0,
+        intPotions: state.intPotions || 0,
         cls: state.player.cls,
         baseLevel: state.player.baseLevel,
         attrPoints: state.player.attrPoints,
@@ -471,6 +480,9 @@
       }
       if (typeof p.potions === "number") state.potions = p.potions;
       if (typeof p.mpPotions === "number") state.mpPotions = p.mpPotions;
+      if (typeof p.atkPotions === "number") state.atkPotions = Math.max(0, Math.floor(p.atkPotions));
+      if (typeof p.agiPotions === "number") state.agiPotions = Math.max(0, Math.floor(p.agiPotions));
+      if (typeof p.intPotions === "number") state.intPotions = Math.max(0, Math.floor(p.intPotions));
       if (p.cls && (p.cls === "warrior" || p.cls === "archer" || p.cls === "mage")) state.player.cls = p.cls;
       if (p.baseLevel) state.player.baseLevel = p.baseLevel;
       if (p.attrSystemV2) {
@@ -729,11 +741,15 @@
     const gemDouble = (hasGemCombo(gemFx, "accessory:pure_hurricane") ? 0.12 : 0)
       + (hasGemCombo(gemFx, "accessory:forge_scalding_wind") ? 0.10 : 0);
 
+    const agiCrit = (b.agiPotion || 0) > 0 ? 0.10 : 0;
+    const intCdr = (b.intPotion || 0) > 0 ? 0.10 : 0;
+    const critDmgMult = Math.min(2.75, +(1.75 + (elSet.counts.fire >= 2 ? 0.20 : 0) + Math.min(0.40, (al.luck || 0) * 0.006) + ((b.agiPotion || 0) > 0 ? 0.15 : 0)).toFixed(2));
     return {
-      critChance: Math.min(0.70, (sk.distance.lv - 1) * 0.008 + (al.luck || 0) * 0.005 + getEnchantBonus("crit") + gemCrit),
-      missChance: Math.min(0.55, (sk.distance.lv - 1) * 0.007 + (b.evasion > 0 ? 0.30 : 0) + gemMiss),
+      critChance: Math.min(0.70, (sk.distance.lv - 1) * 0.008 + (al.luck || 0) * 0.005 + getEnchantBonus("crit") + gemCrit + agiCrit),
+      critDmgMult,
+      missChance: Math.min(0.55, (sk.distance.lv - 1) * 0.007 + (b.evasion > 0 ? 0.30 : 0) + gemMiss + agiCrit),
       manaSaveChance: Math.min(0.50, (sk.magic.lv - 1) * 0.012 + (al.wis || 0) * 0.006 + gemManaSave),
-      cdrPct: Math.min(0.50, (sk.magic.lv - 1) * 0.012 + (al.wis || 0) * 0.005 + gemCdr),
+      cdrPct: Math.min(0.50, (sk.magic.lv - 1) * 0.012 + (al.wis || 0) * 0.005 + gemCdr + intCdr),
       doubleHitChance: Math.min(0.55, (sk.melee.lv - 1) * 0.010 + (b.fury > 0 ? 0.35 : 0) + gemDouble),
       blockChance: Math.min(0.60, (sk.melee.lv - 1) * 0.009 + (b.shieldStance > 0 ? 0.40 : 0) + gemBlock)
     };
@@ -967,7 +983,8 @@
       + hyb.spdMult
       + (lArm.air || 0) * 0.05;
     const chillMult = (state.player.slowTimer || 0) > 0 ? 0.70 : 1.0;
-    return Math.round((window.tune.player_speed + Math.min(75, (state.player.baseLevel.lv - 1) * 4) + (al.dex || 0) * 2 + armorSpd) * gemSpdMult * chillMult);
+    const agiBuffSpd = (state.player.buffs && state.player.buffs.agiPotion > 0) ? 25 : 0;
+    return Math.round((window.tune.player_speed + Math.min(75, (state.player.baseLevel.lv - 1) * 4) + (al.dex || 0) * 2 + armorSpd + agiBuffSpd) * gemSpdMult * chillMult);
   }
 
   function getPlayerDefense() {
@@ -1018,6 +1035,8 @@
     if (hasGemCombo(gemFx, "weapon:vapor_plasma_edge")) dmgMult += 0.22;
     if (hasGemCombo(gemFx, "weapon:pure_titan_bastion")) dmgMult += 0.22;
     if (hasGemCombo(gemFx, "weapon:pure_inferno")) dmgMult += 0.28;
+    if (state.player.buffs && state.player.buffs.atkPotion > 0) dmgMult += 0.10;
+    if (state.player.buffs && state.player.buffs.intPotion > 0 && cls === "mage") dmgMult += 0.15;
     return Math.round(baseDmg * dmgMult);
   }
 
@@ -1080,8 +1099,83 @@
     return true;
   }
 
+  function useAtkPotion() {
+    if ((state.atkPotions || 0) <= 0) return false;
+    state.atkPotions -= 1;
+    state.player.buffs.atkPotion = 60.0;
+    addFloatText(state.player.x, state.player.y - 30, "+10% ATAQUE (60s)!", "#fb923c");
+    state.effects.push({ type: "heal_burst", x: state.player.x, y: state.player.y, life: 0.55, maxLife: 0.55, color: "#f97316", secondary: "#fed7aa" });
+    playSfx("levelup");
+    saveProgress();
+    return true;
+  }
+
+  function useAgiPotion() {
+    if ((state.agiPotions || 0) <= 0) return false;
+    state.agiPotions -= 1;
+    state.player.buffs.agiPotion = 60.0;
+    addFloatText(state.player.x, state.player.y - 30, "+25 VEL / +10% CRIT (60s)!", "#4ade80");
+    state.effects.push({ type: "heal_burst", x: state.player.x, y: state.player.y, life: 0.55, maxLife: 0.55, color: "#22c55e", secondary: "#bbf7d0" });
+    playSfx("levelup");
+    saveProgress();
+    return true;
+  }
+
+  function useIntPotion() {
+    if ((state.intPotions || 0) <= 0) return false;
+    state.intPotions -= 1;
+    state.player.buffs.intPotion = 60.0;
+    addFloatText(state.player.x, state.player.y - 30, "+15% MAGIA / +10% CDR (60s)!", "#38bdf8");
+    state.effects.push({ type: "heal_burst", x: state.player.x, y: state.player.y, life: 0.55, maxLife: 0.55, color: "#38bdf8", secondary: "#bae6fd" });
+    playSfx("levelup");
+    saveProgress();
+    return true;
+  }
+
+  function syncPartyCompanions(snap = false) {
+    const p = state.player;
+    const otherClasses = ["warrior", "archer", "mage"].filter((c) => c !== p.cls);
+    if (!Array.isArray(state.partyCompanions) || state.partyCompanions.length !== 2) {
+      state.partyCompanions = otherClasses.map((c, idx) => ({
+        cls: c,
+        x: p.x - 28,
+        y: p.y + (idx === 0 ? -16 : 18),
+        vx: 0,
+        vy: 0,
+        flipX: p.flipX,
+        anim: "idle",
+        animClock: idx * 0.4,
+        atkTimer: 0
+      }));
+      return;
+    }
+    for (let i = 0; i < 2; i++) {
+      state.partyCompanions[i].cls = otherClasses[i];
+      if (snap) {
+        state.partyCompanions[i].x = p.x + (p.flipX ? 1 : -1) * 26;
+        state.partyCompanions[i].y = p.y + (i === 0 ? -16 : 18);
+        state.partyCompanions[i].vx = 0;
+        state.partyCompanions[i].vy = 0;
+        state.partyCompanions[i].anim = "idle";
+      }
+    }
+  }
+
   function switchClass(cls) {
     if (state.player.cls === cls) return;
+    syncPartyCompanions(false);
+    const comp = state.partyCompanions.find((c) => c.cls === cls);
+    const oldCls = state.player.cls;
+    if (comp) {
+      const px = state.player.x, py = state.player.y, pf = state.player.flipX;
+      state.player.x = comp.x;
+      state.player.y = comp.y;
+      state.player.flipX = comp.flipX;
+      comp.x = px;
+      comp.y = py;
+      comp.flipX = pf;
+      comp.cls = oldCls;
+    }
     state.player.cls = cls;
     const labels = { warrior: "Guerreiro", archer: "Arqueiro", mage: "Mago" };
     addFloatText(state.player.x, state.player.y - 30, labels[cls], "#93c5fd");
@@ -1125,6 +1219,8 @@
     const startR = state.dungeon.rooms.get("0,0") || state.dungeon.rooms.values().next().value;
     state.player.x = (startR ? startR.wx : 0) + state.dungeon.roomW / 2;
     state.player.y = (startR ? startR.wy : 0) + state.dungeon.roomH / 2;
+    state.lastAttackTarget = null;
+    syncPartyCompanions(true);
     _dungeonFloorCache.canvas = null;
     updateCamera(0, true);
     state.player.hp = state.player.maxHp;
@@ -1219,6 +1315,8 @@
     if (window.PixelFX) window.PixelFX.clear();
     state.player.x = 720;
     state.player.y = 585;
+    state.lastAttackTarget = null;
+    syncPartyCompanions(true);
     state.portalCooldown = 1.8;
     _dungeonFloorCache.canvas = null;
     updateCamera(0, true);
@@ -1392,6 +1490,11 @@
     if (targetX !== undefined && targetY !== undefined) {
       p.flipX = targetX < p.x;
     }
+    state.lastAttackTime = simTime;
+    const nearAimTarget = findNearestTarget();
+    if (nearAimTarget && !nearAimTarget.dead) {
+      state.lastAttackTarget = nearAimTarget;
+    }
     const aimAngle = targetX !== undefined ? Math.atan2(targetY - p.y, targetX - p.x) : (p.flipX ? Math.PI : 0);
 
     if (cls === "warrior") {
@@ -1528,6 +1631,8 @@
   function damageMonster(m, dmg, skillKey, extraCrit, _isGemProc, _isSkill) {
     if (m.dead) return;
     m.aggro = true;
+    state.lastAttackTarget = m;
+    state.lastAttackTime = simTime;
     const bonuses = getCombatBonuses();
     const gemFx = getActiveGemEffects();
     const hyb = getHybridGemBonuses(gemFx);
@@ -1560,7 +1665,7 @@
 
     const critChance = bonuses.critChance + (extraCrit || 0);
     const isCrit = critChance > 0 && Math.random() < critChance;
-    const critMult = elSet.counts.fire >= 2 ? 1.95 : 1.75;
+    const critMult = bonuses.critDmgMult || 1.75;
     const finalDmg = Math.max(1, Math.round(isCrit ? scaledDmg * critMult : scaledDmg));
     m.hp -= finalDmg;
     m.hurtTimer = 0.14;
@@ -3061,6 +3166,9 @@
     if (p.buffs.shieldStance > 0) p.buffs.shieldStance = Math.max(0, p.buffs.shieldStance - dt);
     if (p.buffs.fury > 0) p.buffs.fury = Math.max(0, p.buffs.fury - dt);
     if (p.buffs.evasion > 0) p.buffs.evasion = Math.max(0, p.buffs.evasion - dt);
+    if (p.buffs.atkPotion > 0) p.buffs.atkPotion = Math.max(0, p.buffs.atkPotion - dt);
+    if (p.buffs.agiPotion > 0) p.buffs.agiPotion = Math.max(0, p.buffs.agiPotion - dt);
+    if (p.buffs.intPotion > 0) p.buffs.intPotion = Math.max(0, p.buffs.intPotion - dt);
 
     if (!p.dashTrail) p.dashTrail = [];
     if (!p.stepDust) p.stepDust = [];
@@ -3143,7 +3251,115 @@
       p.x += p.vx * dt;
       p.y += p.vy * dt;
     }
+  function updatePartyCompanions(dt) {
+    syncPartyCompanions(false);
+    const p = state.player;
+    const comps = state.partyCompanions;
+    if (!comps || comps.length === 0) return;
+    let target = state.lastAttackTarget;
+    if (target && (target.dead || (typeof target.hp === "number" && target.hp <= 0))) target = null;
+    if (target && Math.hypot(target.x - p.x, target.y - p.y) > 250) target = null;
+    if (!target) state.lastAttackTarget = null;
+    const inCombat = !!(target && (simTime - (state.lastAttackTime || 0) < 2.8));
+    const spd = Math.max(95, getPlayerSpeed() * 1.04);
+    const dirBehind = p.flipX ? 1 : -1;
+
+    for (let i = 0; i < comps.length; i++) {
+      const c = comps[i];
+      c.animClock = (c.animClock || 0) + dt;
+      if (c.atkTimer > 0) c.atkTimer = Math.max(0, c.atkTimer - dt);
+      const formX = p.x + dirBehind * (26 + i * 4);
+      const formY = p.y + (i === 0 ? -16 : 18);
+      const distPlayer = Math.hypot(c.x - p.x, c.y - p.y);
+      if (distPlayer > 175) {
+        c.x = formX;
+        c.y = formY;
+      }
+
+      let destX = formX;
+      let destY = formY;
+      let attacking = false;
+
+      if (inCombat && target && !state.townInterior) {
+        const dT = Math.hypot(target.x - c.x, target.y - c.y);
+        const idealR = c.cls === "warrior" ? 48 : 135;
+        if (dT > idealR) {
+          destX = target.x + (c.x - target.x) * (idealR / Math.max(1, dT));
+          destY = target.y + (c.y - target.y) * (idealR / Math.max(1, dT));
+        } else {
+          destX = c.x;
+          destY = c.y;
+          attacking = true;
+        }
+        c.flipX = target.x < c.x;
+      }
+
+      const dx = destX - c.x;
+      const dy = destY - c.y;
+      const dDest = Math.hypot(dx, dy);
+      if (dDest > 5) {
+        const step = Math.min(dDest, spd * dt);
+        const mx = (dx / dDest) * step;
+        const my = (dy / dDest) * step;
+        if (state.townInterior) {
+          c.x = Math.max(24, Math.min(456, c.x + mx));
+          c.y = Math.max(48, Math.min(292, c.y + my));
+        } else if (state.area === "town") {
+          moveWithTownCollision(c, mx, my, 10);
+        } else if (state.dungeon) {
+          moveWithDungeonCollision(state.dungeon, c, mx, my, 9);
+        } else {
+          c.x += mx;
+          c.y += my;
+        }
+        if (!inCombat) c.flipX = dx < -1 ? true : (dx > 1 ? false : c.flipX);
+        if (c.atkTimer <= 0.2) c.anim = "walk";
+      } else if (c.atkTimer <= 0.2) {
+        c.anim = "idle";
+      }
+
+      if (attacking && target && c.atkTimer <= 0) {
+        const ang = Math.atan2(target.y - c.y, target.x - c.x);
+        const cDmg = Math.max(1, Math.round(getPlayerDamage() * 0.45));
+        if (c.cls === "warrior") {
+          c.atkTimer = 0.72;
+          c.anim = "attack1";
+          c.animClock = 0;
+          state.effects.push({ type: "slash_smear", x: c.x + Math.cos(ang) * 16, y: c.y - 6 + Math.sin(ang) * 10, angle: ang, parity: 0, flipX: c.flipX, radius: 24, life: 0.16, maxLife: 0.16 });
+          if (target.isTraining) {
+            target.hurtTimer = 0.14;
+            target.hurtMax = 0.14;
+            addFloatText(target.x, target.y - 26, `${cDmg}`, "#fca5a5");
+          } else {
+            damageMonster(target, cDmg, "melee", 0, true);
+          }
+        } else if (c.cls === "archer") {
+          c.atkTimer = 0.65;
+          c.anim = "attack1";
+          c.animClock = 0;
+          state.projectiles.push({
+            from: "player", kind: "arrow", skill: "distance",
+            x: c.x + Math.cos(ang) * 10, y: c.y - 7 + Math.sin(ang) * 8,
+            vx: Math.cos(ang) * 420, vy: Math.sin(ang) * 420,
+            angle: ang, dmg: cDmg, radius: 8, trail: [], life: 1.0
+          });
+        } else {
+          c.atkTimer = 0.82;
+          c.anim = "attack2";
+          c.animClock = 0;
+          state.projectiles.push({
+            from: "player", kind: "orb", skill: "magic",
+            x: c.x + Math.cos(ang) * 10, y: c.y - 9 + Math.sin(ang) * 8,
+            vx: Math.cos(ang) * 335, vy: Math.sin(ang) * 335,
+            angle: ang, dmg: cDmg, radius: 12, sparks: [], life: 1.1
+          });
+        }
+      }
+    }
+  }
+
     updateCamera(dt);
+    updatePartyCompanions(dt);
 
     const moveSpd = Math.hypot(p.vx, p.vy);
     if (moveSpd > 82 && p.dashTimer <= 0) {
@@ -3299,30 +3515,18 @@
             }
           }
         } else if (m.kind === "melee") {
-          if (dist > m.attackRange) {
-            m.x += (dx / dist) * m.spd * dt;
-            m.y += (dy / dist) * m.spd * dt;
-            m.anim = "walk";
-          } else {
-            m.anim = "idle";
-            if (m.atkTimer <= 0) {
-              m.windupTimer = 0.44;
-              m.coneAngle = Math.atan2(dy, dx);
-              m.atkTimer = 1.45;
-            }
+          m.x = m.homeX;
+          m.y = m.homeY;
+          m.anim = "idle";
+          if (dist <= m.attackRange && m.atkTimer <= 0) {
+            m.windupTimer = 0.44;
+            m.coneAngle = Math.atan2(dy, dx);
+            m.atkTimer = 1.45;
           }
         } else {
-          if (dist > m.attackRange) {
-            m.x += (dx / dist) * m.spd * dt;
-            m.y += (dy / dist) * m.spd * dt;
-            m.anim = "walk";
-          } else if (dist < 95) {
-            m.x -= (dx / dist) * m.spd * 0.85 * dt;
-            m.y -= (dy / dist) * m.spd * 0.85 * dt;
-            m.anim = "walk";
-          } else {
-            m.anim = "idle";
-          }
+          m.x = m.homeX;
+          m.y = m.homeY;
+          m.anim = "idle";
           if (m.atkTimer <= 0 && dist <= 230) {
             m.windupTimer = 0.36;
             m.atkTimer = 1.65;
@@ -4015,6 +4219,28 @@
       ctx.stroke();
       ctx.restore();
     }
+    if (Array.isArray(state.partyCompanions) && !state.townInterior) {
+      const gemFxComp = getActiveGemEffects ? getActiveGemEffects() : null;
+      for (const c of state.partyCompanions) {
+        if (window.RenderFX) {
+          window.RenderFX.drawSoftShadow(ctx, c.x, c.y + 9, 11, 4.2, 0.36, 3, 2);
+        }
+        const cClock = (c.anim === "attack1" || c.anim === "attack2") && typeof c.animClock === "number" ? c.animClock : simTime;
+        if (window.GameAssets && window.GameAssets.drawNativeHero) {
+          window.GameAssets.drawNativeHero(ctx, c.cls, c.anim || "idle", cClock, c.x, c.y, 1.06, c.flipX, null, 0, p.equipped, gemFxComp, overrideCol);
+        }
+      }
+    }
+
+    // Active controlled hero ring
+    ctx.save();
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(Math.round(p.x), Math.round(p.y + 9), 15, 5.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
     if (useProcHero) {
       window.ProceduralArt.drawHero(ctx, p.cls, p.anim, pAnimClock, p.x + pShakeX, p.y - walkBob, 1.15, p.flipX, pFlash, pTilt, p.equipped);
     } else {
@@ -5957,6 +6183,9 @@
     switchClass,
     usePotion,
     useMpPotion,
+    useAtkPotion,
+    useAgiPotion,
+    useIntPotion,
     performSpecial,
     useClassSkill,
     CLASS_SKILLS,
@@ -6385,6 +6614,36 @@
       playSfx("coin");
       saveProgress();
       return actual;
+    },
+    buyAtkPotion(qty = 1) {
+      const q = Math.max(1, Math.min(99, Math.floor(Number(qty) || 1)));
+      const cost = 35;
+      const actual = Math.min(q, 99 - (state.atkPotions || 0), Math.floor(state.gold / cost));
+      if (actual <= 0) { addFloatText(state.player.x, state.player.y - 24, "Ouro insuficiente!", "#f87171"); return 0; }
+      state.gold -= actual * cost;
+      state.atkPotions = (state.atkPotions || 0) + actual;
+      addFloatText(state.player.x, state.player.y - 24, `+${actual} Poção Ataque`, "#fb923c");
+      playSfx("coin"); saveProgress(); return actual;
+    },
+    buyAgiPotion(qty = 1) {
+      const q = Math.max(1, Math.min(99, Math.floor(Number(qty) || 1)));
+      const cost = 35;
+      const actual = Math.min(q, 99 - (state.agiPotions || 0), Math.floor(state.gold / cost));
+      if (actual <= 0) { addFloatText(state.player.x, state.player.y - 24, "Ouro insuficiente!", "#f87171"); return 0; }
+      state.gold -= actual * cost;
+      state.agiPotions = (state.agiPotions || 0) + actual;
+      addFloatText(state.player.x, state.player.y - 24, `+${actual} Poção Agilidade`, "#4ade80");
+      playSfx("coin"); saveProgress(); return actual;
+    },
+    buyIntPotion(qty = 1) {
+      const q = Math.max(1, Math.min(99, Math.floor(Number(qty) || 1)));
+      const cost = 35;
+      const actual = Math.min(q, 99 - (state.intPotions || 0), Math.floor(state.gold / cost));
+      if (actual <= 0) { addFloatText(state.player.x, state.player.y - 24, "Ouro insuficiente!", "#f87171"); return 0; }
+      state.gold -= actual * cost;
+      state.intPotions = (state.intPotions || 0) + actual;
+      addFloatText(state.player.x, state.player.y - 24, `+${actual} Poção Inteligência`, "#38bdf8");
+      playSfx("coin"); saveProgress(); return actual;
     },
     openPotionShop() {
       if (state.area !== "town" || state.townRoom !== "market") {
